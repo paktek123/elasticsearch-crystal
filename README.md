@@ -33,6 +33,23 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## ES|QL
+
+Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
+
+```crystal
+response = client.esql.query({:body => {"query" => "FROM idx | STATS c = COUNT(*) BY name"}}).as(JSON::Any)
+
+# Turn `columns` + `values` into Array(Hash(String, JSON::Any))
+rows = client.esql.to_hashes(response)
+rows.first["name"].as_s
+
+# Other formats (csv, tsv, txt) are returned as a raw String
+csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
+```
+
+URL parameters: `format`, `delimiter`, `drop_null_columns`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format and async ES|QL are not supported, and `to_hashes` expects row-oriented (non-`columnar`) responses.
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.

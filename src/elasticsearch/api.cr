@@ -20,6 +20,7 @@ module Elasticsearch
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::Esql
 
       property :settings
 
@@ -38,6 +39,10 @@ module Elasticsearch
 
       def cluster
         @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
+      end
+
+      def esql
+        @esql ||= Elasticsearch::API::Esql::EsqlClient.new @settings
       end
 
       def indices
