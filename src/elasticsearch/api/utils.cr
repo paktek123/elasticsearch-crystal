@@ -137,6 +137,17 @@ module Elasticsearch
         payload = payload.join("\n")
       end
 
+      # Serialise a list of header/body items into an NDJSON string (one JSON document
+      # per line, terminated by a trailing newline), as required by `_msearch`.
+      # Items that are already Strings are assumed to be serialised and used as is.
+      #
+      # @api private
+      def __ndjson(payload)
+        return (payload.ends_with?("\n") ? payload : payload + "\n") if payload.is_a?(String)
+        lines = payload.map { |item| item.is_a?(String) ? item : item.to_json }
+        lines.join("\n") + "\n"
+      end
+
       # Validates the argument Hash against common and valid API parameters
       #
       # @param arguments    [Hash]          Hash of arguments to verify and extract, **with symbolized keys**

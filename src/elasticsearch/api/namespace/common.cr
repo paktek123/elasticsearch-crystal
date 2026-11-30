@@ -51,7 +51,7 @@ module Elasticsearch
         def initialize(@settings : Hash(Symbol, String | Int32)) 
         end
 
-        def perform_request(method, path, params={} of String => String, body={} of String => String | Nil) 
+        def perform_request(method, path, params={} of String => String, body={} of String => String | Nil, content_type="application/json") 
 
           # normalize params to string
           new_params = {} of String => String
@@ -65,7 +65,10 @@ module Elasticsearch
           
           final_params = HTTP::Params.encode(new_params)
 
-          if !body.nil?
+          if body.is_a?(String) && content_type == "application/x-ndjson"
+            # Already serialised NDJSON payload, send as is
+            post_data = body
+          elsif !body.nil?
             post_data = body.to_json
           else
             post_data = nil
@@ -76,10 +79,10 @@ module Elasticsearch
             response = HTTP::Client.get(endpoint, body: post_data, headers: HTTP::Headers{"Content-Type" => "application/json"})
           elsif method == "POST"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.post(url: endpoint, body: post_data)
+            response = HTTP::Client.post(url: endpoint, body: post_data, headers: HTTP::Headers{"Content-Type" => content_type})
           elsif method == "PUT"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.put(url: endpoint, body: post_data)
+            response = HTTP::Client.put(url: endpoint, body: post_data, headers: HTTP::Headers{"Content-Type" => content_type})
           elsif method == "DELETE"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
             response = HTTP::Client.delete(url: endpoint)
