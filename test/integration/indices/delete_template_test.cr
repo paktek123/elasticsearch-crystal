@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Indices: Delete Template: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "delete a template" do
           subject.indices.put_template({:name => "test", :body => {"order" => 0, 

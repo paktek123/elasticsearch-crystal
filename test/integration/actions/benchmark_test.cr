@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Actions: Benchmark: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Get benchmark on query" do
           subject.benchmark({:body => {"name" => "test_benchmark", 

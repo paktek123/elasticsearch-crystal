@@ -50,7 +50,11 @@ Contributions are welcome!
 
 - Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 elasticsearch:5.2`
 
-- Run the test suite interested in `crystal spec test/integation/cat/*`
+- Point the tests at a different cluster with `ELASTICSEARCH_URL` (default `http://localhost:9250`), e.g. `ELASTICSEARCH_URL=https://es.example.com:9200 make run-test`. The specs wait for the cluster to reach yellow status before starting, and delete all non-system indices, templates and snapshot repositories after every spec, so **never point it at a cluster holding data you care about**
+
+- Run the test suite interested in `crystal spec test/integration/cat/*` (or everything with `make run-test`)
+
+- Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block
 
 - Fork the repo and work on your feature in a branch
 

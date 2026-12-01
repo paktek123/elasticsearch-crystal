@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Cluster: State: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Get cluster state" do
           subject.cluster.state

@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Tasks: List: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "List Tasks" do
           subject.tasks.list

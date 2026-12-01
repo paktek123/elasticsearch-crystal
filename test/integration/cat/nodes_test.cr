@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Cat: Nodes: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "help" do
           subject.cat.nodes({:help => true}).as(String).should match /heap\.percent/

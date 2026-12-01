@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Cluster: Put Settings: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         Spec.after_each do
           subject.cluster.put_settings({:body => {"transient" => {"cluster.routing.allocation.disable_allocation" => "false"}}})
