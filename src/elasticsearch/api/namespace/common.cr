@@ -1,5 +1,6 @@
 require "http/client"
 require "json"
+require "../auth"
 
 module Elasticsearch
   module API
@@ -48,7 +49,8 @@ module Elasticsearch
       end
 
       class Client
-        def initialize(@settings : Hash(Symbol, String | Int32)) 
+        def initialize(@settings : Hash(Symbol, String | Int32))
+          Elasticsearch::API::Auth.validate!(@settings)
         end
 
         def perform_request(method, path, params={} of String => String, body={} of String => String | Nil) 
@@ -71,21 +73,27 @@ module Elasticsearch
             post_data = nil
           end
            
+          base_url = Elasticsearch::API::Auth.base_url(@settings)
+          headers = HTTP::Headers{"Content-Type" => "application/json"}
+          if authorization = Elasticsearch::API::Auth.authorization_header(@settings)
+            headers["Authorization"] = authorization
+          end
+
           if method == "GET"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: HTTP::Headers{"Content-Type" => "application/json"})
+            endpoint = "#{base_url}/#{path}?#{final_params}"
+            response = HTTP::Client.get(endpoint, body: post_data, headers: headers)
           elsif method == "POST"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.post(url: endpoint, body: post_data)
+            endpoint = "#{base_url}/#{path}"
+            response = HTTP::Client.post(url: endpoint, body: post_data, headers: headers)
           elsif method == "PUT"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.put(url: endpoint, body: post_data)
+            endpoint = "#{base_url}/#{path}"
+            response = HTTP::Client.put(url: endpoint, body: post_data, headers: headers)
           elsif method == "DELETE"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.delete(url: endpoint)
+            endpoint = "#{base_url}/#{path}?#{final_params}"
+            response = HTTP::Client.delete(url: endpoint, headers: headers)
           elsif method == "HEAD"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.head(url: endpoint)
+            endpoint = "#{base_url}/#{path}"
+            response = HTTP::Client.head(url: endpoint, headers: headers)
           end
 
           result = response.as(HTTP::Client::Response)
