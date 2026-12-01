@@ -7,7 +7,7 @@ module Elasticsearch
     class IndicesFlushSyncedTest
       include Spec
       context "Indices: Flush Synced Test: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "carry out synced flush" do 
           subject.indices.create({:index => "test_index", :body => {"settings" => {"number_of_replicas" => "0"}}})

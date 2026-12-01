@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Snapshot: Delete Repository: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Delete Repository" do
           subject.snapshot.create_repository({:repository => "test_cat_repo_1", :body => {"type" => "fs", 

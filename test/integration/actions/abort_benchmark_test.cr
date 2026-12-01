@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Actions: Abort Benchmark: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Abort benchmark on query" do
           subject.abort_benchmark({:name => "test_benchmark"})

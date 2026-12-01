@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Actions: Bulk: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Bulk" do
           subject.indices.create({:index => "test"})
