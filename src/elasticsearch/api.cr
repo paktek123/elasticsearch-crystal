@@ -24,6 +24,7 @@ module Elasticsearch
       property :settings
 
       def initialize(@settings : Hash(Symbol, String | Int32))
+        Elasticsearch::API::Auth.validate!(@settings)
       end
 
       # The serializer class
