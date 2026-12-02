@@ -32,6 +32,12 @@ module Elasticsearch
         @settings[:serializer] || Elasticsearch::API::Common::Constants::DEFAULT_SERIALIZER
       end
 
+      # Closes the pooled connections of this client and its namespace clients.
+      def close : Nil
+        super
+        {@cat, @cluster, @indices, @ingest, @nodes, @snapshot, @tasks}.each &.try(&.close)
+      end
+
       def cat
         @cat ||= Elasticsearch::API::Cat::CatClient.new @settings
       end

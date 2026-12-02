@@ -33,6 +33,26 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Connection settings
+
+The client keeps persistent (keep-alive) connections in a small pool that is safe to use from multiple fibers.
+
+```
+client = Elasticsearch::API::Client.new({
+  :host            => "localhost",
+  :port            => 9200,
+  :pool_size       => 10,    # max concurrent connections (default 10)
+  :connect_timeout => 5,     # seconds, no default (OS behaviour)
+  :request_timeout => "30.5" # seconds, applies to read and write, no default
+})
+```
+
+- Timeouts are given in seconds. Because settings are a `Hash(Symbol, String | Int32)`, use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
+- A timeout raises `IO::TimeoutError` (it is not retried).
+- Override the request timeout per call; it is not sent to Elasticsearch as a query parameter: `client.search({:index => "logs", :request_timeout => 30})`
+- A pooled connection that was closed by the server is discarded and the request is retried once on a new connection.
+- `client.close` closes all pooled connections; the client can not be used afterwards.
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
