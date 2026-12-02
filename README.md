@@ -33,6 +33,28 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Custom headers and X-Opaque-Id
+
+Every request sends `Content-Type: application/json`, `User-Agent: elasticsearch-crystal/<VERSION> (Crystal <Crystal::VERSION>)` and `x-elastic-client-meta: es=<VERSION>,cr=<Crystal::VERSION>,t=<VERSION>`.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :host             => "localhost",
+  :port             => 9200,
+  :headers          => {"X-Team" => "search"},  # default headers for every request
+  :opaque_id_prefix => "myapp-",                # prepended to every X-Opaque-Id
+  :enable_meta_header => false,                 # optional: drop x-elastic-client-meta
+})
+
+# X-Opaque-Id per request (sent as a header, never in the query string)
+client.get({:index => "idx", :id => "1", :opaque_id => "job-42"})
+
+# Per-request headers go through the transport (precedence: defaults < client :headers < per-request headers)
+client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Trace" => "abc"}, "job-42")
+```
+
+Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
