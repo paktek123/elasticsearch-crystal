@@ -33,6 +33,19 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Additional root-level APIs
+
+```crystal
+# Field capabilities (ES 7.x, 8.x, 9.x)
+client.field_caps({:index => "myindex", :fields => "*"})
+
+# Terms enumeration / autocomplete (ES 7.14+)
+client.terms_enum({:index => "myindex", :body => {"field" => "tags", "string" => "ki"}})
+
+# Cluster health report (ES 8.7+)
+client.health_report({:feature => "disk", :verbose => false})
+```
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
