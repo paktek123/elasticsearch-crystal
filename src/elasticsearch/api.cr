@@ -18,6 +18,7 @@ module Elasticsearch
       include Elasticsearch::API::Indices
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Snapshot
+      include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
 
@@ -38,6 +39,10 @@ module Elasticsearch
 
       def cluster
         @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
+      end
+
+      def ilm
+        @ilm ||= Elasticsearch::API::ILM::ILMClient.new @settings
       end
 
       def indices
