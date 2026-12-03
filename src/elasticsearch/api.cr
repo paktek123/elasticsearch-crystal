@@ -16,6 +16,7 @@ module Elasticsearch
       include Elasticsearch::API::Cluster
       include Elasticsearch::API::Nodes
       include Elasticsearch::API::Indices
+      include Elasticsearch::API::Eql
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::Tasks
@@ -38,6 +39,10 @@ module Elasticsearch
 
       def cluster
         @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
+      end
+
+      def eql
+        @eql ||= Elasticsearch::API::Eql::EqlClient.new @settings
       end
 
       def indices

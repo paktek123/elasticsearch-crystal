@@ -1,0 +1,36 @@
+require "../../spec_helper"
+
+module Elasticsearch
+  module Test
+    class EqlDeleteTest
+      include Spec
+
+      context "EQL: Delete: " do
+        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+
+        Spec.before_each do
+          subject.indices.create({:index => "eql_test_index", :body => {"mappings" => {"properties" => {"@timestamp" => {"type" => "date"}, "event" => {"properties" => {"category" => {"type" => "keyword"}}}}}}})
+          subject.index({:index => "eql_test_index", :id => "1", :refresh => "true",
+                         :body => {"@timestamp" => "2024-01-01T00:00:00Z", "event" => {"category" => "process"}, "message" => "start"}})
+        end
+
+        Spec.after_each do
+          subject.indices.delete({:index => "eql_test_index"})
+        end
+
+        it "should call eql.delete on an async search" do
+          id = JSON.parse(subject.eql.search({:index => "eql_test_index",
+                                              :body  => {"query" => "process where true", "wait_for_completion_timeout" => "0s", "keep_on_completion" => true}}).to_s)["id"].as_s
+          subject.eql.delete({:id => id})
+          subject.eql.delete({:id => id}) unless "delete" == "delete"
+        end
+
+        it "should require id" do
+          expect_raises(ArgumentError) do
+            subject.eql.delete
+          end
+        end
+      end
+    end
+  end
+end

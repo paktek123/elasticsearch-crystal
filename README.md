@@ -33,6 +33,27 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## API namespaces
+
+Besides the top-level document and search actions, the following namespaces are available on the client:
+`cat`, `cluster`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+
+### EQL (Event Query Language)
+
+Supported on Elasticsearch 8.19.x and 9.x.
+
+```
+# synchronous search (POST /{index}/_eql/search)
+client.eql.search({:index => "events", :body => {"query" => "process where process.name == \"cmd.exe\""}})
+
+# async search: ask for an id, then get / get_status / delete it
+resp = JSON.parse(client.eql.search({:index => "events", :body => {"query" => "any where true", "wait_for_completion_timeout" => "0s", "keep_on_completion" => true}}))
+id = resp["id"].as_s
+client.eql.get({:id => id})          # GET    /_eql/search/{id}
+client.eql.get_status({:id => id})   # GET    /_eql/search/status/{id}
+client.eql.delete({:id => id})       # DELETE /_eql/search/{id}
+```
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
