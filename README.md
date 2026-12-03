@@ -29,6 +29,12 @@ client.cat.indices
 # For getting back JSON 
 
 client.cat.indices({:format => "json"}).as(JSON::Any)
+
+# data streams (requires a matching index template with `data_stream: {}`)
+client.indices.create_data_stream({:name => "logs-app"})
+client.indices.get_data_stream({:name => "logs-*"})
+client.indices.data_streams_stats({:name => "logs-app"})
+client.indices.delete_data_stream({:name => "logs-app"})
 ```
 
 For more example see under the `test` folder
