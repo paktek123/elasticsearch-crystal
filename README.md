@@ -55,3 +55,14 @@ Contributions are welcome!
 - Fork the repo and work on your feature in a branch
 
 - Make a PR
+
+## Cluster and nodes admin APIs
+
+```crystal
+client.cluster.remote_info
+client.cluster.info({:target => "http"})
+client.cluster.post_voting_config_exclusions({:node_names => "node-1", :timeout => "5s"})
+client.cluster.delete_voting_config_exclusions({:wait_for_removal => "false"})
+client.nodes.reload_secure_settings
+client.nodes.usage({:metric => "rest_actions"})
+```
