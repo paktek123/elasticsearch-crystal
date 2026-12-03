@@ -1,0 +1,26 @@
+module Elasticsearch
+  module API
+    module Eql
+      module Actions
+        # Get the current status for an async EQL search or a stored synchronous EQL search without returning results
+        #
+        # @option arguments [String] :id Identifier for the search (*Required*)
+        #
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/get-async-eql-status-api.html
+        #
+        def get_status(arguments = {} of Symbol => String)
+          if !arguments.has_key?(:id)
+            raise ArgumentError.new("Required argument 'id' missing")
+          end
+          valid_params = [] of Symbol
+          method = "GET"
+          path = Utils.__pathify "_eql/search/status", Utils.__escape(arguments[:id].as(String))
+          params = Utils.__validate_and_extract_params arguments, valid_params
+          body = nil
+
+          perform_request(method, path, params, body).body
+        end
+      end
+    end
+  end
+end
