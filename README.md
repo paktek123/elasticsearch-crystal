@@ -33,6 +33,19 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Supported APIs
+
+In addition to the core, `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks` APIs:
+
+- `sql`: `query`, `clear_cursor`, `translate`, `get_async`, `get_async_status`, `delete_async`
+
+```
+client.sql.query({:body => {"query" => "SELECT * FROM my_index", "fetch_size" => 10}})
+
+# formats other than json (csv, txt, tsv) return the raw body String
+client.sql.query({:format => "csv", :body => {"query" => "SELECT * FROM my_index"}})
+```
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.

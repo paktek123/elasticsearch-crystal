@@ -8,4 +8,5 @@ run-test:
 	crystal spec test/integration/ingest/*
 	crystal spec test/integration/nodes/*
 	crystal spec test/integration/snapshot/*
+	crystal spec test/integration/sql/*
 	crystal spec test/integration/tasks/*

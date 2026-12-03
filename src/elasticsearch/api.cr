@@ -20,6 +20,7 @@ module Elasticsearch
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::SQL
 
       property :settings
 
@@ -54,6 +55,10 @@ module Elasticsearch
 
       def snapshot
         @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+      end
+
+      def sql
+        @sql ||= Elasticsearch::API::SQL::SQLClient.new @settings
       end
 
       def tasks
