@@ -48,7 +48,9 @@ Although there is a test suite of Elasticsearch there are bound to be many bugs.
 
 Contributions are welcome!
 
-- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 elasticsearch:5.2`
+- Run the unit specs (no cluster needed, requests go to a fake transport): `make unit-test` (or `crystal spec test/unit`). New endpoints should get a spec in `test/unit/` using `Elasticsearch::Test::FakeClient` from `test/unit/support/fake_transport.cr`
+
+- For the integration specs, run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 elasticsearch:5.2`
 
 - Run the test suite interested in `crystal spec test/integation/cat/*`
 
