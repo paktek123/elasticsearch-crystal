@@ -20,6 +20,7 @@ module Elasticsearch
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::AsyncSearch
 
       property :settings
 
@@ -30,6 +31,10 @@ module Elasticsearch
       #
       def serializer
         @settings[:serializer] || Elasticsearch::API::Common::Constants::DEFAULT_SERIALIZER
+      end
+
+      def async_search
+        @async_search ||= Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
       end
 
       def cat

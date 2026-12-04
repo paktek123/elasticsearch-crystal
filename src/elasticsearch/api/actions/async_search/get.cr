@@ -1,0 +1,40 @@
+module Elasticsearch
+  module API
+    module AsyncSearch
+      module Actions
+        # Retrieve the results of an async search
+        #
+        # @option arguments [String] :id The async search id (*Required*)
+        # @option arguments [Time] :keep_alive Extend the stored search's lifetime
+        # @option arguments [Boolean] :typed_keys Prefix aggregation and suggester names with their types
+        # @option arguments [Time] :wait_for_completion_timeout Block and wait for the search to complete
+        #                                                       up to the timeout (default: 1ms)
+        #
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/async-search.html
+        #
+        def get(arguments = {} of Symbol => String)
+          if !arguments.has_key?(:id)
+            raise ArgumentError.new("Required argument 'id' missing")
+          end
+
+          valid_params = [
+            :keep_alive,
+            :typed_keys,
+            :wait_for_completion_timeout,
+          ]
+
+          arguments = arguments.clone
+
+          id = arguments.delete(:id)
+
+          method = "GET"
+          path = Utils.__pathify "_async_search", Utils.__escape(id.as(String))
+          params = Utils.__validate_and_extract_params arguments, valid_params
+          body = nil
+
+          perform_request(method, path, params, body).body
+        end
+      end
+    end
+  end
+end
