@@ -33,6 +33,18 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+### Async search
+
+The server-side async search API is available under `client.async_search` (`submit`, `get`, `status`, `delete`):
+
+```crystal
+res = JSON.parse(client.async_search.submit({:index => "test", :body => {"query" => {"match_all" => {} of String => String}}, :wait_for_completion_timeout => "0s", :keep_on_completion => true}).as(String))
+id = res["id"].as_s
+client.async_search.status({:id => id})
+client.async_search.get({:id => id})
+client.async_search.delete({:id => id})
+```
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.

@@ -1,0 +1,51 @@
+require "../../spec_helper"
+
+module Elasticsearch
+  module Test
+    class AsyncSearchTest
+      include Spec
+
+      context "AsyncSearch: " do
+        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+
+        Spec.after_each do
+          subject.indices.delete({:index => "async_search_test"})
+        end
+
+        it "submits, polls status, gets results and deletes" do
+          subject.indices.create({:index => "async_search_test"})
+          subject.index({:index => "async_search_test", :id => "1", :body => {"title" => "test"}, :refresh => "true"})
+
+          submitted = JSON.parse(subject.async_search.submit({
+            :index                       => "async_search_test",
+            :body                        => {"query" => {"match_all" => {} of String => String}},
+            :wait_for_completion_timeout => "0s",
+            :keep_on_completion          => true,
+          }).as(String))
+          id = submitted["id"].as_s
+
+          running = true
+          50.times do
+            status = JSON.parse(subject.async_search.status({:id => id}).as(String))
+            running = status["is_running"].as_bool
+            break unless running
+            sleep 100.milliseconds
+          end
+          running.should be_false
+
+          results = JSON.parse(subject.async_search.get({:id => id}).as(String))
+          results["is_running"].as_bool.should be_false
+          results["response"]["hits"]["total"]["value"].as_i.should eq(1)
+
+          subject.async_search.delete({:id => id})
+        end
+
+        it "raises when id is missing" do
+          expect_raises(ArgumentError) { subject.async_search.get }
+          expect_raises(ArgumentError) { subject.async_search.status }
+          expect_raises(ArgumentError) { subject.async_search.delete }
+        end
+      end
+    end
+  end
+end
