@@ -1,0 +1,263 @@
+require "http/client"
+require "json"
+
+require "../api/namespace/common"
+
+module Elasticsearch
+  module Helpers
+    # Raised when one or more bulk items failed and `raise_on_error` is true.
+    class BulkIndexError < Exception
+      getter errors : Array(JSON::Any)
+      getter success_count : Int32
+
+      def initialize(@errors : Array(JSON::Any), @success_count : Int32)
+        super("#{@errors.size} bulk item(s) failed")
+      end
+    end
+
+    # A single bulk action: `op` is one of index, create, update or delete.
+    # `source` is serialized with `to_json`; for `update` pass the update body,
+    # e.g. `{"doc" => {...}}`. `delete` takes no source.
+    struct BulkAction
+      getter op : String
+      getter index : String?
+      getter id : String?
+      getter source_json : String?
+
+      def initialize(@op : String, @index : String? = nil, @id : String? = nil, source = nil)
+        unless {"index", "create", "update", "delete"}.includes?(@op)
+          raise ArgumentError.new("Invalid bulk op: #{@op}")
+        end
+        @source_json = source.nil? ? nil : source.to_json
+      end
+    end
+
+    struct BulkResult
+      getter success_count : Int32
+      getter errors : Array(JSON::Any)
+
+      def initialize(@success_count : Int32, @errors : Array(JSON::Any))
+      end
+    end
+
+    # Chunked, NDJSON-based bulk indexing with per-item error handling and
+    # retry of 429-rejected items. The NDJSON body is built here (the `bulk`
+    # action itself does not produce NDJSON, see #31).
+    class BulkIndexer
+      def initialize(@client : Elasticsearch::API::Client,
+                     @index : String? = nil,
+                     @chunk_size : Int32 = 500,
+                     @max_chunk_bytes : Int32 = 100 * 1024 * 1024,
+                     @refresh : String? = nil,
+                     @pipeline : String? = nil,
+                     @raise_on_error : Bool = true,
+                     @max_retries : Int32 = 0,
+                     @initial_backoff : Time::Span = 2.seconds,
+                     @max_backoff : Time::Span = 600.seconds,
+                     @flush_interval : Time::Span? = nil)
+      end
+
+      # Index everything in `actions`, returning `{success_count, errors}`.
+      def run(actions : Enumerable(BulkAction)) : BulkResult
+        state = State.new
+        buffer = Buffer.new
+        actions.each do |action|
+          if flushed = add(buffer, action)
+            process(flushed, state)
+          end
+        end
+        process(buffer.take, state) unless buffer.empty?
+        BulkResult.new(state.success_count, state.errors)
+      end
+
+      # Consume `channel` until it is closed. If `flush_interval` is set, a
+      # partially filled chunk is flushed after that long without new actions.
+      def consume(channel : Channel(BulkAction)) : BulkResult
+        state = State.new
+        buffer = Buffer.new
+        interval = @flush_interval || 365.days
+        loop do
+          select
+          when action = channel.receive?
+            break if action.nil?
+            if flushed = add(buffer, action)
+              process(flushed, state)
+            end
+          when timeout(interval)
+            process(buffer.take, state) unless buffer.empty?
+          end
+        end
+        process(buffer.take, state) unless buffer.empty?
+        BulkResult.new(state.success_count, state.errors)
+      end
+
+      # Serialize an action to its NDJSON lines (meta line, then source line).
+      def serialize(action : BulkAction) : String
+        meta = JSON.build do |json|
+          json.object do
+            json.field action.op do
+              json.object do
+                if index = action.index
+                  json.field "_index", index
+                end
+                if id = action.id
+                  json.field "_id", id
+                end
+              end
+            end
+          end
+        end
+        String.build do |io|
+          io << meta << '\n'
+          if source = action.source_json
+            io << source << '\n'
+          end
+        end
+      end
+
+      # Add an action to the buffer; returns a full chunk to send, if any.
+      private def add(buffer : Buffer, action : BulkAction) : Chunk?
+        line = serialize(action)
+        flushed = nil
+        if !buffer.empty? && (buffer.size >= @chunk_size || buffer.bytes + line.bytesize > @max_chunk_bytes)
+          flushed = buffer.take
+        end
+        buffer.push(action, line)
+        flushed
+      end
+
+      private def process(chunk : Chunk, state : State) : Nil
+        pending = chunk
+        attempt = 0
+        failed = [] of JSON::Any
+        loop do
+          retry, rejected, ok, other = send_chunk(pending)
+          state.success_count += ok
+          failed.concat(other)
+          if retry.empty? || attempt >= @max_retries
+            # items still rejected with 429 after the last attempt are errors
+            failed.concat(rejected)
+            break
+          end
+          sleep_for(backoff(attempt))
+          attempt += 1
+          pending = retry
+        end
+        state.errors.concat(failed)
+        if @raise_on_error && !failed.empty?
+          raise BulkIndexError.new(state.errors, state.success_count)
+        end
+      end
+
+      # Sends one chunk. Returns the chunk of 429-rejected items, their response
+      # items, the ok count and the other (non-retryable) failed items.
+      private def send_chunk(chunk : Chunk) : {Chunk, Array(JSON::Any), Int32, Array(JSON::Any)}
+        status, body = send_bulk(chunk.body)
+        retry = Buffer.new
+        rejected = [] of JSON::Any
+        failed = [] of JSON::Any
+        ok = 0
+        if status == 429
+          chunk.actions.each_with_index do |a, i|
+            retry.push(a, chunk.lines[i])
+            rejected << JSON.parse(%({"#{a.op}":{"status":429,"error":"request rejected"}}))
+          end
+          return {retry.take, rejected, ok, failed}
+        end
+        unless status >= 200 && status < 300
+          raise Exception.new("Bulk request failed with status #{status}: #{body}")
+        end
+        JSON.parse(body)["items"].as_a.each_with_index do |item, i|
+          item_status = item.as_h.values.first["status"].as_i
+          if item_status >= 200 && item_status < 300
+            ok += 1
+          elsif item_status == 429
+            retry.push(chunk.actions[i], chunk.lines[i])
+            rejected << item
+          else
+            failed << item
+          end
+        end
+        {retry.take, rejected, ok, failed}
+      end
+
+      private def backoff(attempt : Int32) : Time::Span
+        span = @initial_backoff * (2 ** attempt)
+        span > @max_backoff ? @max_backoff : span
+      end
+
+      # Call boundary for the network: POSTs an NDJSON body, returns {status, body}.
+      # Overridden in specs. Uses HTTP::Client directly because
+      # `perform_request` always JSON-encodes the body.
+      protected def send_bulk(body : String) : {Int32, String}
+        settings = @client.settings
+        path = @index ? "/#{URI.encode_path_segment(@index.not_nil!)}/_bulk" : "/_bulk"
+        params = HTTP::Params.new
+        @refresh.try { |v| params["refresh"] = v }
+        @pipeline.try { |v| params["pipeline"] = v }
+        query = params.empty? ? "" : "?#{params}"
+        response = HTTP::Client.post(
+          "http://#{settings[:host]}:#{settings[:port]}#{path}#{query}",
+          headers: HTTP::Headers{"Content-Type" => "application/x-ndjson"},
+          body: body)
+        {response.status_code, response.body}
+      end
+
+      protected def sleep_for(span : Time::Span) : Nil
+        sleep span
+      end
+
+      private class State
+        property success_count = 0
+        getter errors = [] of JSON::Any
+      end
+
+      class Chunk
+        getter actions : Array(BulkAction)
+        getter lines : Array(String)
+
+        def initialize(@actions, @lines)
+        end
+
+        def empty? : Bool
+          @actions.empty?
+        end
+
+        def body : String
+          @lines.join
+        end
+      end
+
+      class Buffer
+        getter bytes = 0
+
+        def initialize
+          @actions = [] of BulkAction
+          @lines = [] of String
+        end
+
+        def size : Int32
+          @actions.size
+        end
+
+        def empty? : Bool
+          @actions.empty?
+        end
+
+        def push(action : BulkAction, line : String) : Nil
+          @actions << action
+          @lines << line
+          @bytes += line.bytesize
+        end
+
+        def take : Chunk
+          chunk = Chunk.new(@actions, @lines)
+          @actions = [] of BulkAction
+          @lines = [] of String
+          @bytes = 0
+          chunk
+        end
+      end
+    end
+  end
+end

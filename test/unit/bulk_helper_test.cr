@@ -1,0 +1,103 @@
+require "../spec_helper"
+
+# Stubs the helper's network boundary (send_bulk) and records NDJSON bodies.
+class FakeBulkIndexer < Elasticsearch::Helpers::BulkIndexer
+  property bodies = [] of String
+  property sleeps = [] of Time::Span
+  # Each entry is the status for the item at that position within a call;
+  # `responses` is consumed one array per send_bulk call (default: all 200).
+  property responses = [] of Array(Int32)
+
+  protected def send_bulk(body : String) : {Int32, String}
+    @bodies << body
+    n = body.lines.count { |l| l.starts_with?(%({"index")) || l.starts_with?(%({"delete")) }
+    statuses = @responses.empty? ? Array.new(n, 200) : @responses.shift
+    items = statuses.map do |s|
+      s < 300 ? %({"index":{"status":#{s}}}) : %({"index":{"status":#{s},"error":"boom"}})
+    end
+    {200, %({"errors":false,"items":[#{items.join(",")}]})}
+  end
+
+  protected def sleep_for(span : Time::Span) : Nil
+    @sleeps << span
+  end
+end
+
+def bulk_client
+  Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
+end
+
+def index_actions(n : Int32)
+  Array.new(n) { |i| Elasticsearch::Helpers::BulkAction.new("index", "t", i.to_s, {"n" => i}) }
+end
+
+describe Elasticsearch::Helpers::BulkIndexer do
+  it "chunks by action count" do
+    indexer = FakeBulkIndexer.new(bulk_client, chunk_size: 500)
+    result = indexer.run(index_actions(1200))
+    indexer.bodies.size.should eq 3
+    indexer.bodies.map { |b| b.lines.size // 2 }.should eq [500, 500, 200]
+    result.success_count.should eq 1200
+    result.errors.should be_empty
+  end
+
+  it "chunks by bytes" do
+    action = index_actions(1)[0]
+    line_bytes = FakeBulkIndexer.new(bulk_client).serialize(action).bytesize
+    indexer = FakeBulkIndexer.new(bulk_client, max_chunk_bytes: line_bytes * 2 + 1)
+    indexer.run(index_actions(5))
+    indexer.bodies.map { |b| b.lines.size // 2 }.should eq [2, 2, 1]
+  end
+
+  it "builds NDJSON with a trailing newline and no source for delete" do
+    indexer = FakeBulkIndexer.new(bulk_client)
+    indexer.run([
+      Elasticsearch::Helpers::BulkAction.new("index", "t", "1", {"a" => 1}),
+      Elasticsearch::Helpers::BulkAction.new("delete", "t", "2"),
+    ])
+    indexer.bodies[0].should eq %({"index":{"_index":"t","_id":"1"}}\n{"a":1}\n{"delete":{"_index":"t","_id":"2"}}\n)
+  end
+
+  it "raises on item errors by default" do
+    indexer = FakeBulkIndexer.new(bulk_client)
+    indexer.responses = [[200, 400]]
+    expect_raises(Elasticsearch::Helpers::BulkIndexError) { indexer.run(index_actions(2)) }
+  end
+
+  it "returns errors when raise_on_error is false" do
+    indexer = FakeBulkIndexer.new(bulk_client, raise_on_error: false)
+    indexer.responses = [[200, 400]]
+    result = indexer.run(index_actions(2))
+    result.success_count.should eq 1
+    result.errors.size.should eq 1
+  end
+
+  it "retries 429 items with exponential backoff" do
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 3, initial_backoff: 1.second)
+    indexer.responses = [[200, 429, 429], [429, 200], [200]]
+    result = indexer.run(index_actions(3))
+    result.success_count.should eq 3
+    indexer.sleeps.should eq [1.second, 2.seconds]
+    indexer.bodies.map { |b| b.lines.size // 2 }.should eq [3, 2, 1]
+  end
+
+  it "reports 429 items as errors once retries are exhausted" do
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 1, raise_on_error: false)
+    indexer.responses = [[429], [429]]
+    result = indexer.run(index_actions(1))
+    result.success_count.should eq 0
+    result.errors.size.should eq 1
+  end
+
+  it "flushes a partial chunk from a channel after flush_interval" do
+    indexer = FakeBulkIndexer.new(bulk_client, flush_interval: 20.milliseconds)
+    channel = Channel(Elasticsearch::Helpers::BulkAction).new
+    done = Channel(Elasticsearch::Helpers::BulkResult).new
+    spawn { done.send(indexer.consume(channel)) }
+    index_actions(2).each { |a| channel.send(a) }
+    sleep 100.milliseconds
+    indexer.bodies.size.should eq 1
+    channel.close
+    done.receive.success_count.should eq 2
+  end
+end

@@ -5,6 +5,7 @@ run-test:
 	crystal spec test/integration/cat/*
 	crystal spec test/integration/cluster/*
 	crystal spec test/integration/indices/*
+	crystal spec test/integration/helpers/*
 	crystal spec test/integration/ingest/*
 	crystal spec test/integration/nodes/*
 	crystal spec test/integration/snapshot/*

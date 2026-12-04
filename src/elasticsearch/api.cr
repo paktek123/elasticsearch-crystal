@@ -3,6 +3,7 @@ require "json"
 
 require "./api/namespace/common"
 require "./api/utils"
+require "./helpers/bulk"
 
 require "./api/actions/**"
 require "./api/namespace/**"
