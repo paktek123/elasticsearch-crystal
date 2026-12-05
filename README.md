@@ -33,6 +33,29 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Vector search
+
+Create an index with a `dense_vector` mapping, index some documents and run a kNN search:
+
+```
+client.indices.create({:index => "vectors", :body => {
+  "mappings" => {"properties" => {
+    "vec" => {"type" => "dense_vector", "dims" => 3, "index" => true, "similarity" => "cosine"}
+  }}
+}})
+
+client.search({:index => "vectors", :body => {
+  "knn" => {"field" => "vec", "query_vector" => [0.1, 0.9, 0.0], "k" => 1, "num_candidates" => 10}
+}})
+
+# ES >= 8.16 / 9.x: the same query as a retriever
+client.search({:index => "vectors", :body => {
+  "retriever" => {"knn" => {"field" => "vec", "query_vector" => [0.1, 0.9, 0.0], "k" => 1, "num_candidates" => 10}}
+}})
+```
+
+Note: the standalone `_knn_search` endpoint was removed in Elasticsearch 9.0 and is not supported; use the `knn` option or a `retriever` of `_search`. `semantic_text` examples will be added once the inference APIs are supported (#47).
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
