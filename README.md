@@ -31,6 +31,17 @@ client.cat.indices
 client.cat.indices({:format => "json"}).as(JSON::Any)
 ```
 
+Feature detection (e.g. before calling ML or security APIs):
+
+```
+info = client.xpack.info({:categories => "features"}).as(JSON::Any)
+if info["features"]["ml"]["available"].as_bool
+  # safe to call ML APIs
+end
+
+client.license.get.as(JSON::Any)["license"]["type"]
+```
+
 For more example see under the `test` folder
 
 ## Roadmap
