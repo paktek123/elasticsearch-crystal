@@ -33,6 +33,26 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Typed responses
+
+Existing methods keep returning `JSON::Any`. For typed access, use the opt-in `*_as` methods, which parse into `Elasticsearch::Types` structs (`JSON::Serializable`). Unknown fields are tolerated, so newer Elasticsearch versions do not break parsing.
+
+```crystal
+struct Book
+  include JSON::Serializable
+  property title : String
+end
+
+resp = client.search_as(Book, {:index => "books", :q => "title:crystal"})
+resp.hits.total.try &.value
+resp.hits.hits.each { |hit| puts hit.source.try &.title }
+
+doc = client.get_as(Book, {:index => "books", :id => "1"})
+doc.source.try &.title
+```
+
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`.
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
