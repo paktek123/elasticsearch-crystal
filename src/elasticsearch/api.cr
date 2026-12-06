@@ -48,6 +48,10 @@ module Elasticsearch
         @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
       end
 
+      def inference
+        @inference ||= Elasticsearch::API::Inference::InferenceClient.new @settings
+      end
+
       def nodes
         @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings
       end
