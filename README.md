@@ -31,6 +31,23 @@ client.cat.indices
 client.cat.indices({:format => "json"}).as(JSON::Any)
 ```
 
+### Preparing for an upgrade
+
+```
+# Check the cluster (or specific indices) for deprecated settings and features
+client.migration.deprecations
+client.migration.deprecations({:index => "test_index"})
+
+# Check whether system features need to be upgraded, then start the upgrade
+client.migration.get_feature_upgrade_status
+client.migration.post_feature_upgrade
+
+# List features that can be included in snapshots
+client.features.get_features
+```
+
+`client.features.reset_features` is experimental and deletes system data; use it only on test clusters.
+
 For more example see under the `test` folder
 
 ## Roadmap
