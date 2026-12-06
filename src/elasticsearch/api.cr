@@ -20,6 +20,8 @@ module Elasticsearch
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::Migration
+      include Elasticsearch::API::Features
 
       property :settings
 
@@ -46,6 +48,14 @@ module Elasticsearch
 
       def ingest
         @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
+      end
+
+      def features
+        @features ||= Elasticsearch::API::Features::FeaturesClient.new @settings
+      end
+
+      def migration
+        @migration ||= Elasticsearch::API::Migration::MigrationClient.new @settings
       end
 
       def nodes

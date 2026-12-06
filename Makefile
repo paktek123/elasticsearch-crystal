@@ -6,6 +6,8 @@ run-test:
 	crystal spec test/integration/cluster/*
 	crystal spec test/integration/indices/*
 	crystal spec test/integration/ingest/*
+	crystal spec test/integration/features/*
+	crystal spec test/integration/migration/*
 	crystal spec test/integration/nodes/*
 	crystal spec test/integration/snapshot/*
 	crystal spec test/integration/tasks/*
