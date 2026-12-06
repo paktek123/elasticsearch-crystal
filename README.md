@@ -31,6 +31,22 @@ client.cat.indices
 client.cat.indices({:format => "json"}).as(JSON::Any)
 ```
 
+### Inference and semantic search
+
+```
+# list inference endpoints, then run inference against a built-in endpoint
+client.inference.get
+client.inference.sparse_embedding({:inference_id => ".elser-2-elasticsearch", :body => {"input" => "hello"}})
+
+# create an index with a semantic_text field and run a semantic query
+client.indices.create({:index => "semantic_index", :body => {"mappings" => {"properties" => {
+  "content" => {"type" => "semantic_text", "inference_id" => ".elser-2-elasticsearch"}}}}})
+client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {"field" => "content", "query" => "hello"}}}})
+```
+
+Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`.
+Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
+
 For more example see under the `test` folder
 
 ## Roadmap
