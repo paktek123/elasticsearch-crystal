@@ -31,6 +31,28 @@ client.cat.indices
 client.cat.indices({:format => "json"}).as(JSON::Any)
 ```
 
+### Security API keys
+
+```
+# Create an API key (requires a security-enabled cluster and an authenticated client)
+response = client.security.create_api_key({:body => {"name" => "my-app-key"}}).as(JSON::Any)
+
+# Never print or log these values
+id = response["id"].as_s
+encoded = response["encoded"].as_s
+
+client.security.get_api_key({:id => id})
+client.security.authenticate
+client.security.invalidate_api_key({:body => {"ids" => [id]}})
+
+# Build a client that authenticates with the key. How the key is passed to the
+# client depends on the authentication support in your version; the HTTP header
+# it sends is `Authorization: ApiKey <encoded>`. Load it from the environment:
+api_key = ENV["ES_API_KEY"] # placeholder, never hardcode a real key
+```
+
+Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`). `create_api_key` and `update_api_key` accept `:refresh`.
+
 For more example see under the `test` folder
 
 ## Roadmap
