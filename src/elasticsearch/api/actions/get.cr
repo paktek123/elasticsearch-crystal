@@ -62,7 +62,7 @@ module Elasticsearch
         params = Utils.__validate_and_extract_params arguments, valid_params
         body   = nil
 
-        perform_request(method, path, params, body).body
+        unwrap_response(perform_request(method, path, params, body), arguments)
 
       end
     end

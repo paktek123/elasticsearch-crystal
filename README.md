@@ -31,6 +31,25 @@ client.cat.indices
 client.cat.indices({:format => "json"}).as(JSON::Any)
 ```
 
+### Response metadata
+
+By default actions return only the response body. Pass `:meta => true` to get the
+full response, which exposes `status`, `headers`, `body` and `warnings` (parsed from
+the `Warning` header). `[]` and `[]?` delegate to the JSON body.
+
+```
+response = client.search({:index => "test_index", :meta => true}).as(Elasticsearch::API::Common::Response)
+
+response.status    # => 200
+response.headers   # => HTTP::Headers
+response.warnings  # => ["[types removal] ... is deprecated"]
+response["hits"]["total"]
+```
+
+Server deprecation warnings are also logged at `warn` level via `Log` (source `elasticsearch`).
+`:meta` currently applies to actions that return the body; the few existence-check
+actions that return `true`/`false` ignore it.
+
 For more example see under the `test` folder
 
 ## Roadmap
