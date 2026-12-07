@@ -15,7 +15,8 @@ module Elasticsearch
           :body,                          # Request body
           :node_id,                       # Cluster
           :name,                          # Alias, template, settings, warmer, ...
-          :field                          # Get field mapping
+          :field,                         # Get field mapping
+          :meta                           # Client specific: return the full Response instead of the body
         ]
     
         COMMON_QUERY_PARAMS = [
@@ -35,20 +36,58 @@ module Elasticsearch
         UNDERSCORE_ALL    = "_all"
       end
 
+      Log = ::Log.for("elasticsearch")
+
+      # Full response of an API call, returned when `:meta => true` is passed.
       class Response
-        getter :status, :body, :headers
-        def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
+        getter status : Int32
+        getter body : JSON::Any | String
+        getter headers : HTTP::Headers
+        getter warnings : Array(String)
+
+        def initialize(@status : Int32, @body : JSON::Any | String, @headers : HTTP::Headers)
+          @warnings = Response.parse_warnings(@headers.get?("Warning"))
+        end
+
+        # Extracts the message of each `Warning` header value
+        # (`299 Elasticsearch-7.10.0-abc "message" "date"`).
+        def self.parse_warnings(values : Array(String)?) : Array(String)
+          return [] of String if values.nil?
+          values.map do |value|
+            if m = value.match(/^\s*\d{3}\s+\S+\s+"((?:[^"\\]|\\.)*)"/)
+              m[1].gsub(/\\(.)/, "\\1")
+            else
+              value
+            end
+          end
+        end
+
+        def [](key)
+          json[key]
+        end
+
+        def []?(key)
+          json[key]?
+        end
+
+        private def json : JSON::Any
+          case b = @body
+          when JSON::Any then b
+          else
+            raise "Response body is not JSON"
+          end
         end
       end
 
-      class JsonResponse
-        getter :status, :body, :headers
-        def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
-        end
-      end
+      alias JsonResponse = Response
 
       class Client
         def initialize(@settings : Hash(Symbol, String | Int32)) 
+        end
+
+        # Returns the full `Response` when `arguments[:meta]` is `true`, otherwise just its body.
+        def unwrap_response(response, arguments)
+          arguments[:meta]? == true ? response : response.body
         end
 
         def perform_request(method, path, params={} of String => String, body={} of String => String | Nil) 
@@ -56,6 +95,7 @@ module Elasticsearch
           # normalize params to string
           new_params = {} of String => String
           params.each do |k,v|
+            next if k.to_s == "meta"
             if !!v == v
               new_params[k.to_s] = ""
             else
@@ -90,12 +130,15 @@ module Elasticsearch
 
           result = response.as(HTTP::Client::Response)
          
-          if result.headers["Content-Type"].includes?("application/json") && method != "HEAD"
-            final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
+          content_type = result.headers["Content-Type"]?
+          if content_type && content_type.includes?("application/json") && method != "HEAD"
+            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
-          
+
+          final_response.warnings.each { |w| Log.warn { "Elasticsearch deprecation warning: #{w}" } }
+
           final_response
           
         end

@@ -203,7 +203,7 @@ module Elasticsearch
         # FIX: Unescape the `filter_path` parameter due to __listify default behavior. Investigate.
         params[:filter_path] =  HTML.unescape(params[:filter_path].as(String)) if params.has_key?(:filter_path)
 
-        perform_request(method, path, params, body).body
+        unwrap_response(perform_request(method, path, params, body), arguments)
       end
     end
   end
