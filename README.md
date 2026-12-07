@@ -1,4 +1,4 @@
-![Travis](https://travis-ci.org/paktek123/elasticsearch-crystal.svg?branch=master) 
+![Travis](https://travis-ci.org/paktek123/elasticsearch-crystal.svg?branch=master) [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://paktek123.github.io/elasticsearch-crystal/)
 
 <a href="https://www.buymeacoffee.com/neeran" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: auto !important;width: auto !important;" ></a>
 
@@ -33,6 +33,10 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Documentation
+
+API reference: https://paktek123.github.io/elasticsearch-crystal/
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
@@ -51,6 +55,8 @@ Contributions are welcome!
 - Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 elasticsearch:5.2`
 
 - Run the test suite interested in `crystal spec test/integation/cat/*`
+
+- Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 
 - Fork the repo and work on your feature in a branch
 
