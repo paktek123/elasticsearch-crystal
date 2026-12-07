@@ -47,8 +47,8 @@ response["hits"]["total"]
 ```
 
 Server deprecation warnings are also logged at `warn` level via `Log` (source `elasticsearch`).
-`:meta` currently applies to actions that return the body; the few existence-check
-actions that return `true`/`false` ignore it.
+`:meta` is currently supported on `search`, `get`, `index`, `count` and `bulk`. Other
+actions still return only the body and will gain `:meta` in follow-up changes.
 
 For more example see under the `test` folder
 
