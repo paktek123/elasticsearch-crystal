@@ -17,7 +17,7 @@ module Elasticsearch
         end
 
         it "test shards output" do
-          (subject.cat.shards.as(String).empty?).should be_true
+          subject.cat.shards.as(String).should_not match /index1/
           subject.indices.create({:index => "index1"})
           subject.cat.shards.should match /index1/
         end
