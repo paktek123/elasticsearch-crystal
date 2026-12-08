@@ -36,7 +36,7 @@ module Elasticsearch
           # (subject.cat.templates.as(String).empty?).should be_true
           subject.indices.put_template({:name => "test", :body => {"order" => 0,
                                                                    "version" => 1,
-                                                                   "index_patterns" => "t*",
+                                                                   "index_patterns" => "test*",
                                                                    "settings" => {"number_of_shards" => "1",
                                                                                   "number_of_replicas" => "0"}}}).to_json.should match /acknowledged/
           subject.indices.put_template({:name => "nomatch", :body => {"order" => 1,
