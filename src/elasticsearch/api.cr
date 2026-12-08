@@ -33,7 +33,6 @@ module Elasticsearch
     # client.cat.indices({:format => "json"}).as(JSON::Any)
     # ```
     class Client < Elasticsearch::API::Common::Client
-      
       include Elasticsearch::API::Common
       include Elasticsearch::API::Actions
       include Elasticsearch::API::Cluster
