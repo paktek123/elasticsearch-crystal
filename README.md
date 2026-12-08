@@ -1,4 +1,4 @@
-![Travis](https://travis-ci.org/paktek123/elasticsearch-crystal.svg?branch=master) 
+![CI](https://github.com/paktek123/elasticsearch-crystal/actions/workflows/ci.yml/badge.svg?branch=master)
 
 <a href="https://www.buymeacoffee.com/neeran" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: auto !important;width: auto !important;" ></a>
 
@@ -48,11 +48,9 @@ Although there is a test suite of Elasticsearch there are bound to be many bugs.
 
 Contributions are welcome!
 
-- Run the unit specs (no cluster needed, requests go to a fake transport): `make unit-test` (or `crystal spec test/unit`). New endpoints should get a spec in `test/unit/` using `Elasticsearch::Test::FakeClient` from `test/unit/support/fake_transport.cr`
+- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.25`
 
-- For the integration specs, run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 elasticsearch:5.2`
-
-- Run the test suite interested in `crystal spec test/integation/cat/*`
+- Run the test suite interested in `crystal spec test/integration/cat/*`
 
 - Fork the repo and work on your feature in a branch
 
