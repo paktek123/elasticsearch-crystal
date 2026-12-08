@@ -9,25 +9,24 @@ module Elasticsearch
 
       module Constants
         DEFAULT_SERIALIZER = JSON
-  
+
         COMMON_PARAMS = [
-          :ignore,                        # Client specific parameters
-          :index, :type, :id,             # :index/:type/:id
-          :body,                          # Request body
-          :node_id,                       # Cluster
-          :name,                          # Alias, template, settings, warmer, ...
-          :field,                         # Get field mapping
-          :opaque_id                      # Client specific: sent as X-Opaque-Id, never as a query parameter
+          :ignore,            # Client specific parameters
+          :index, :type, :id, # :index/:type/:id
+          :body,              # Request body
+          :node_id,           # Cluster
+          :name,              # Alias, template, settings, warmer, ...
+          :field,             # Get field mapping
         ]
-    
+
         COMMON_QUERY_PARAMS = [
-          :ignore,                        # Client specific parameters
-          :format,                        # Search, Cat, ...
-          :pretty,                        # Pretty-print the response
-          :human,                         # Return numeric values in human readable format
-          :filter_path                    # Filter the JSON response
+          :ignore,      # Client specific parameters
+          :format,      # Search, Cat, ...
+          :pretty,      # Pretty-print the response
+          :human,       # Return numeric values in human readable format
+          :filter_path, # Filter the JSON response
         ]
-  
+
         HTTP_GET          = "GET"
         HTTP_HEAD         = "HEAD"
         HTTP_POST         = "POST"
@@ -39,12 +38,14 @@ module Elasticsearch
 
       class Response
         getter :status, :body, :headers
+
         def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
         end
       end
 
       class JsonResponse
         getter :status, :body, :headers
+
         def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
         end
       end
@@ -52,75 +53,38 @@ module Elasticsearch
       alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
       class Client
-        # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
-        def initialize(settings : Hash)
-          @settings = Settings.new
-          settings.each { |k, v| @settings[k] = v }
+        def initialize(@settings : Hash(Symbol, String | Int32))
         end
 
-        # Builds the headers for one request: defaults, then the client `:headers`
-        # setting, then the per-request `headers` (later ones win, case-insensitively).
-        # Raises ArgumentError when a header name or value contains CR or LF.
-        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil) : HTTP::Headers
-          result = HTTP::Headers.new
-          result["Content-Type"] = "application/json"
-          result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
-          if @settings[:enable_meta_header]? != false
-            result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
-          end
-
-          if opaque_id
-            prefix = @settings[:opaque_id_prefix]?
-            result["X-Opaque-Id"] = prefix ? "#{prefix}#{opaque_id}" : opaque_id
-          end
-
-          client_headers = @settings[:headers]?
-          client_headers.as(Hash(String, String)).each { |k, v| result[k] = v } if client_headers
-          headers.each { |k, v| result[k] = v } if headers
-
-          result.each do |name, values|
-            if name.empty? || name.matches?(/[\r\n]/) || values.any? { |v| v.matches?(/[\r\n]/) }
-              raise ArgumentError.new("Invalid header '#{name.inspect}': CR and LF are not allowed")
-            end
-          end
-          result
-        end
-
-        def perform_request(method, path, params={} of String => String, body={} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
-
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
           # normalize params to string
           new_params = {} of String => String
-          params.each do |k,v|
-            # :opaque_id is a header, never a query parameter
-            if k.to_s == "opaque_id"
-              opaque_id ||= v.to_s
-              next
-            end
+          params.each do |k, v|
             if !!v == v
               new_params[k.to_s] = ""
             else
               new_params[k.to_s] = v.to_s
             end
           end
-          
+
           final_params = HTTP::Params.encode(new_params)
-          request_headers = build_headers(headers, opaque_id)
+          json_headers = HTTP::Headers{"Content-Type" => "application/json"}
 
           if !body.nil?
             post_data = body.to_json
           else
             post_data = nil
           end
-           
+
           if method == "GET"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
+            response = HTTP::Client.get(endpoint, body: post_data, headers: json_headers)
           elsif method == "POST"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.post(url: endpoint, headers: request_headers, body: post_data)
+            response = HTTP::Client.post(url: endpoint, body: post_data, headers: json_headers)
           elsif method == "PUT"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.put(url: endpoint, headers: request_headers, body: post_data)
+            response = HTTP::Client.put(url: endpoint, body: post_data, headers: json_headers)
           elsif method == "DELETE"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
             response = HTTP::Client.delete(url: endpoint, headers: request_headers)
@@ -130,15 +94,14 @@ module Elasticsearch
           end
 
           result = response.as(HTTP::Client::Response)
-         
+
           if result.headers["Content-Type"].includes?("application/json") && method != "HEAD"
             final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
-          
+
           final_response
-          
         end
       end
     end
