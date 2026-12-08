@@ -21,9 +21,21 @@ module Elasticsearch
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
 
-      property :settings
+      # Settings are copied on construction and never mutated afterwards.
+      getter :settings
 
-      def initialize(@settings : Hash(Symbol, String | Int32))
+      # Namespace clients are built eagerly so that a single client can be
+      # shared across fibers/threads (e.g. Fiber::ExecutionContext::Parallel)
+      # without racing on lazy memoization.
+      def initialize(settings : Hash(Symbol, String | Int32))
+        super(settings)
+        @cat = Elasticsearch::API::Cat::CatClient.new @settings
+        @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @indices = Elasticsearch::API::Indices::IndicesClient.new @settings
+        @ingest = Elasticsearch::API::Ingest::IngestClient.new @settings
+        @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
+        @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+        @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
       end
 
       # The serializer class
@@ -33,31 +45,31 @@ module Elasticsearch
       end
 
       def cat
-        @cat ||= Elasticsearch::API::Cat::CatClient.new @settings
+        @cat
       end
 
       def cluster
-        @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @cluster
       end
 
       def indices
-        @indices ||= Elasticsearch::API::Indices::IndicesClient.new @settings
+        @indices
       end
 
       def ingest
-        @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
+        @ingest
       end
 
       def nodes
-        @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings
+        @nodes
       end
 
       def snapshot
-        @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+        @snapshot
       end
 
       def tasks
-        @tasks ||= Elasticsearch::API::Tasks::TasksClient.new @settings
+        @tasks
       end
     end
   end
