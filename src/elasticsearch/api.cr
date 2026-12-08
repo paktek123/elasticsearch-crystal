@@ -45,9 +45,6 @@ module Elasticsearch
 
       property :settings
 
-      def initialize(@settings : Hash(Symbol, String | Int32))
-      end
-
       # The serializer class
       #
       def serializer

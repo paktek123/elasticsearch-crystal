@@ -78,7 +78,7 @@ module Elasticsearch
     class FakeClient < Elasticsearch::API::Client
       include FakeTransport
 
-      def initialize(@settings = {:host => "localhost", :port => 9200} of Symbol => String | Int32)
+      def initialize(@settings = Elasticsearch::API::Common::Settings{:host => "localhost", :port => 9200})
       end
 
       def cat
