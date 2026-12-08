@@ -80,4 +80,4 @@ jobs:
           echo "Elasticsearch did not become healthy" >&2
           exit 1
       - name: Run integration specs
-        run: make -k run-test
+        run: make run-test

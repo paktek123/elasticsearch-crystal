@@ -13,11 +13,6 @@ build:
 # Explicit file globs are needed: `crystal spec <dir>` only picks up *_spec.cr
 # files, and these specs are named *_test.cr.
 run-test:
-	crystal spec test/integration/actions/*
-	crystal spec test/integration/cat/*
-	crystal spec test/integration/cluster/*
-	crystal spec test/integration/indices/*
-	crystal spec test/integration/ingest/*
-	crystal spec test/integration/nodes/*
-	crystal spec test/integration/snapshot/*
-	crystal spec test/integration/tasks/*
+	@status=0; for dir in actions cat cluster indices ingest nodes snapshot tasks; do \
+		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
+	done; exit $$status

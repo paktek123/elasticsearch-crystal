@@ -193,12 +193,17 @@ module Elasticsearch
           fielddata_fields = ""
         end
 
-        path = Utils.__pathify(Utils.__listify(arguments[:index].as(String)), "_search", Utils.__listify(arguments[:q].as(String)))
+        # `:q` is a query-string parameter, not a path segment.
+        path = Utils.__pathify(Utils.__listify(arguments[:index].as(String)), "_search")
 
         params = Utils.__validate_and_extract_params arguments, valid_params
 
-        params[:fields] = Utils.__listify(fields.as(String), {:escape => false})
-        params[:fielddata_fields] = Utils.__listify(fielddata_fields.as(String), {:escape => false})
+        # `:index`, `:type` and `:body` are not URL parameters, and ES rejects empty ones.
+        params.delete(:index)
+        params.delete(:type)
+        params.delete(:body)
+        params[:fields] = Utils.__listify(fields.as(String), {:escape => false}) unless fields.as(String).empty?
+        params[:fielddata_fields] = Utils.__listify(fielddata_fields.as(String), {:escape => false}) unless fielddata_fields.as(String).empty?
 
         # FIX: Unescape the `filter_path` parameter due to __listify default behavior. Investigate.
         params[:filter_path] = HTML.unescape(params[:filter_path].as(String)) if params.has_key?(:filter_path)
