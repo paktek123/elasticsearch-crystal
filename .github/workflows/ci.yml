@@ -2,21 +2,35 @@ name: CI
 
 on:
   push:
+    branches: [master]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     name: Build (Crystal ${{ matrix.crystal }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # "1.0.0" is the minimum supported version and must track the
-        # `crystal:` constraint in shard.yml.
-        crystal: [latest, "1.0.0"]
+        include:
+          - crystal: latest
+            os: ubuntu-latest
+          # Minimum supported version; must track `crystal:` in shard.yml.
+          # It needs PCRE1, which newer Ubuntu runners no longer ship.
+          - crystal: "1.0.0"
+            os: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: crystal-lang/install-crystal@v1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1.10.0
         with:
           crystal: ${{ matrix.crystal }}
       - name: Install dependencies
@@ -47,8 +61,10 @@ jobs:
         ports:
           - 9250:9200
     steps:
-      - uses: actions/checkout@v4
-      - uses: crystal-lang/install-crystal@v1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1.10.0
         with:
           crystal: latest
       - name: Install dependencies
@@ -64,4 +80,4 @@ jobs:
           echo "Elasticsearch did not become healthy" >&2
           exit 1
       - name: Run integration specs
-        run: make run-test
+        run: make -k run-test
