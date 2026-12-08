@@ -38,7 +38,7 @@ module Elasticsearch
                                                                    "version" => 1,
                                                                    "index_patterns" => "t*",
                                                                    "settings" => {"number_of_shards" => "1",
-                                                                                  "number_of_replicas" => "0"}}})
+                                                                                  "number_of_replicas" => "0"}}}).to_json.should match /acknowledged/
           subject.indices.put_template({:name => "nomatch", :body => {"order" => 1,
                                                                       "version" => 2,
                                                                       "index_patterns" => "tea*",

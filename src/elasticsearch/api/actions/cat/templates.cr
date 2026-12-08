@@ -27,8 +27,9 @@ module Elasticsearch
             :s,
           ]
           method = "GET"
-          path = "_cat/templates"
-          params = Utils.__validate_and_extract_params arguments, valid_params
+          # The name filter is part of the path: GET _cat/templates/{name}
+          path = arguments.has_key?(:name) ? "_cat/templates/#{arguments[:name]}" : "_cat/templates"
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:name]
           body = nil
 
           perform_request(method, path, params, body).body
