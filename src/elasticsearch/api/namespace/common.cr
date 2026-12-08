@@ -48,7 +48,10 @@ module Elasticsearch
       end
 
       class Client
-        def initialize(@settings : Hash(Symbol, String | Int32)) 
+        # Settings are copied so later changes to the caller's hash cannot
+        # affect (or race with) a client that is shared across fibers.
+        def initialize(settings : Hash(Symbol, String | Int32))
+          @settings = settings.dup
         end
 
         def perform_request(method, path, params={} of String => String, body={} of String => String | Nil) 

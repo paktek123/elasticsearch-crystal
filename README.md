@@ -33,6 +33,10 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Thread safety
+
+A single `Elasticsearch::API::Client` may be shared across fibers and threads (including `Fiber::ExecutionContext::Parallel` on Crystal 1.22+). Namespace clients are created in `initialize` and settings are copied on construction and never mutated afterwards.
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
