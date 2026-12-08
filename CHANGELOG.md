@@ -7,13 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+
+- Unit-test layer that needs no Elasticsearch cluster: `test/unit/support/fake_transport.cr` provides `Elasticsearch::Test::FakeClient`, which records the method, path, params and body of each request and returns a canned response. Run it with `make unit-test`.
 - Transport: client `:headers` setting, per-request `headers` argument to `perform_request`, and per-request `:opaque_id` (sent as `X-Opaque-Id`, never in the query string) with optional `:opaque_id_prefix` setting.
 - Default `User-Agent` and `x-elastic-client-meta` headers (disable the latter with `:enable_meta_header => false`).
 - Header names and values containing CR or LF are rejected with `ArgumentError`.
 
-### Changed
-- `Elasticsearch::API::Common::Settings` now also allows `Bool` and `Hash(String, String)` values.
-- All HTTP methods now send `Content-Type: application/json` (previously only GET).
 ### Fixed
 
 - `cat.templates` puts `:name` in the URL path.
@@ -23,4 +22,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `Elasticsearch::API::Common::Settings` now also allows `Bool` and `Hash(String, String)` values.
+- DELETE and HEAD requests also send `Content-Type: application/json`.
 - CI runs on GitHub Actions: it builds and format-checks on Crystal 1.22 (latest) and the minimum supported version, and runs the integration suite against Elasticsearch 8.19 and 9.5.

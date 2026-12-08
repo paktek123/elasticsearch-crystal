@@ -7,8 +7,31 @@ require "./api/utils"
 require "./api/actions/**"
 require "./api/namespace/**"
 
+# Crystal client for Elasticsearch.
+#
+# ```
+# require "elasticsearch-crystal/elasticsearch/api"
+#
+# client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+# client.cat.indices({:format => "json"}).as(JSON::Any)
+# ```
+#
+# See https://www.elastic.co/guide/en/elasticsearch/reference/current/rest-apis.html
 module Elasticsearch
+  # Elasticsearch REST API bindings.
   module API
+    # Client for the Elasticsearch REST API.
+    #
+    # Index-level actions are available directly on the client, while the
+    # `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks`
+    # namespaces are exposed as methods returning namespace clients.
+    #
+    # ```
+    # client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+    #
+    # client.indices.create({:index => "test_index"})
+    # client.cat.indices({:format => "json"}).as(JSON::Any)
+    # ```
     class Client < Elasticsearch::API::Common::Client
       include Elasticsearch::API::Common
       include Elasticsearch::API::Actions

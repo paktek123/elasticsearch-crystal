@@ -59,6 +59,19 @@ describe "Transport headers" do
     end
   end
 
+  it "sends :opaque_id passed to action methods, including namespaced ones" do
+    HeadersTestHelper.with_server do |port|
+      client = HeadersTestHelper.client(port)
+      client.get({:index => "idx", :id => "1", :opaque_id => "job-9"})
+      HeadersTestHelper::LAST.first["X-Opaque-Id"].should eq "job-9"
+      HeadersTestHelper::LAST_QUERY.first.should_not contain("opaque")
+
+      client.cat.indices({:format => "json", :opaque_id => "cat-1"})
+      HeadersTestHelper::LAST.first["X-Opaque-Id"].should eq "cat-1"
+      HeadersTestHelper::LAST_QUERY.first.should_not contain("opaque")
+    end
+  end
+
   it "can disable the meta header and override User-Agent" do
     HeadersTestHelper.with_server do |port|
       extra = {:enable_meta_header => false, :headers => {"User-Agent" => "mine"}} of Symbol => String | Int32 | Bool | Hash(String, String)

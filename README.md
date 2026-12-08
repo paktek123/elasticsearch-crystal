@@ -55,12 +55,20 @@ client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Tr
 
 Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
 
+## Documentation
+
+API reference: https://paktek123.github.io/elasticsearch-crystal/
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
 - Make the repo more 'Crystal' Lang style, it follows ruby conventions or no conventions at all right now
 - Code is a bit repetitive in places
 - Same functionality as the Ruby Elasticsearch Library
+
+## API coverage
+
+See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.5 branch).
 
 ## Issues and Bugs
 
@@ -74,6 +82,18 @@ Contributions are welcome!
 
 - Run the test suite interested in `crystal spec test/integration/cat/*`
 
+- Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
+
 - Fork the repo and work on your feature in a branch
 
 - Make a PR
+
+### Regenerating the API coverage report
+
+`API_COVERAGE.md` is generated, do not edit it by hand. It needs network access to download `schema.json` from `elastic/elasticsearch-specification`:
+
+```
+make api-coverage                          # branch 9.5
+make api-coverage ARGS="--branch 8.19"     # another branch (writes API_COVERAGE.md; add --out FILE to write elsewhere)
+make unit-test                             # offline unit spec for the diffing logic
+```
