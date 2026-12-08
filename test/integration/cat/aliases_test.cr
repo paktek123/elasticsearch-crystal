@@ -31,15 +31,7 @@ module Elasticsearch
         end
 
         it "should create a complex alias" do
-          subject.indices.create({:index => "test", :body => {"mappings" => {
-            "type1" => {
-              "properties" => {
-                "foo" => {
-                  "type" => "text",
-                },
-              },
-            },
-          }}})
+          subject.indices.create({:index => "test", :body => {"mappings" => {"properties" => {"foo" => {"type" => "keyword"}}}}})
           subject.indices.put_alias({:index => "test", :name => "test_alias", :body => {"index_routing" => "ir",
                                                                                         "search_routing" => "sr1,sr2",
                                                                                         "filter" => {

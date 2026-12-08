@@ -13,8 +13,8 @@ module Elasticsearch
         end
 
         it "should create an index with mappings" do
-          subject.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
-          subject.indices.get_mapping({:index => "test_index"}).to_json.should match /(?=.*mappings)(?=.*type_1)(?=.*test_index)/
+          subject.indices.create({:index => "test_index", :body => {"mappings" => {"properties" => {"title" => {"type" => "text"}}}}})
+          subject.indices.get_mapping({:index => "test_index"}).to_json.should match /(?=.*mappings)(?=.*title)(?=.*test_index)/
         end
 
         it "should create an index with settings" do
@@ -31,7 +31,7 @@ module Elasticsearch
         it "create index with aliases" do
           subject.indices.create({:index => "test_index",
                                   :body  => {"mappings" => {
-                                    "type_1" => {} of String => String,
+                                    "properties" => {"field" => {"type" => "keyword"}},
                                   },
                                             "aliases" => {
                                               "test_alias" => {} of String => String,
@@ -44,11 +44,11 @@ module Elasticsearch
         end
 
         it "create index with no type mappings" do
-          subject.indices.create({:index => "test_index", :body => {"mappings" => {"" => {} of String => String}}}).to_json.should match /illegal_argument_exception/
+          subject.indices.create({:index => "test_index", :body => {"mappings" => {"" => {} of String => String}}}).to_json.should match /(mapper_parsing|illegal_argument)_exception/
         end
 
         it "create index with invalid mappings" do
-          subject.indices.create({:index => "test_index", :body => {"mappings" => {"test_type" => {"properties" => {"" => {"type" => "keyword"}}}}}}).to_json.should match /illegal_argument_exception/
+          subject.indices.create({:index => "test_index", :body => {"mappings" => {"properties" => {"" => {"type" => "keyword"}}}}}).to_json.should match /(mapper_parsing|illegal_argument)_exception/
         end
       end
     end

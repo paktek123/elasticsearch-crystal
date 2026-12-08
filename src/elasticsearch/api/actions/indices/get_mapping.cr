@@ -49,7 +49,8 @@ module Elasticsearch
           path = Utils.__pathify Utils.__listify(arguments[:index].as(String)),
             "_mapping",
             Utils.__listify(arguments[:type].as(String))
-          params = Utils.__validate_and_extract_params arguments, valid_params
+          # ES 8+ rejects the empty `type` parameter.
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:type]
           body = nil
 
           perform_request(method, path, params, body).body

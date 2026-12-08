@@ -65,6 +65,7 @@ module Elasticsearch
           end
 
           final_params = HTTP::Params.encode(new_params)
+          json_headers = HTTP::Headers{"Content-Type" => "application/json"}
 
           if !body.nil?
             post_data = body.to_json
@@ -74,13 +75,13 @@ module Elasticsearch
 
           if method == "GET"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: HTTP::Headers{"Content-Type" => "application/json"})
+            response = HTTP::Client.get(endpoint, body: post_data, headers: json_headers)
           elsif method == "POST"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.post(url: endpoint, body: post_data)
+            response = HTTP::Client.post(url: endpoint, body: post_data, headers: json_headers)
           elsif method == "PUT"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.put(url: endpoint, body: post_data)
+            response = HTTP::Client.put(url: endpoint, body: post_data, headers: json_headers)
           elsif method == "DELETE"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
             response = HTTP::Client.delete(url: endpoint)

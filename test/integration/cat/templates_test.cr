@@ -21,13 +21,11 @@ module Elasticsearch
           # (subject.cat.templates.as(String).empty?).should be_true
           subject.indices.put_template({:name => "test", :body => {"order" => 0,
                                                                    "version" => 1,
-                                                                   "template" => "test",
                                                                    "index_patterns" => "test-*",
                                                                    "settings" => {"number_of_shards" => "1",
                                                                                   "number_of_replicas" => "0"}}})
           subject.indices.put_template({:name => "test_2", :body => {"order" => 1,
                                                                      "version" => 2,
-                                                                     "template" => "test_2",
                                                                      "index_patterns" => "test-2*",
                                                                      "settings" => {"number_of_shards" => "1",
                                                                                     "number_of_replicas" => "0"}}})
@@ -38,13 +36,11 @@ module Elasticsearch
           # (subject.cat.templates.as(String).empty?).should be_true
           subject.indices.put_template({:name => "test", :body => {"order" => 0,
                                                                    "version" => 1,
-                                                                   "template" => "test",
                                                                    "index_patterns" => "t*",
                                                                    "settings" => {"number_of_shards" => "1",
                                                                                   "number_of_replicas" => "0"}}})
           subject.indices.put_template({:name => "nomatch", :body => {"order" => 1,
                                                                       "version" => 2,
-                                                                      "template" => "test_2",
                                                                       "index_patterns" => "tea*",
                                                                       "settings" => {"number_of_shards" => "1",
                                                                                      "number_of_replicas" => "0"}}})
