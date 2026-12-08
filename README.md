@@ -33,6 +33,27 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Per-request options
+
+`with_options` returns a lightweight child client that shares the parent's settings (host/port) and applies the given options to every request, including those made through its namespaces. Child headers are merged over the parent's headers, and the parent is never modified.
+
+```
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+
+child = client.with_options(
+  headers: {"X-Team" => "search"},
+  request_timeout: 5,          # seconds (or a Time::Span); applies to connect and read
+  opaque_id: "req-42",         # sent as X-Opaque-Id
+  api_key: "base64-api-key",   # sent as "Authorization: ApiKey ..."
+  ignore: [404]                # recorded in child.options.ignore
+)
+
+child.indices.create({:index => "test_index"})
+child.cat.health
+child.with_options(headers: {"X-Team" => "ops"}) # further children merge over this one
+client.cat.health                                # unchanged: no extra headers or timeout
+```
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
