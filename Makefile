@@ -1,6 +1,7 @@
 install:
 	shards install
 run-test:
+	crystal spec test/unit/*
 	crystal spec test/integration/actions/*
 	crystal spec test/integration/cat/*
 	crystal spec test/integration/cluster/*
