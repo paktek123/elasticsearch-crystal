@@ -1,0 +1,97 @@
+require "../../../src/elasticsearch/api"
+require "spec"
+require "json"
+
+# A fake transport for unit specs: no cluster, no network.
+#
+# Every `perform_request` call is recorded and a canned `Response` is returned.
+module Elasticsearch
+  module Test
+    record RecordedRequest,
+      method : String,
+      path : String,
+      params : Hash(String, String),
+      body : String?
+
+    # Shared by the root client and its namespace clients so that a call such as
+    # `client.indices.create` ends up in the same list as `client.search`.
+    class Recorder
+      getter requests = [] of RecordedRequest
+      property response : Elasticsearch::API::Common::Response
+
+      def initialize
+        @response = Recorder.default_response
+      end
+
+      def self.default_response
+        Elasticsearch::API::Common::Response.new(200, "{}", HTTP::Headers.new)
+      end
+
+      def last
+        requests.last
+      end
+
+      def respond_with(status : Int32 = 200, body : String = "{}", headers : HTTP::Headers = HTTP::Headers.new)
+        @response = Elasticsearch::API::Common::Response.new(status, body, headers)
+      end
+
+      # Mirrors how the real transport turns arguments into a query string and body.
+      def record(method, path, params, body)
+        normalized = {} of String => String
+        params.each do |k, v|
+          normalized[k.to_s] = (!!v == v) ? "" : v.to_s
+        end
+        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : body.to_json)
+        @response
+      end
+    end
+
+    module FakeTransport
+      getter recorder : Recorder = Recorder.new
+
+      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
+        recorder.record(method, path, params, body)
+      end
+    end
+
+    class FakeCatClient < Elasticsearch::API::Cat::CatClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeClusterClient < Elasticsearch::API::Cluster::ClusterClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeIndicesClient < Elasticsearch::API::Indices::IndicesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeClient < Elasticsearch::API::Client
+      include FakeTransport
+
+      def initialize(@settings = {:host => "localhost", :port => 9200} of Symbol => String | Int32)
+      end
+
+      def cat
+        @fake_cat ||= FakeCatClient.new(@settings, recorder)
+      end
+
+      def cluster
+        @fake_cluster ||= FakeClusterClient.new(@settings, recorder)
+      end
+
+      def indices
+        @fake_indices ||= FakeIndicesClient.new(@settings, recorder)
+      end
+    end
+  end
+end
