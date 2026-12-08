@@ -33,6 +33,10 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Documentation
+
+API reference: https://paktek123.github.io/elasticsearch-crystal/
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
@@ -55,6 +59,8 @@ Contributions are welcome!
 - Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.25`
 
 - Run the test suite interested in `crystal spec test/integration/cat/*`
+
+- Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 
 - Fork the repo and work on your feature in a branch
 
