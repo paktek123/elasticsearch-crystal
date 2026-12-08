@@ -10,7 +10,6 @@ require "./api/namespace/**"
 module Elasticsearch
   module API
     class Client < Elasticsearch::API::Common::Client
-      
       include Elasticsearch::API::Common
       include Elasticsearch::API::Actions
       include Elasticsearch::API::Cluster
@@ -23,7 +22,7 @@ module Elasticsearch
 
       property :settings
 
-      def initialize(@settings : Hash(Symbol, String | Int32))
+      def initialize(@settings : Hash(Symbol, String | Int32), @options : Elasticsearch::API::Common::RequestOptions = Elasticsearch::API::Common::RequestOptions.new)
       end
 
       # The serializer class
@@ -33,31 +32,31 @@ module Elasticsearch
       end
 
       def cat
-        @cat ||= Elasticsearch::API::Cat::CatClient.new @settings
+        @cat ||= Elasticsearch::API::Cat::CatClient.new @settings, @options
       end
 
       def cluster
-        @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings, @options
       end
 
       def indices
-        @indices ||= Elasticsearch::API::Indices::IndicesClient.new @settings
+        @indices ||= Elasticsearch::API::Indices::IndicesClient.new @settings, @options
       end
 
       def ingest
-        @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
+        @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings, @options
       end
 
       def nodes
-        @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings
+        @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings, @options
       end
 
       def snapshot
-        @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+        @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings, @options
       end
 
       def tasks
-        @tasks ||= Elasticsearch::API::Tasks::TasksClient.new @settings
+        @tasks ||= Elasticsearch::API::Tasks::TasksClient.new @settings, @options
       end
     end
   end
