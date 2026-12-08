@@ -33,6 +33,15 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+### Reindex task management (Elasticsearch 9.5+)
+
+```
+# Inspect, list and cancel an asynchronous reindex task
+client.get_reindex({:task_id => "node_id:123", :wait_for_completion => "true", :timeout => "30s"})
+client.list_reindex({:detailed => "true"})
+client.cancel_reindex({:task_id => "node_id:123"})
+```
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
