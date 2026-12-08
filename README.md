@@ -33,6 +33,15 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Upgrading to 9.x
+
+Indices and data streams created in 7.x must be migrated before moving to Elasticsearch 9.x. The following migrate-reindex helpers (Elasticsearch 8.18+ / 9.x) are available on `client.indices`:
+
+- `migrate_reindex` - `POST /_migration/reindex`
+- `get_migrate_reindex_status` - `GET /_migration/reindex/{index}/_status`
+- `cancel_migrate_reindex` - `POST /_migration/reindex/{index}/_cancel`
+- `create_from` - `PUT|POST /_create_from/{source}/{dest}`
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
