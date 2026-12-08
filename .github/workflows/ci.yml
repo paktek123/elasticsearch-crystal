@@ -45,8 +45,6 @@ jobs:
   integration:
     name: Integration (ES ${{ matrix.es }})
     runs-on: ubuntu-latest
-    # The spec suite still targets the ES 5 API, so failures are non-blocking.
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -81,3 +79,14 @@ jobs:
           exit 1
       - name: Run integration specs
         run: make run-test
+
+  # The one check branch protection requires, so matrix changes don't need a rule change.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [build, integration]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every job succeeded
+        if: needs.build.result != 'success' || needs.integration.result != 'success'
+        run: exit 1
