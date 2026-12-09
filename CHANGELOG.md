@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `make unit-test` target, run by CI on every pull request and push to master (Crystal latest and 1.0.0); it picks up every `*_test.cr` and `*_spec.cr` under `test/unit/`.
 - Unit-test layer that needs no Elasticsearch cluster: `test/unit/support/fake_transport.cr` provides `Elasticsearch::Test::FakeClient`, which records the method, path, params and body of each request and returns a canned response. Run it with `make unit-test`.
 - Transport: client `:headers` setting, per-request `headers` argument to `perform_request`, and per-request `:opaque_id` (sent as `X-Opaque-Id`, never in the query string) with optional `:opaque_id_prefix` setting.
 - Default `User-Agent` and `x-elastic-client-meta` headers (disable the latter with `:enable_meta_header => false`).
