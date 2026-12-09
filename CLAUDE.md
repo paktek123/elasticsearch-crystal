@@ -15,7 +15,6 @@ crystal run scripts/api_coverage.cr                                             
 ```
 
 - Pass spec files explicitly: `crystal spec <dir>` only picks up `*_spec.cr`, and most specs here are `*_test.cr`.
-- CI does not run the unit specs, so run them yourself.
 - `crystal build --no-codegen` does not type-check methods nothing calls. Compile or run specs that call your code.
 - To start a local cluster, see "Contribute" in `README.md`. If you can't, say in the PR that integration specs were not run.
 

@@ -41,6 +41,8 @@ jobs:
         run: crystal tool format --check src test
       - name: Compile library
         run: crystal build --no-codegen src/elasticsearch/api.cr
+      - name: Run unit specs
+        run: make unit-test
 
   integration:
     name: Integration (ES ${{ matrix.es }})

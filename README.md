@@ -80,6 +80,8 @@ Contributions are welcome!
 
 - Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.25`
 
+- Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
+
 - Run the test suite interested in `crystal spec test/integration/cat/*`
 
 - Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
