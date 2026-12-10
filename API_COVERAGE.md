@@ -8,6 +8,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 |---|---|---|---|---|
 | _internal | 0 | 6 | 0 | 0 |
 | _root | 20 | 29 | 0 | 20 |
+| _root | 20 | 29 | 0 | 17 |
 | async_search | 0 | 4 | 0 | 0 |
 | autoscaling | 0 | 4 | 0 | 0 |
 | cat | 20 | 7 | 0 | 20 |
@@ -27,6 +28,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | indices | 32 | 39 | 0 | 32 |
 | inference | 0 | 44 | 0 | 0 |
 | ingest | 4 | 8 | 0 | 4 |
+| indices | 32 | 39 | 0 | 31 |
+| inference | 0 | 44 | 0 | 0 |
+| ingest | 4 | 8 | 0 | 2 |
 | license | 0 | 7 | 0 | 0 |
 | logstash | 0 | 3 | 0 | 0 |
 | migration | 0 | 3 | 0 | 0 |
@@ -91,6 +95,23 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | termvectors | `error_trace`, `filter_path`, `human`, `pretty`, `version`, `version_type` | `parent` | `_slice` | `endpoint`, `type` |
 | update | `_source_excludes`, `_source_includes`, `error_trace`, `filter_path`, `human`, `if_primary_term`, `if_seq_no`, `include_source_on_error`, `pretty`, `require_alias`, `wait_for_active_shards` | `_source_exclude`, `_source_include`, `consistency`, `fields`, `parent`, `percolate`, `replication`, `script`, `timestamp`, `ttl`, `version`, `version_type` | `_slice` | `type` |
 | update_by_query | `error_trace`, `filter_path`, `human`, `max_docs`, `pretty`, `slices`, `wait_for_active_shards` | `_source`, `_source_exclude`, `_source_include`, `consistency`, `explain`, `fielddata_fields`, `fields`, `lowercase_expanded_terms`, `size`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores` | `_slice` | `type` |
+| bulk | `_source_excludes`, `_source_includes`, `include_source_on_error`, `list_executed_pipelines`, `require_alias`, `require_data_stream` | `_source_exclude`, `_source_include`, `fields`, `type` | `_slice` |  |
+| count | `ignore_throttled`, `stats`, `terminate_after` | `lowercase_expanded_terms` | `_slice` | `type` |
+| create | `include_source_on_error`, `pipeline`, `refresh`, `require_alias`, `require_data_stream`, `routing`, `timeout`, `version`, `version_type`, `wait_for_active_shards` |  | `_slice`, `id`, `index` |  |
+| delete | `if_primary_term`, `if_seq_no`, `wait_for_active_shards` | `consistency`, `parent`, `replication` | `_slice` | `type` |
+| delete_by_query | `max_docs` | `_source`, `_source_exclude`, `_source_include`, `size` | `_slice` | `type` |
+| exists | `_source_excludes`, `_source_includes` | `_source_exclude`, `_source_include`, `parent` | `_slice` | `type` |
+| explain | `_source_excludes`, `_source_includes` | `_source_exclude`, `_source_include`, `fields`, `lowercase_expanded_terms`, `parent`, `source` | `_slice` | `type` |
+| get | `_source_exclude_vectors`, `_source_excludes`, `_source_includes`, `force_synthetic_source` | `_source_exclude`, `_source_include`, `_source_transform`, `fields`, `parent` | `_slice` | `type` |
+| get_source | `_source_excludes`, `_source_includes`, `version`, `version_type` | `_source_exclude`, `_source_include`, `fields`, `parent` |  | `type` |
+| index | `if_primary_term`, `if_seq_no`, `include_source_on_error`, `require_alias`, `require_data_stream`, `wait_for_active_shards` | `consistency`, `parent`, `percolate`, `replication`, `timestamp`, `ttl` | `_slice` | `type` |
+| mget | `_source_excludes`, `_source_includes`, `force_synthetic_source` | `_source_exclude`, `_source_include`, `fields`, `parent` | `_slice` | `type` |
+| mtermvectors | `version`, `version_type` | `parent` | `_slice` | `type` |
+| search | `_source_exclude_vectors`, `_source_excludes`, `_source_includes`, `allow_partial_search_results`, `ccs_minimize_roundtrips`, `force_synthetic_source`, `ignore_throttled`, `include_named_queries_score`, `max_concurrent_shard_requests`, `pre_filter_shard_size`, `rest_total_hits_as_int`, `seq_no_primary_term`, `track_scores`, `track_total_hits` | `_source_exclude`, `_source_include`, `fielddata_fields`, `fields`, `ignore_indices`, `lowercase_expanded_terms`, `query_cache`, `source` | `_slice` | `type` |
+| search_shards | `_slice`, `master_timeout` |  |  | `type` |
+| termvectors | `version`, `version_type` | `parent` | `_slice` | `endpoint`, `type` |
+| update | `_source_excludes`, `_source_includes`, `if_primary_term`, `if_seq_no`, `include_source_on_error`, `require_alias`, `wait_for_active_shards` | `_source_exclude`, `_source_include`, `consistency`, `fields`, `parent`, `percolate`, `replication`, `script`, `timestamp`, `ttl`, `version`, `version_type` | `_slice` | `type` |
+| update_by_query | `max_docs`, `slices`, `wait_for_active_shards` | `_source`, `_source_exclude`, `_source_include`, `consistency`, `explain`, `fielddata_fields`, `fields`, `lowercase_expanded_terms`, `size`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores` | `_slice` | `type` |
 
 ## async_search
 
@@ -268,6 +289,37 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | stats | `error_trace`, `filter_path`, `forbid_closed_indices`, `human`, `include_auto_calibration`, `include_unloaded_segments`, `pretty` | `allow_no_indices`, `ignore_indices`, `ignore_unavailable`, `types` | `metric` |  |
 | update_aliases | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` |  |  |  |
 | validate_query | `_slice`, `all_shards`, `error_trace`, `filter_path`, `human`, `pretty`, `routing` | `lowercase_expanded_terms`, `operation_threading` |  | `type` |
+| analyze |  | `analyzer`, `attributes`, `char_filters`, `explain`, `field`, `filter`, `filters`, `format`, `prefer_local`, `text`, `token_filters`, `tokenizer` | `index` |  |
+| clear_cache |  | `field_data`, `recycler`, `request_cache` | `index` |  |
+| close | `master_timeout`, `wait_for_active_shards` | `ignore_indices` |  |  |
+| create |  | `update_all_types` |  |  |
+| delete | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable`, `master_timeout` |  |  |  |
+| delete_alias | `master_timeout` |  |  |  |
+| delete_template | `master_timeout` |  |  |  |
+| exists | `flat_settings`, `include_defaults` | `ignore_indices` |  |  |
+| exists_alias | `master_timeout` | `ignore_indices`, `local` |  |  |
+| exists_template | `flat_settings` |  |  |  |
+| flush | `wait_if_ongoing` | `full`, `ignore_indices`, `refresh` |  |  |
+| forcemerge | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable`, `wait_for_completion` |  |  |  |
+| get | `features`, `master_timeout` | `human` |  | `feature` |
+| get_alias | `master_timeout` | `ignore_indices`, `local` |  |  |
+| get_field_mapping |  | `ignore_indices` |  | `field` |
+| get_mapping | `master_timeout` | `ignore_indices` |  | `type` |
+| get_settings | `master_timeout` | `ignore_indices`, `prefix` |  | `type` |
+| open | `master_timeout`, `wait_for_active_shards` | `ignore_indices` |  |  |
+| put_alias | `master_timeout` |  |  |  |
+| put_mapping | `write_index_only` | `ignore_conflicts`, `ignore_indices`, `update_all_types` |  | `type` |
+| put_settings | `reopen`, `timeout` | `ignore_indices`, `include_defaults` |  |  |
+| put_template | `cause`, `master_timeout` | `timeout` |  | `flat_settings` |
+| recovery | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable` | `human` |  |  |
+| refresh |  | `ignore_indices` |  |  |
+| rollover | `dry_run`, `lazy` |  |  |  |
+| segments | `include_auto_calibration`, `vector_formats` | `ignore_indices`, `verbose` |  |  |
+| shard_stores |  | `operation_threading` |  |  |
+| shrink |  | `wait_for_no_relocating_shards` |  |  |
+| stats | `forbid_closed_indices`, `include_auto_calibration`, `include_unloaded_segments` | `allow_no_indices`, `ignore_indices`, `ignore_unavailable`, `types` | `metric` |  |
+| update_aliases | `master_timeout` |  |  |  |
+| validate_query | `_slice`, `all_shards`, `routing` | `lowercase_expanded_terms`, `operation_threading` |  | `type` |
 
 ## inference
 
