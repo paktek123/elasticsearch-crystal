@@ -1,7 +1,7 @@
 # elasticsearch-crystal
 
 Elasticsearch client shard for Crystal, originally ported from the Ruby client. Targets
-current Elasticsearch (CI runs 8.19 and 9.5) and Crystal `>= 1.0.0, < 2.0.0`.
+current Elasticsearch (CI runs 8.19, 9.5 and 9.6) and Crystal `>= 1.0.0, < 2.0.0`.
 
 ## Commands
 

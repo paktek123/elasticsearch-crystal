@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `Elasticsearch::API::Common::Settings` now also allows `Bool` and `Hash(String, String)` values.
 - DELETE and HEAD requests also send `Content-Type: application/json`.
+- CI integration matrix now runs Elasticsearch 8.19.26, 9.5.7 and 9.6.0; `scripts/api_coverage.cr` defaults to the 9.6 specification branch.
 - CI runs on GitHub Actions: it builds and format-checks on Crystal 1.22 (latest) and the minimum supported version, and runs the integration suite against Elasticsearch 8.19 and 9.5.
 
 ### Removed
