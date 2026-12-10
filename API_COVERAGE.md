@@ -7,12 +7,13 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | Namespace | Implemented | Missing | Client-only (not in spec) | Endpoints with param differences |
 |---|---|---|---|---|
 | _internal | 0 | 6 | 0 | 0 |
+| _root | 20 | 29 | 0 | 20 |
 | _root | 20 | 29 | 0 | 17 |
 | async_search | 0 | 4 | 0 | 0 |
 | autoscaling | 0 | 4 | 0 | 0 |
 | cat | 20 | 7 | 0 | 20 |
 | ccr | 0 | 13 | 0 | 0 |
-| cluster | 8 | 8 | 0 | 6 |
+| cluster | 8 | 8 | 0 | 8 |
 | connector | 0 | 34 | 0 | 0 |
 | dangling_indices | 0 | 3 | 0 | 0 |
 | data_recovery | 0 | 6 | 0 | 0 |
@@ -24,6 +25,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | fleet | 0 | 6 | 0 | 0 |
 | graph | 0 | 1 | 0 | 0 |
 | ilm | 0 | 11 | 0 | 0 |
+| indices | 32 | 39 | 0 | 32 |
+| inference | 0 | 44 | 0 | 0 |
+| ingest | 4 | 8 | 0 | 4 |
 | indices | 32 | 39 | 0 | 31 |
 | inference | 0 | 44 | 0 | 0 |
 | ingest | 4 | 8 | 0 | 2 |
@@ -44,7 +48,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | shutdown | 0 | 3 | 0 | 0 |
 | simulate | 0 | 1 | 0 | 0 |
 | slm | 0 | 9 | 0 | 0 |
-| snapshot | 9 | 4 | 0 | 7 |
+| snapshot | 9 | 4 | 0 | 9 |
 | sql | 0 | 6 | 0 | 0 |
 | ssl | 0 | 1 | 0 | 0 |
 | streams | 0 | 3 | 0 | 0 |
@@ -71,6 +75,26 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
+| bulk | `_source_excludes`, `_source_includes`, `error_trace`, `filter_path`, `human`, `include_source_on_error`, `list_executed_pipelines`, `pretty`, `require_alias`, `require_data_stream` | `_source_exclude`, `_source_include`, `fields`, `type` | `_slice` |  |
+| clear_scroll | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| count | `error_trace`, `filter_path`, `human`, `ignore_throttled`, `pretty`, `stats`, `terminate_after` | `lowercase_expanded_terms` | `_slice` | `type` |
+| create | `error_trace`, `filter_path`, `human`, `include_source_on_error`, `pipeline`, `pretty`, `refresh`, `require_alias`, `require_data_stream`, `routing`, `timeout`, `version`, `version_type`, `wait_for_active_shards` |  | `_slice`, `id`, `index` |  |
+| delete | `error_trace`, `filter_path`, `human`, `if_primary_term`, `if_seq_no`, `pretty`, `wait_for_active_shards` | `consistency`, `parent`, `replication` | `_slice` | `type` |
+| delete_by_query | `error_trace`, `filter_path`, `human`, `max_docs`, `pretty` | `_source`, `_source_exclude`, `_source_include`, `size` | `_slice` | `type` |
+| exists | `_source_excludes`, `_source_includes`, `error_trace`, `filter_path`, `human`, `pretty` | `_source_exclude`, `_source_include`, `parent` | `_slice` | `type` |
+| explain | `_source_excludes`, `_source_includes`, `error_trace`, `filter_path`, `human`, `pretty` | `_source_exclude`, `_source_include`, `fields`, `lowercase_expanded_terms`, `parent`, `source` | `_slice` | `type` |
+| get | `_source_exclude_vectors`, `_source_excludes`, `_source_includes`, `error_trace`, `filter_path`, `force_synthetic_source`, `human`, `pretty` | `_source_exclude`, `_source_include`, `_source_transform`, `fields`, `parent` | `_slice` | `type` |
+| get_source | `_source_excludes`, `_source_includes`, `error_trace`, `filter_path`, `human`, `pretty`, `version`, `version_type` | `_source_exclude`, `_source_include`, `fields`, `parent` |  | `type` |
+| index | `error_trace`, `filter_path`, `human`, `if_primary_term`, `if_seq_no`, `include_source_on_error`, `pretty`, `require_alias`, `require_data_stream`, `wait_for_active_shards` | `consistency`, `parent`, `percolate`, `replication`, `timestamp`, `ttl` | `_slice` | `type` |
+| info | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| mget | `_source_excludes`, `_source_includes`, `error_trace`, `filter_path`, `force_synthetic_source`, `human`, `pretty` | `_source_exclude`, `_source_include`, `fields`, `parent` | `_slice` | `type` |
+| mtermvectors | `error_trace`, `filter_path`, `human`, `pretty`, `version`, `version_type` | `parent` | `_slice` | `type` |
+| ping | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| search | `_source_exclude_vectors`, `_source_excludes`, `_source_includes`, `allow_partial_search_results`, `ccs_minimize_roundtrips`, `error_trace`, `filter_path`, `force_synthetic_source`, `human`, `ignore_throttled`, `include_named_queries_score`, `max_concurrent_shard_requests`, `pre_filter_shard_size`, `pretty`, `rest_total_hits_as_int`, `seq_no_primary_term`, `track_scores`, `track_total_hits` | `_source_exclude`, `_source_include`, `fielddata_fields`, `fields`, `ignore_indices`, `lowercase_expanded_terms`, `query_cache`, `source` | `_slice` | `type` |
+| search_shards | `_slice`, `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` |  |  | `type` |
+| termvectors | `error_trace`, `filter_path`, `human`, `pretty`, `version`, `version_type` | `parent` | `_slice` | `endpoint`, `type` |
+| update | `_source_excludes`, `_source_includes`, `error_trace`, `filter_path`, `human`, `if_primary_term`, `if_seq_no`, `include_source_on_error`, `pretty`, `require_alias`, `wait_for_active_shards` | `_source_exclude`, `_source_include`, `consistency`, `fields`, `parent`, `percolate`, `replication`, `script`, `timestamp`, `ttl`, `version`, `version_type` | `_slice` | `type` |
+| update_by_query | `error_trace`, `filter_path`, `human`, `max_docs`, `pretty`, `slices`, `wait_for_active_shards` | `_source`, `_source_exclude`, `_source_include`, `consistency`, `explain`, `fielddata_fields`, `fields`, `lowercase_expanded_terms`, `size`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores` | `_slice` | `type` |
 | bulk | `_source_excludes`, `_source_includes`, `include_source_on_error`, `list_executed_pipelines`, `require_alias`, `require_data_stream` | `_source_exclude`, `_source_include`, `fields`, `type` | `_slice` |  |
 | count | `ignore_throttled`, `stats`, `terminate_after` | `lowercase_expanded_terms` | `_slice` | `type` |
 | create | `include_source_on_error`, `pipeline`, `refresh`, `require_alias`, `require_data_stream`, `routing`, `timeout`, `version`, `version_type`, `wait_for_active_shards` |  | `_slice`, `id`, `index` |  |
@@ -111,26 +135,26 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| aliases | `expand_wildcards` | `help`, `local`, `v` |  |  |
-| allocation |  | `bytes`, `help`, `v` |  |  |
-| count |  | `help`, `local`, `master_timeout`, `v` |  |  |
-| fielddata |  | `bytes`, `help`, `local`, `master_timeout`, `v` | `fields` |  |
-| health |  | `help`, `local`, `master_timeout`, `v` |  |  |
+| aliases | `bytes`, `error_trace`, `expand_wildcards`, `filter_path`, `format`, `human`, `pretty`, `time` | `local` |  |  |
+| allocation | `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` |  |  |  |
+| count | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `local`, `master_timeout` |  |  |
+| fielddata | `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `local`, `master_timeout` | `fields` |  |
+| health | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `local`, `master_timeout` |  |  |
 | help |  | `help` |  |  |
-| indices | `expand_wildcards`, `include_unloaded_segments` | `bytes`, `help`, `local`, `v` |  |  |
-| master |  | `help`, `v` |  |  |
-| nodeattrs |  | `help`, `v` |  |  |
-| nodes | `include_unloaded_segments` | `help`, `local`, `v` |  |  |
-| pending_tasks |  | `help`, `v` |  |  |
-| plugins | `include_bootstrap` | `help`, `v` |  |  |
-| recovery | `active_only`, `detailed`, `index` | `bytes`, `help`, `local`, `master_timeout`, `v` |  |  |
-| repositories | `local` | `help`, `v` |  |  |
-| segments | `allow_closed`, `allow_no_indices`, `expand_wildcards`, `ignore_throttled`, `ignore_unavailable`, `local`, `master_timeout` | `bytes`, `help`, `index`, `v` | `index` |  |
-| shards |  | `bytes`, `help`, `local`, `v` |  |  |
-| snapshots | `ignore_unavailable` | `help`, `v` |  |  |
-| tasks | `nodes`, `parent_task_id`, `timeout`, `wait_for_completion` | `format`, `help`, `node_id`, `parent_node`, `parent_task`, `v` |  |  |
-| templates |  | `format`, `help`, `name`, `v` | `name` |  |
-| thread_pool |  | `full_id`, `help`, `size`, `thread_pool_patterns`, `v` | `thread_pool_patterns` |  |
+| indices | `error_trace`, `expand_wildcards`, `filter_path`, `format`, `human`, `include_unloaded_segments`, `pretty`, `time` | `local` |  |  |
+| master | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` |  |  |  |
+| nodeattrs | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` |  |  |  |
+| nodes | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `include_unloaded_segments`, `pretty`, `time` | `local` |  |  |
+| pending_tasks | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` |  |  |  |
+| plugins | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `include_bootstrap`, `pretty`, `time` |  |  |  |
+| recovery | `active_only`, `detailed`, `error_trace`, `filter_path`, `format`, `human`, `index`, `pretty`, `time` | `local`, `master_timeout` |  |  |
+| repositories | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `local`, `pretty`, `time` |  |  |  |
+| segments | `allow_closed`, `allow_no_indices`, `error_trace`, `expand_wildcards`, `filter_path`, `format`, `human`, `ignore_throttled`, `ignore_unavailable`, `local`, `master_timeout`, `pretty`, `time` | `index` | `index` |  |
+| shards | `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `local` |  |  |
+| snapshots | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `ignore_unavailable`, `pretty`, `time` |  |  |  |
+| tasks | `bytes`, `error_trace`, `filter_path`, `human`, `nodes`, `parent_task_id`, `pretty`, `time`, `timeout`, `wait_for_completion` | `node_id`, `parent_node`, `parent_task` |  |  |
+| templates | `bytes`, `error_trace`, `filter_path`, `human`, `pretty`, `time` | `name` | `name` |  |
+| thread_pool | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `full_id`, `size`, `thread_pool_patterns` | `thread_pool_patterns` |  |
 
 ## ccr
 
@@ -148,12 +172,14 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| allocation_explain | `current_node`, `index`, `master_timeout`, `primary`, `shard` |  |  |  |
-| get_settings | `master_timeout`, `timeout` |  |  |  |
-| health | `expand_wildcards`, `wait_for_no_initializing_shards` | `wait_for_relocating_shards` |  |  |
-| put_settings | `master_timeout`, `timeout` |  |  |  |
-| state | `allow_no_indices`, `wait_for_metadata_version`, `wait_for_timeout` | `index_templates`, `metric` | `metric` |  |
-| stats | `include_remotes` | `flat_settings`, `human` | `node_id` |  |
+| allocation_explain | `current_node`, `error_trace`, `filter_path`, `human`, `index`, `master_timeout`, `pretty`, `primary`, `shard` |  |  |  |
+| get_settings | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty`, `timeout` |  |  |  |
+| health | `error_trace`, `expand_wildcards`, `filter_path`, `human`, `pretty`, `wait_for_no_initializing_shards` | `wait_for_relocating_shards` |  |  |
+| pending_tasks | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| put_settings | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty`, `timeout` |  |  |  |
+| reroute | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| state | `allow_no_indices`, `error_trace`, `filter_path`, `human`, `pretty`, `wait_for_metadata_version`, `wait_for_timeout` | `index_templates`, `metric` | `metric` |  |
+| stats | `error_trace`, `filter_path`, `include_remotes`, `pretty` | `flat_settings` | `node_id` |  |
 
 ## connector
 
@@ -231,6 +257,38 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
+| analyze | `error_trace`, `filter_path`, `human`, `pretty` | `analyzer`, `attributes`, `char_filters`, `explain`, `field`, `filter`, `filters`, `format`, `prefer_local`, `text`, `token_filters`, `tokenizer` | `index` |  |
+| clear_cache | `error_trace`, `filter_path`, `human`, `pretty` | `field_data`, `recycler`, `request_cache` | `index` |  |
+| close | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty`, `wait_for_active_shards` | `ignore_indices` |  |  |
+| create | `error_trace`, `filter_path`, `human`, `pretty` | `update_all_types` |  |  |
+| delete | `allow_no_indices`, `error_trace`, `expand_wildcards`, `filter_path`, `human`, `ignore_unavailable`, `master_timeout`, `pretty` |  |  |  |
+| delete_alias | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` |  |  |  |
+| delete_template | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` |  |  |  |
+| exists | `error_trace`, `filter_path`, `flat_settings`, `human`, `include_defaults`, `pretty` | `ignore_indices` |  |  |
+| exists_alias | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` | `ignore_indices`, `local` |  |  |
+| exists_template | `error_trace`, `filter_path`, `flat_settings`, `human`, `pretty` |  |  |  |
+| flush | `error_trace`, `filter_path`, `human`, `pretty`, `wait_if_ongoing` | `full`, `ignore_indices`, `refresh` |  |  |
+| forcemerge | `allow_no_indices`, `error_trace`, `expand_wildcards`, `filter_path`, `human`, `ignore_unavailable`, `pretty`, `wait_for_completion` |  |  |  |
+| get | `error_trace`, `features`, `filter_path`, `master_timeout`, `pretty` |  |  | `feature` |
+| get_alias | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` | `ignore_indices`, `local` |  |  |
+| get_field_mapping | `error_trace`, `filter_path`, `human`, `pretty` | `ignore_indices` |  | `field` |
+| get_mapping | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` | `ignore_indices` |  | `type` |
+| get_settings | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` | `ignore_indices`, `prefix` |  | `type` |
+| get_template | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| open | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty`, `wait_for_active_shards` | `ignore_indices` |  |  |
+| put_alias | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` |  |  |  |
+| put_mapping | `error_trace`, `filter_path`, `human`, `pretty`, `write_index_only` | `ignore_conflicts`, `ignore_indices`, `update_all_types` |  | `type` |
+| put_settings | `error_trace`, `filter_path`, `human`, `pretty`, `reopen`, `timeout` | `ignore_indices`, `include_defaults` |  |  |
+| put_template | `cause`, `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` | `timeout` |  | `flat_settings` |
+| recovery | `allow_no_indices`, `error_trace`, `expand_wildcards`, `filter_path`, `ignore_unavailable`, `pretty` |  |  |  |
+| refresh | `error_trace`, `filter_path`, `human`, `pretty` | `ignore_indices` |  |  |
+| rollover | `dry_run`, `error_trace`, `filter_path`, `human`, `lazy`, `pretty` |  |  |  |
+| segments | `error_trace`, `filter_path`, `human`, `include_auto_calibration`, `pretty`, `vector_formats` | `ignore_indices`, `verbose` |  |  |
+| shard_stores | `error_trace`, `filter_path`, `human`, `pretty` | `operation_threading` |  |  |
+| shrink | `error_trace`, `filter_path`, `human`, `pretty` | `wait_for_no_relocating_shards` |  |  |
+| stats | `error_trace`, `filter_path`, `forbid_closed_indices`, `human`, `include_auto_calibration`, `include_unloaded_segments`, `pretty` | `allow_no_indices`, `ignore_indices`, `ignore_unavailable`, `types` | `metric` |  |
+| update_aliases | `error_trace`, `filter_path`, `human`, `master_timeout`, `pretty` |  |  |  |
+| validate_query | `_slice`, `all_shards`, `error_trace`, `filter_path`, `human`, `pretty`, `routing` | `lowercase_expanded_terms`, `operation_threading` |  | `type` |
 | analyze |  | `analyzer`, `attributes`, `char_filters`, `explain`, `field`, `filter`, `filters`, `format`, `prefer_local`, `text`, `token_filters`, `tokenizer` | `index` |  |
 | clear_cache |  | `field_data`, `recycler`, `request_cache` | `index` |  |
 | close | `master_timeout`, `wait_for_active_shards` | `ignore_indices` |  |  |
@@ -279,8 +337,10 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| get_pipeline | `summary` |  |  |  |
-| put_pipeline | `if_version` |  |  |  |
+| delete_pipeline | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| get_pipeline | `error_trace`, `filter_path`, `human`, `pretty`, `summary` |  |  |  |
+| put_pipeline | `error_trace`, `filter_path`, `human`, `if_version`, `pretty` |  |  |  |
+| simulate | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
 
 ## license
 
@@ -322,9 +382,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| hot_threads | `ignore_idle_threads`, `sort` |  |  |  |
-| info |  | `metric` | `metric` |  |
-| stats | `include_unloaded_segments` | `human`, `index_metric`, `metric`, `node_id` | `index_metric`, `metric`, `node_id` |  |
+| hot_threads | `error_trace`, `filter_path`, `human`, `ignore_idle_threads`, `pretty`, `sort` |  |  |  |
+| info | `error_trace`, `filter_path`, `human`, `pretty` | `metric` | `metric` |  |
+| stats | `error_trace`, `filter_path`, `include_unloaded_segments`, `pretty` | `index_metric`, `metric`, `node_id` | `index_metric`, `metric`, `node_id` |  |
 
 ## profiling
 
@@ -402,13 +462,15 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| create_repository | `verify` | `repository` | `repository` |  |
-| delete | `wait_for_completion` |  |  | `ignore` |
-| delete_repository |  |  |  | `ignore` |
-| get | `after`, `from_sort_value`, `include_repository`, `index_details`, `index_names`, `offset`, `order`, `size`, `slm_policy_filter`, `sort`, `state`, `verbose` |  |  |  |
-| get_repository |  |  |  | `ignore` |
-| status |  |  |  | `ignore` |
-| verify_repository |  | `repository` | `repository` |  |
+| create | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| create_repository | `error_trace`, `filter_path`, `human`, `pretty`, `verify` | `repository` | `repository` |  |
+| delete | `error_trace`, `filter_path`, `human`, `pretty`, `wait_for_completion` |  |  | `ignore` |
+| delete_repository | `error_trace`, `filter_path`, `human`, `pretty` |  |  | `ignore` |
+| get | `after`, `error_trace`, `filter_path`, `from_sort_value`, `human`, `include_repository`, `index_details`, `index_names`, `offset`, `order`, `pretty`, `size`, `slm_policy_filter`, `sort`, `state`, `verbose` |  |  |  |
+| get_repository | `error_trace`, `filter_path`, `human`, `pretty` |  |  | `ignore` |
+| restore | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| status | `error_trace`, `filter_path`, `human`, `pretty` |  |  | `ignore` |
+| verify_repository | `error_trace`, `filter_path`, `human`, `pretty` | `repository` | `repository` |  |
 
 ## sql
 
@@ -440,9 +502,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| cancel | `nodes`, `parent_task_id`, `wait_for_completion` | `node_id`, `parent_node`, `parent_task` |  |  |
-| get | `follow_relocations`, `timeout` |  |  |  |
-| list | `nodes`, `parent_task_id`, `timeout` | `node_id`, `parent_node`, `parent_task` |  | `task_id` |
+| cancel | `error_trace`, `filter_path`, `human`, `nodes`, `parent_task_id`, `pretty`, `wait_for_completion` | `node_id`, `parent_node`, `parent_task` |  |  |
+| get | `error_trace`, `filter_path`, `follow_relocations`, `human`, `pretty`, `timeout` |  |  |  |
+| list | `error_trace`, `filter_path`, `human`, `nodes`, `parent_task_id`, `pretty`, `timeout` | `node_id`, `parent_node`, `parent_task` |  | `task_id` |
 
 ## text_structure
 
