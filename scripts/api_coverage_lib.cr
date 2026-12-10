@@ -37,12 +37,30 @@ module ApiCoverage
       query = Set(String).new
       path = Set(String).new
       if (req = ep["request"]?) && req.raw && (t = types["#{req["namespace"].as_s}.#{req["name"].as_s}"]?)
-        t["query"]?.try &.as_a.each { |p| query << p["name"].as_s }
-        t["path"]?.try &.as_a.each { |p| path << p["name"].as_s }
+        collect_params(t, types, query, path, Set(String).new)
       end
       result[full.includes?('.') ? full : "#{ROOT}.#{full}"] = SpecEndpoint.new(ns, name, query, path)
     end
     result
+  end
+
+  # Collects query/path params of a request type plus everything it inherits (recursively)
+  # and the properties of its attached behaviors (e.g. CommonQueryParameters, whose
+  # properties are all query params). `seen` guards against cycles.
+  private def self.collect_params(t : JSON::Any, types : Hash(String, JSON::Any), query : Set(String), path : Set(String), seen : Set(String)) : Nil
+    n = t["name"]
+    return unless seen.add?("#{n["namespace"].as_s}.#{n["name"].as_s}")
+    t["query"]?.try &.as_a.each { |p| query << p["name"].as_s }
+    t["path"]?.try &.as_a.each { |p| path << p["name"].as_s }
+    t["attachedBehaviors"]?.try &.as_a.each do |b|
+      # Behaviors are listed by bare name and live in the `_spec_utils` namespace.
+      if (bt = types["_spec_utils.#{b.as_s}"]?) && seen.add?("_spec_utils.#{b.as_s}")
+        bt["properties"]?.try &.as_a.each { |p| query << p["name"].as_s }
+      end
+    end
+    if (parent = t["inherits"]?.try &.["type"]?) && (pt = types["#{parent["namespace"].as_s}.#{parent["name"].as_s}"]?)
+      collect_params(pt, types, query, path, seen)
+    end
   end
 
   # Extracts the client method, valid_params and path args from one action file.
