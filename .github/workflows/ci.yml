@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (Crystal ${{ matrix.crystal }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - crystal: latest
+            os: ubuntu-latest
+          # Minimum supported version; must track `crystal:` in shard.yml.
+          # It needs PCRE1, which newer Ubuntu runners no longer ship.
+          - crystal: "1.0.0"
+            os: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1.10.0
+        with:
+          crystal: ${{ matrix.crystal }}
+      - name: Install dependencies
+        run: shards install
+      - name: Check formatting
+        # Formatter output differs between Crystal versions; check with latest only.
+        if: matrix.crystal == 'latest'
+        run: crystal tool format --check src test
+      - name: Compile library
+        run: crystal build --no-codegen src/elasticsearch/api.cr
+      - name: Run unit specs
+        run: make unit-test
+
+  integration:
+    name: Integration (ES ${{ matrix.es }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        es: ["8.19.25", "9.5.6"]
+    services:
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:${{ matrix.es }}
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9250:9200
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1.10.0
+        with:
+          crystal: latest
+      - name: Install dependencies
+        run: shards install
+      - name: Wait for Elasticsearch
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "localhost:9250/_cluster/health?wait_for_status=yellow&timeout=10s"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Elasticsearch did not become healthy" >&2
+          exit 1
+      - name: Run integration specs
+        run: make run-test
+
+  # The one check branch protection requires, so matrix changes don't need a rule change.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [build, integration]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every job succeeded
+        if: needs.build.result != 'success' || needs.integration.result != 'success'
+        run: exit 1

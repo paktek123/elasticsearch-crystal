@@ -1,5 +1,6 @@
 require "http/client"
 require "json"
+require "../version"
 
 module Elasticsearch
   module API
@@ -16,6 +17,7 @@ module Elasticsearch
           :node_id,           # Cluster
           :name,              # Alias, template, settings, warmer, ...
           :field,             # Get field mapping
+          :opaque_id,         # Client specific: sent as X-Opaque-Id, never as a query parameter
         ]
 
         COMMON_QUERY_PARAMS = [
@@ -49,8 +51,41 @@ module Elasticsearch
         end
       end
 
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
+
       class Client
-        def initialize(@settings : Hash(Symbol, String | Int32))
+        # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
+        def initialize(settings : Hash)
+          @settings = Settings.new
+          settings.each { |k, v| @settings[k] = v }
+        end
+
+        # Builds the headers for one request: defaults, then the client `:headers`
+        # setting, then the per-request `headers` (later ones win, case-insensitively).
+        # Raises ArgumentError when a header name or value contains CR or LF.
+        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil) : HTTP::Headers
+          result = HTTP::Headers.new
+          result["Content-Type"] = "application/json"
+          result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
+          if @settings[:enable_meta_header]? != false
+            result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+          end
+
+          if opaque_id
+            prefix = @settings[:opaque_id_prefix]?
+            result["X-Opaque-Id"] = prefix ? "#{prefix}#{opaque_id}" : opaque_id
+          end
+
+          client_headers = @settings[:headers]?
+          client_headers.as(Hash(String, String)).each { |k, v| result[k] = v } if client_headers
+          headers.each { |k, v| result[k] = v } if headers
+
+          result.each do |name, values|
+            if name.empty? || name.matches?(/[\r\n]/) || values.any?(&.matches?(/[\r\n]/))
+              raise ArgumentError.new("Invalid header '#{name.inspect}': CR and LF are not allowed")
+            end
+          end
+          result
         end
 
         # Normalizes params to a URL-encoded query string. Booleans become
@@ -70,28 +105,39 @@ module Elasticsearch
           query.empty? ? path.to_s : "#{path}?#{query}"
         end
 
-        # Wraps an HTTP response; a missing Content-Type is treated as non-JSON.
+        # Wraps an HTTP response; a missing Content-Type is treated as non-JSON,
+        # and an empty body is never passed to the JSON parser.
         def self.parse_response(result : HTTP::Client::Response, method = "GET")
           content_type = result.headers["Content-Type"]?
-          if content_type && content_type.includes?("application/json") && method != "HEAD"
-            JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
+          body = result.body.to_s
+          if content_type && (content_type.includes?("application/json") || content_type.includes?("+json")) && method != "HEAD" && !body.strip.empty?
+            JsonResponse.new result.status_code, JSON.parse(body), result.headers
           else
-            Response.new result.status_code, result.body.to_s, result.headers
+            Response.new result.status_code, body, result.headers
           end
         end
 
-        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
-          post_data = body.nil? ? nil : body.to_json
-          url = "http://#{@settings[:host]}:#{@settings[:port]}/#{Client.build_url(path, params)}"
-
-          case method
-          when "GET"
-            response = HTTP::Client.exec("GET", url, headers: HTTP::Headers{"Content-Type" => "application/json"}, body: post_data)
-          when "POST", "PUT"
-            response = HTTP::Client.exec(method, url, body: post_data)
-          else
-            response = HTTP::Client.exec(method, url)
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
+          # :opaque_id is a header, never a query parameter
+          query_params = {} of String => String
+          params.each do |k, v|
+            if k.to_s == "opaque_id"
+              opaque_id ||= v.to_s
+              next
+            end
+            query_params[k.to_s] = v.to_s
           end
+
+          request_headers = build_headers(headers, opaque_id)
+          post_data = body.nil? ? nil : body.to_json
+          url = "http://#{@settings[:host]}:#{@settings[:port]}/#{Client.build_url(path, query_params)}"
+
+          response = case method
+                     when "GET", "POST", "PUT"
+                       HTTP::Client.exec(method, url, headers: request_headers, body: post_data)
+                     else
+                       HTTP::Client.exec(method, url, headers: request_headers)
+                     end
 
           Client.parse_response(response, method)
         end
