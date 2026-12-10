@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Docs workflow uses the same pinned `install-crystal` and `checkout` (without persisted credentials) as CI, and pins `upload-pages-artifact` v5.0.0 and `deploy-pages` v5.0.1 by commit SHA.
 - `cat.templates` puts `:name` in the URL path.
 - `indices.get_mapping` no longer sends an empty `type` URL parameter.
 - POST and PUT requests send `Content-Type: application/json`; Elasticsearch 8+ rejected their bodies without it.
