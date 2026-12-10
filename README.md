@@ -26,6 +26,10 @@ client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
 client.cat.indices
 
+# reindex from one index to another (wait_for_completion=false returns a task id)
+client.reindex({:body => {"source" => {"index" => "src"}, "dest" => {"index" => "dst"}}})
+client.reindex_rethrottle({:task_id => "node:123", :requests_per_second => "-1"})
+
 # For getting back JSON 
 
 client.cat.indices({:format => "json"}).as(JSON::Any)
