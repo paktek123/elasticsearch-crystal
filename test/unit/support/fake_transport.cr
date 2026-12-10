@@ -39,7 +39,8 @@ module Elasticsearch
       def record(method, path, params, body)
         normalized = {} of String => String
         params.each do |k, v|
-          normalized[k.to_s] = (!!v == v) ? "" : v.to_s
+          next if k.to_s == "opaque_id" # sent as a header, never in the query string
+          normalized[k.to_s] = v.to_s
         end
         @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : body.to_json)
         @response

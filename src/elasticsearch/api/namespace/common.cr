@@ -88,57 +88,58 @@ module Elasticsearch
           result
         end
 
-        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
-          # normalize params to string
+        # Normalizes params to a URL-encoded query string. Booleans become
+        # "true"/"false"; nil becomes an empty value.
+        def self.build_query(params) : String
           new_params = {} of String => String
           params.each do |k, v|
-            # :opaque_id is a header, never a query parameter
+            new_params[k.to_s] = v.to_s
+          end
+
+          HTTP::Params.encode(new_params)
+        end
+
+        # Builds "path" or "path?query" (no trailing "?" when params are empty).
+        def self.build_url(path, params) : String
+          query = build_query(params)
+          query.empty? ? path.to_s : "#{path}?#{query}"
+        end
+
+        # Wraps an HTTP response; a missing Content-Type is treated as non-JSON,
+        # and an empty body is never passed to the JSON parser.
+        def self.parse_response(result : HTTP::Client::Response, method = "GET")
+          content_type = result.headers["Content-Type"]?
+          body = result.body.to_s
+          if content_type && (content_type.includes?("application/json") || content_type.includes?("+json")) && method != "HEAD" && !body.strip.empty?
+            JsonResponse.new result.status_code, JSON.parse(body), result.headers
+          else
+            Response.new result.status_code, body, result.headers
+          end
+        end
+
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
+          # :opaque_id is a header, never a query parameter
+          query_params = {} of String => String
+          params.each do |k, v|
             if k.to_s == "opaque_id"
               opaque_id ||= v.to_s
               next
             end
-            if !!v == v
-              new_params[k.to_s] = ""
-            else
-              new_params[k.to_s] = v.to_s
-            end
+            query_params[k.to_s] = v.to_s
           end
 
-          final_params = HTTP::Params.encode(new_params)
           request_headers = build_headers(headers, opaque_id)
+          post_data = body.nil? ? nil : body.to_json
+          url = "http://#{@settings[:host]}:#{@settings[:port]}/#{Client.build_url(path, query_params)}"
 
-          if !body.nil?
-            post_data = body.to_json
-          else
-            post_data = nil
-          end
+          response = case method
+                     when "GET", "POST", "PUT"
+                       HTTP::Client.exec(method, url, headers: request_headers, body: post_data)
+                     else
+                       HTTP::Client.exec(method, url, headers: request_headers)
+                     end
 
-          if method == "GET"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
-          elsif method == "POST"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
-          elsif method == "PUT"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
-          elsif method == "DELETE"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.delete(url: endpoint, headers: request_headers)
-          elsif method == "HEAD"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.head(url: endpoint, headers: request_headers)
-          end
-
-          result = response.as(HTTP::Client::Response)
-
-          if result.headers["Content-Type"].includes?("application/json") && method != "HEAD"
-            final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
-          else
-            final_response = Response.new result.status_code, result.body.as(String), result.headers
-          end
-
-          final_response
+          Client.parse_response(response, method)
         end
       end
     end

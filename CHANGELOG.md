@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Query parameters are now sent for every HTTP method (previously POST, PUT and HEAD dropped them). Path parts (`:index`, `:type`, `:id`, ...), `:body` and the client-only `:ignore` are never sent as query parameters.
+- A response without a `Content-Type` header no longer raises `KeyError`; `application/vnd.elasticsearch+json` responses are parsed as JSON, and an empty body no longer reaches the JSON parser.
+- Boolean query parameters are sent as `true`/`false` (previously both were sent as an empty value).
+- No trailing `?` is appended to the URL when there are no query parameters.
 - `cat.templates` puts `:name` in the URL path.
 - `indices.get_mapping` no longer sends an empty `type` URL parameter.
 - POST and PUT requests send `Content-Type: application/json`; Elasticsearch 8+ rejected their bodies without it.

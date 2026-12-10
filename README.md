@@ -91,6 +91,8 @@ Contributions are welcome!
 
 - Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 
+- Unit specs (request building, response handling) need no Elasticsearch: `crystal spec test/unit` or `make unit-test`
+
 - Fork the repo and work on your feature in a branch
 
 - Make a PR
