@@ -6,6 +6,7 @@ require "./api/utils"
 require "./helpers/bulk"
 
 require "./api/actions/**"
+require "./types/*"
 require "./api/namespace/**"
 
 # Crystal client for Elasticsearch.
