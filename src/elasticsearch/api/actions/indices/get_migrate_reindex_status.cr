@@ -13,12 +13,12 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-stream-reindex.html
         #
         def get_migrate_reindex_status(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:index)
+          if arguments[:index]?.nil?
             raise ArgumentError.new("Required argument 'index' missing")
           end
 
           method = "GET"
-          path = Utils.__pathify "_migration/reindex", Utils.__escape(arguments[:index]), "_status"
+          path = Utils.__pathify "_migration/reindex", Utils.__path_segment(arguments[:index], "index"), "_status"
           params = {} of String => String
           body = nil
 

@@ -15,12 +15,12 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/indices-create-index-from-source.html
         #
         def create_from(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:source) || !arguments.has_key?(:dest)
+          if arguments[:source]?.nil? || arguments[:dest]?.nil?
             raise ArgumentError.new("Required argument 'source' or 'dest' missing")
           end
 
-          method = arguments.has_key?(:body) ? "PUT" : "POST"
-          path = Utils.__pathify "_create_from", Utils.__escape(arguments[:source]), Utils.__escape(arguments[:dest])
+          method = "PUT"
+          path = Utils.__pathify "_create_from", Utils.__path_segment(arguments[:source], "source"), Utils.__path_segment(arguments[:dest], "dest")
           params = {} of String => String
           body = arguments[:body]?
 

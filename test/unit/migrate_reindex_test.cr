@@ -1,69 +1,75 @@
-require "../spec_helper"
+require "./support/fake_transport"
 
-module Elasticsearch
-  module Test
-    # Records the request instead of sending it, so path and argument handling
-    # can be verified without a running Elasticsearch.
-    class RecordingIndicesClient < Elasticsearch::API::Indices::IndicesClient
-      getter last_method = ""
-      getter last_path = ""
+describe "Indices: migrate reindex APIs (fake transport)" do
+  client = Elasticsearch::Test::FakeClient.new
 
-      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
-        @last_method = method
-        @last_path = path
-        HTTP::Client::Response.new(200, "{}")
-      end
-    end
+  before_each do
+    client.recorder.requests.clear
+    client.recorder.respond_with
+  end
 
-    class IndicesMigrateReindexUnitTest
-      include Spec
+  it "migrate_reindex requires a body" do
+    expect_raises(ArgumentError) { client.indices.migrate_reindex({} of Symbol => String) }
+    expect_raises(ArgumentError) { client.indices.migrate_reindex({:body => nil}) }
+  end
 
-      context "Indices: migrate reindex APIs (unit): " do
-        subject = RecordingIndicesClient.new({:host => "localhost", :port => 9250})
+  it "migrate_reindex posts the spec body unwrapped to _migration/reindex" do
+    client.indices.migrate_reindex({:body => {"source" => {"index" => "ds"}, "mode" => "upgrade"}})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_migration/reindex"
+    r.body.should eq %({"source":{"index":"ds"},"mode":"upgrade"})
+  end
 
-        it "migrate_reindex requires a body" do
-          expect_raises(ArgumentError) { subject.migrate_reindex({} of Symbol => String) }
-        end
+  it "get_migrate_reindex_status requires an index" do
+    expect_raises(ArgumentError) { client.indices.get_migrate_reindex_status({} of Symbol => String) }
+    expect_raises(ArgumentError) { client.indices.get_migrate_reindex_status({:index => nil}) }
+  end
 
-        it "migrate_reindex posts to /_migration/reindex" do
-          subject.migrate_reindex({:body => {"reindex" => {"source" => {"index" => "ds"}, "mode" => "upgrade"}}})
-          subject.last_method.should eq("POST")
-          subject.last_path.should eq("_migration/reindex")
-        end
+  it "get_migrate_reindex_status gets the status path" do
+    client.indices.get_migrate_reindex_status({:index => "ds"})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_migration/reindex/ds/_status"
+    r.body.should be_nil
+  end
 
-        it "get_migrate_reindex_status requires an index" do
-          expect_raises(ArgumentError) { subject.get_migrate_reindex_status({} of Symbol => String) }
-        end
+  it "cancel_migrate_reindex requires an index" do
+    expect_raises(ArgumentError) { client.indices.cancel_migrate_reindex({} of Symbol => String) }
+  end
 
-        it "get_migrate_reindex_status gets the escaped status path" do
-          subject.get_migrate_reindex_status({:index => "ds"})
-          subject.last_method.should eq("GET")
-          subject.last_path.should eq("_migration/reindex/ds/_status")
-        end
+  it "cancel_migrate_reindex posts to the cancel path" do
+    client.indices.cancel_migrate_reindex({:index => "ds"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_migration/reindex/ds/_cancel"
+    r.body.should be_nil
+  end
 
-        it "cancel_migrate_reindex requires an index" do
-          expect_raises(ArgumentError) { subject.cancel_migrate_reindex({} of Symbol => String) }
-        end
+  it "create_from requires source and dest" do
+    expect_raises(ArgumentError) { client.indices.create_from({:source => "a"}) }
+    expect_raises(ArgumentError) { client.indices.create_from({:dest => "b"}) }
+    expect_raises(ArgumentError) { client.indices.create_from({:source => nil, :dest => "b"}) }
+  end
 
-        it "cancel_migrate_reindex posts to the cancel path" do
-          subject.cancel_migrate_reindex({:index => "ds"})
-          subject.last_method.should eq("POST")
-          subject.last_path.should eq("_migration/reindex/ds/_cancel")
-        end
+  it "create_from always uses PUT, with or without a body" do
+    client.indices.create_from({:source => "a", :dest => "b", :body => {"settings_override" => {"index.number_of_replicas" => 0}}})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_create_from/a/b"
+    r.body.should eq %({"settings_override":{"index.number_of_replicas":0}})
+    client.indices.create_from({:source => "a", :dest => "b"})
+    client.recorder.last.method.should eq "PUT"
+  end
 
-        it "create_from requires source and dest" do
-          expect_raises(ArgumentError) { subject.create_from({:source => "a"}) }
-          expect_raises(ArgumentError) { subject.create_from({:dest => "b"}) }
-        end
-
-        it "create_from uses PUT with a body and POST without" do
-          subject.create_from({:source => "a", :dest => "b", :body => {"settings_override" => {} of String => String}})
-          subject.last_method.should eq("PUT")
-          subject.last_path.should eq("_create_from/a/b")
-          subject.create_from({:source => "a", :dest => "b"})
-          subject.last_method.should eq("POST")
-        end
-      end
+  it "url-encodes index names and rejects blank, '.' and '..'" do
+    client.indices.get_migrate_reindex_status({:index => "a/b?x=1#y"})
+    client.recorder.last.path.should eq "_migration/reindex/a%2Fb%3Fx%3D1%23y/_status"
+    ["", " ", ".", ".."].each do |bad|
+      expect_raises(ArgumentError) { client.indices.get_migrate_reindex_status({:index => bad}) }
+      expect_raises(ArgumentError) { client.indices.cancel_migrate_reindex({:index => bad}) }
+      expect_raises(ArgumentError) { client.indices.create_from({:source => bad, :dest => "b"}) }
+      expect_raises(ArgumentError) { client.indices.create_from({:source => "a", :dest => bad}) }
     end
   end
 end
