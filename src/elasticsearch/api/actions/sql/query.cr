@@ -5,7 +5,7 @@ module Elasticsearch
         # Execute a SQL query. Formats other than json (csv, tsv, txt, yaml, cbor, smile) return the raw response body as a String.
         #
         # @option arguments [String] :format Response format: csv, json, tsv, txt, yaml, cbor, smile
-        # @option arguments [String] :delimiter Column delimiter for the csv format
+        # @option arguments [String] :delimiter Column delimiter; applies only to format=csv
         # @option arguments [Hash] :body Request body: query, params, fetch_size, cursor, filter, time_zone,
         #                                wait_for_completion_timeout, keep_on_completion, keep_alive, ... (*Required*)
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/sql-search-api.html
@@ -17,8 +17,8 @@ module Elasticsearch
           valid_params = [:format, :delimiter]
           method = "POST"
           path = "_sql"
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:body]
           body = arguments[:body]
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:body]
 
           perform_request(method, path, params, body).body
         end

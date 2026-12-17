@@ -8,7 +8,6 @@ module Elasticsearch
         # @option arguments [String] :delimiter Column delimiter for the csv format
         # @option arguments [String] :format Response format: csv, json, tsv, txt, yaml, cbor, smile
         # @option arguments [String] :keep_alive Retention period for the search and its results
-        # @option arguments [Boolean] :keep_on_completion Whether to keep the results after completion
         # @option arguments [String] :wait_for_completion_timeout Time to wait for the search to finish
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/get-async-sql-search-api.html
         #
@@ -16,9 +15,9 @@ module Elasticsearch
           if !arguments.has_key?(:id)
             raise ArgumentError.new("Required argument 'id' missing")
           end
-          valid_params = [:delimiter, :keep_alive, :keep_on_completion, :wait_for_completion_timeout]
+          valid_params = [:delimiter, :format, :keep_alive, :wait_for_completion_timeout]
           method = "GET"
-          path = Utils.__pathify "_sql/async", Utils.__escape(arguments[:id].as(String))
+          path = Utils.__pathify "_sql/async", URI.encode_path_segment(arguments[:id].as(String))
           params = Utils.__validate_and_extract_params arguments, valid_params, [:id]
           body = nil
 

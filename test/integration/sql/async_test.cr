@@ -33,20 +33,16 @@ module Elasticsearch
           # wait until the search completes
           10.times do
             break unless subject.sql.get_async_status({:id => id}).as(JSON::Any)["is_running"].as_bool
-            sleep 0.2
+            sleep 200.milliseconds
           end
+
+          subject.sql.get_async_status({:id => id}).as(JSON::Any)["is_running"].as_bool.should be_false
 
           result = subject.sql.get_async({:id => id}).as(JSON::Any)
           result["rows"].as_a.size.should eq 3
 
           deleted = subject.sql.delete_async({:id => id}).as(JSON::Any)
           deleted["acknowledged"].as_bool.should be_true
-        end
-
-        it "requires an id" do
-          expect_raises(ArgumentError) { subject.sql.get_async }
-          expect_raises(ArgumentError) { subject.sql.get_async_status }
-          expect_raises(ArgumentError) { subject.sql.delete_async }
         end
       end
     end

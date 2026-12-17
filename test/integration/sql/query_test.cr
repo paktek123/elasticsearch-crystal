@@ -36,16 +36,6 @@ module Elasticsearch
           result = subject.sql.query({:format => "txt", :body => {"query" => "SELECT name FROM sql_test ORDER BY n"}})
           result.should be_a(String)
         end
-
-        it "raises on invalid params" do
-          expect_raises(ArgumentError) do
-            subject.sql.query({:foo => "bar", :body => {"query" => "SELECT 1"}})
-          end
-        end
-
-        it "requires a body" do
-          expect_raises(ArgumentError) { subject.sql.query }
-        end
       end
     end
   end

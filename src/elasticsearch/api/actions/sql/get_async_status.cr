@@ -13,7 +13,7 @@ module Elasticsearch
           end
           valid_params = [] of Symbol
           method = "GET"
-          path = Utils.__pathify "_sql/async/status", Utils.__escape(arguments[:id].as(String))
+          path = Utils.__pathify "_sql/async/status", URI.encode_path_segment(arguments[:id].as(String))
           params = Utils.__validate_and_extract_params arguments, valid_params, [:id]
           body = nil
 

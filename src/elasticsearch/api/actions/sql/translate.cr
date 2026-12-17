@@ -14,8 +14,8 @@ module Elasticsearch
           valid_params = [] of Symbol
           method = "POST"
           path = "_sql/translate"
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:body]
           body = arguments[:body]
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:body]
 
           perform_request(method, path, params, body).body
         end
