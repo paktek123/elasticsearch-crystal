@@ -47,6 +47,13 @@ describe "Elasticsearch::API::Common::Config" do
     config.base_url.should eq "https://es.local:9243"
   end
 
+  it "keeps + and decodes percent escapes once in url credentials" do
+    config = Config.new(Settings{:url => "https://elastic:a+b%2Bc@h"})
+    config.authorization_header.should eq "Basic #{Base64.strict_encode("elastic:a+b+c")}"
+    config = Config.new(Settings{:url => "https://elastic:50%2541@h"})
+    config.authorization_header.should eq "Basic #{Base64.strict_encode("elastic:50%41")}"
+  end
+
   it "lets explicit settings override the url" do
     config = Config.new(Settings{:url => "https://a:b@es.local:9243", :user => "x", :password => "y", :port => 9200})
     config.user.should eq "x"

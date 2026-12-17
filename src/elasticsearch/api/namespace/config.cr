@@ -5,9 +5,6 @@ require "uri"
 module Elasticsearch
   module API
     module Common
-      # Value type accepted by the client settings hash.
-      alias Settings = Hash(Symbol, String | Int32 | Bool)
-
       # Connection configuration (scheme, host, port, credentials and TLS options)
       # built from the client settings hash.
       #
@@ -54,8 +51,13 @@ module Elasticsearch
             scheme = uri.scheme
             host = uri.hostname
             port = uri.port
-            user = uri.user.try { |u| URI.decode_www_form(u) }
-            password = uri.password.try { |p| URI.decode_www_form(p) }
+            # URI.parse already form-decodes user/password (turning "+" into a
+            # space), so read the raw userinfo and percent-decode it (RFC 3986).
+            if info = uri.userinfo
+              raw_user, sep, raw_pass = info.partition(':')
+              user = URI.decode(raw_user)
+              password = URI.decode(raw_pass) unless sep.empty?
+            end
           end
 
           scheme = settings[:scheme]?.try(&.to_s) || scheme || "http"
