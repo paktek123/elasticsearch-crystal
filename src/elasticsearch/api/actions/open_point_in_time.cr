@@ -15,6 +15,7 @@ module Elasticsearch
       # @option arguments [String] :routing Specific routing value
       # @option arguments [String] :expand_wildcards Type of index that wildcard patterns can match
       # @option arguments [Boolean] :allow_partial_search_results Whether to tolerate unavailable shards
+      # @option arguments [Number] :max_concurrent_shard_requests Maximum number of shards opened concurrently
       # @option arguments [Hash] :body Optional body, e.g. `{"index_filter" => {...}}`
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/point-in-time-api.html
@@ -35,18 +36,26 @@ module Elasticsearch
           :routing,
           :expand_wildcards,
           :allow_partial_search_results,
+          :max_concurrent_shard_requests,
         ]
 
         method = "POST"
         index = arguments.delete(:index)
         body = arguments.delete(:body)
-        path = Utils.__pathify(Utils.__listify(index.to_s), "_pit")
+
+        # Accept a String ("a,b") or an Array of names; encode each name as a path segment
+        names = index.is_a?(Array) ? index.map(&.to_s) : index.to_s.split(',')
+        indices = names.map { |n| URI.encode_path_segment(n) }.join(",")
+        path = Utils.__pathify(indices, "_pit")
 
         extracted = Utils.__validate_and_extract_params arguments, valid_params
-        params = {} of Symbol => String
-        extracted.each { |k, v| params[k] = v.to_s }
+        query = {} of String => String
+        extracted.each { |k, v| query[k.to_s] = v.to_s }
 
-        perform_request(method, path, params, body).body
+        # The POST transport does not send query parameters, so the query string is built into the path.
+        path = "#{path}?#{HTTP::Params.encode(query)}" unless query.empty?
+
+        perform_request(method, path, {} of String => String, body).body
       end
     end
   end

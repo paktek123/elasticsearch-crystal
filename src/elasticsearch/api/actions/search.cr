@@ -3,7 +3,6 @@ require "html"
 module Elasticsearch
   module API
     module Actions
-
       # Return documents matching a query, as well as aggregations (facets), highlighted snippets, suggestions, etc.
       #
       # The search API is used to query one or more indices either using simple
@@ -124,7 +123,7 @@ module Elasticsearch
       # @see http://www.elasticsearch.org/guide/reference/api/search/
       # @see http://www.elasticsearch.org/guide/reference/api/search/request-body/
       #
-      def search(arguments={} of Symbol => String)
+      def search(arguments = {} of Symbol => String)
         valid_params = [
           :analyzer,
           :analyze_wildcard,
@@ -165,12 +164,13 @@ module Elasticsearch
           :timeout,
           :typed_keys,
           :version,
-          :batched_reduce_size ]
+          :batched_reduce_size,
+        ]
 
         method = "GET"
 
         # Take the URL part and body out of the arguments so they are not sent as query parameters
-        body  = arguments.delete(:body)
+        body = arguments.delete(:body)
         index = arguments.delete(:index)
         arguments.delete(:type)
 
@@ -182,16 +182,23 @@ module Elasticsearch
           index = pit_in_body ? "" : "_all"
         end
 
-        path   = Utils.__pathify( Utils.__listify(index.to_s), "_search", Utils.__listify(arguments[:q]?.to_s))
+        # `:q` is a query-string parameter, not a path segment.
+        path = Utils.__pathify(Utils.__listify(index.to_s), "_search")
 
         extracted = Utils.__validate_and_extract_params arguments, valid_params
 
-        # Normalize to a plain String => String hash (also lets a body-only call compile)
-        params = {} of Symbol => String
-        extracted.each { |k, v| params[k] = v.to_s }
+        # Normalize values (lists become comma-separated; booleans stay as they are)
+        params = {} of Symbol => String | Bool
+        extracted.each do |k, v|
+          params[k] = case v
+                      when Array then v.map(&.to_s).join(",")
+                      when Bool  then v
+                      else            v.to_s
+                      end
+        end
 
         # FIX: Unescape the `filter_path` parameter due to __listify default behavior. Investigate.
-        params[:filter_path] = HTML.unescape(params[:filter_path]) if params.has_key?(:filter_path)
+        params[:filter_path] = HTML.unescape(params[:filter_path].to_s) if params.has_key?(:filter_path)
 
         perform_request(method, path, params, body).body
       end
