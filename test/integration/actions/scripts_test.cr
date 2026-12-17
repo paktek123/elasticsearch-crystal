@@ -10,6 +10,7 @@ module Elasticsearch
 
         Spec.after_each do
           subject.indices.delete({:index => "test_index"})
+          subject.delete_script({:id => "test_script"})
         end
 
         it "should put, get and delete a stored script" do
@@ -19,7 +20,6 @@ module Elasticsearch
           }}})
           response = subject.get_script({:id => "test_script"}).as(JSON::Any)
           response["found"].as_bool.should be_true
-          subject.delete_script({:id => "test_script"})
         end
       end
     end

@@ -10,6 +10,7 @@ module Elasticsearch
 
         Spec.after_each do
           subject.indices.delete({:index => "test_index"})
+          subject.delete_script({:id => "test_template"})
         end
 
         it "should render a stored mustache template" do
@@ -21,7 +22,6 @@ module Elasticsearch
             "params" => {"q" => "foo"},
           }}).as(JSON::Any)
           response["template_output"]["query"]["match"]["title"].as_s.should eq("foo")
-          subject.delete_script({:id => "test_template"})
         end
 
         it "should render an inline template" do

@@ -1,7 +1,6 @@
 module Elasticsearch
   module API
     module Actions
-
       # Execute several search requests within the same API call.
       #
       # The body is a list of header/body pairs, serialised as NDJSON and sent with
@@ -22,17 +21,22 @@ module Elasticsearch
       # @option arguments [Boolean] :rest_total_hits_as_int Indicates whether hits.total should be rendered as an integer or an object
       # @option arguments [Number] :pre_filter_shard_size Threshold that enforces a pre-filter roundtrip to prefilter search shards
       # @option arguments [Number] :max_concurrent_shard_requests The number of concurrent shard requests each sub search executes concurrently per node
+      # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when unavailable (missing or closed)
+      # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into no concrete indices
+      # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that are open, closed or both
+      # @option arguments [Boolean] :ignore_throttled Whether specified concrete, expanded or aliased indices should be ignored when throttled
+      # @option arguments [String] :routing Specific routing value
       # @option arguments [Boolean] :ccs_minimize_roundtrips Indicates whether network round-trips should be minimized as part of cross-cluster search requests execution
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/search-multi-search.html
       #
-      def msearch(arguments={} of Symbol => String)
+      def msearch(arguments = {} of Symbol => String)
         if !arguments.has_key?(:body)
           raise ArgumentError.new("Required argument 'body' missing")
         end
 
         arguments = arguments.clone
-        index     = arguments.delete(:index) || ""
+        index = arguments.delete(:index) || ""
 
         valid_params = [
           :search_type,
@@ -41,15 +45,21 @@ module Elasticsearch
           :rest_total_hits_as_int,
           :pre_filter_shard_size,
           :max_concurrent_shard_requests,
-          :ccs_minimize_roundtrips ]
+          :ignore_unavailable,
+          :allow_no_indices,
+          :expand_wildcards,
+          :ignore_throttled,
+          :routing,
+          :ccs_minimize_roundtrips,
+        ]
 
         method = "POST"
-        path   = Utils.__pathify Utils.__listify(index.as(String)), "_msearch"
+        path = Utils.__pathify Utils.__listify(index.as(String)), "_msearch"
 
         params = Utils.__validate_and_extract_params arguments, valid_params
-        body   = Utils.__ndjson(arguments[:body])
+        body = Utils.__ndjson(arguments[:body])
 
-        perform_request(method, path, params, body, "application/x-ndjson").body
+        perform_request(method, path, params, body, headers: {"Content-Type" => "application/x-ndjson"}).body
       end
     end
   end

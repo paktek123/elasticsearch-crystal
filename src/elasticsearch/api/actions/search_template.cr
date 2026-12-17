@@ -1,7 +1,6 @@
 module Elasticsearch
   module API
     module Actions
-
       # Execute a search request using a search template (inline source or stored by id).
       #
       # @example
@@ -28,13 +27,13 @@ module Elasticsearch
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/search-template.html
       #
-      def search_template(arguments={} of Symbol => String)
+      def search_template(arguments = {} of Symbol => String)
         if !arguments.has_key?(:body)
           raise ArgumentError.new("Required argument 'body' missing")
         end
 
         arguments = arguments.clone
-        index     = arguments.delete(:index) || ""
+        index = arguments.delete(:index) || ""
 
         valid_params = [
           :ignore_unavailable,
@@ -48,13 +47,14 @@ module Elasticsearch
           :profile,
           :typed_keys,
           :rest_total_hits_as_int,
-          :ccs_minimize_roundtrips ]
+          :ccs_minimize_roundtrips,
+        ]
 
         method = "POST"
-        path   = Utils.__pathify Utils.__listify(index.as(String)), "_search", "template"
+        path = Utils.__pathify Utils.__listify(index.as(String)), "_search", "template"
 
         params = Utils.__validate_and_extract_params arguments, valid_params
-        body   = arguments[:body]
+        body = arguments[:body]
 
         perform_request(method, path, params, body).body
       end
