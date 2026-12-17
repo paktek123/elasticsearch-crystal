@@ -2,9 +2,12 @@ module Elasticsearch
   module API
     module ILM
       module Actions
-        # Start the ILM plugin
+        # Start the index lifecycle management plugin
         #
-        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/index-lifecycle-management-api.html
+        # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [Time] :timeout Explicit operation timeout
+        #
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-start.html
         #
         def start(arguments = {} of Symbol => String)
           valid_params = [:master_timeout, :timeout]

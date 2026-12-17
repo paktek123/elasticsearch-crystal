@@ -9,19 +9,26 @@ module Elasticsearch
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
         Spec.after_each do
-          subject.indices.delete({:index => "test_ilm_index_1", :ignore => "404"})
-          subject.ilm.delete_lifecycle({:policy => "test_ilm_policy_1", :ignore => "404"})
+          subject.indices.delete({:index => "test_ilm_index_1"})
+          subject.ilm.delete_lifecycle({:policy => "test_ilm_policy_1"})
         end
 
         it "Put, get, explain, remove and delete a policy" do
           policy = {"policy" => {"phases" => {"hot" => {"actions" => {} of String => String}}}}
-          subject.ilm.put_lifecycle({:policy => "test_ilm_policy_1", :body => policy})
-          subject.ilm.get_lifecycle({:policy => "test_ilm_policy_1"})
+          subject.ilm.put_lifecycle({:policy => "test_ilm_policy_1", :body => policy}).as(JSON::Any)["acknowledged"].as_bool.should be_true
+
+          subject.ilm.get_lifecycle({:policy => "test_ilm_policy_1"}).as(JSON::Any).as_h.has_key?("test_ilm_policy_1").should be_true
+
           subject.indices.create({:index => "test_ilm_index_1",
                                   :body  => {"settings" => {"index.lifecycle.name" => "test_ilm_policy_1"}}})
-          subject.ilm.explain_lifecycle({:index => "test_ilm_index_1"})
-          subject.ilm.remove_policy({:index => "test_ilm_index_1"})
-          subject.ilm.delete_lifecycle({:policy => "test_ilm_policy_1"})
+
+          explain = subject.ilm.explain_lifecycle({:index => "test_ilm_index_1"}).as(JSON::Any)
+          explain["indices"]["test_ilm_index_1"]["managed"].as_bool.should be_true
+          explain["indices"]["test_ilm_index_1"]["policy"].as_s.should eq "test_ilm_policy_1"
+
+          subject.ilm.remove_policy({:index => "test_ilm_index_1"}).as(JSON::Any)["has_failures"].as_bool.should be_false
+
+          subject.ilm.delete_lifecycle({:policy => "test_ilm_policy_1"}).as(JSON::Any)["acknowledged"].as_bool.should be_true
         end
       end
     end

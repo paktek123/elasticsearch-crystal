@@ -4,10 +4,10 @@ module Elasticsearch
       module Actions
         # Get the current ILM operation mode (RUNNING, STOPPING, STOPPED)
         #
-        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/index-lifecycle-management-api.html
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-get-status.html
         #
         def get_status(arguments = {} of Symbol => String)
-          valid_params = [:master_timeout, :timeout]
+          valid_params = [] of Symbol
 
           method = "GET"
           path = Utils.__pathify("_ilm", "status")

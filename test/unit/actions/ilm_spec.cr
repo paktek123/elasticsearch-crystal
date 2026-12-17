@@ -1,0 +1,82 @@
+require "../support/fake_transport"
+
+# ILM request construction: method, path, query params and body, no cluster needed.
+describe "ILM (fake transport)" do
+  client = Elasticsearch::Test::FakeClient.new
+
+  before_each do
+    client.recorder.requests.clear
+    client.recorder.respond_with
+  end
+
+  it "put_lifecycle sends PUT with the policy as body and keeps :body out of the params" do
+    client.ilm.put_lifecycle({:policy => "p1", :body => {"policy" => {"phases" => {} of String => String}}})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_ilm/policy/p1"
+    r.params.has_key?("body").should be_false
+    r.body.should eq %({"policy":{"phases":{}}})
+  end
+
+  it "get_lifecycle without :policy lists all policies" do
+    client.ilm.get_lifecycle
+    client.recorder.last.method.should eq "GET"
+    client.recorder.last.path.should eq "_ilm/policy"
+  end
+
+  it "delete_lifecycle strips :ignore from the params" do
+    client.ilm.delete_lifecycle({:policy => "p1", :ignore => "404"})
+    r = client.recorder.last
+    r.method.should eq "DELETE"
+    r.path.should eq "_ilm/policy/p1"
+    r.params.has_key?("ignore").should be_false
+  end
+
+  it "explain_lifecycle accepts a list of indices" do
+    client.ilm.explain_lifecycle({:index => ["a", "b"], :only_errors => true})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "a,b/_ilm/explain"
+    r.params["only_errors"].should eq ""
+  end
+
+  it "remove_policy and retry accept a list of indices" do
+    client.ilm.remove_policy({:index => ["a", "b"]})
+    client.recorder.last.method.should eq "POST"
+    client.recorder.last.path.should eq "a,b/_ilm/remove"
+    client.ilm.retry({:index => "a"})
+    client.recorder.last.path.should eq "a/_ilm/retry"
+  end
+
+  it "move_to_step sends POST with the body and no :body param" do
+    client.ilm.move_to_step({:index => "a", :body => {"current_step" => {"phase" => "new"}}})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ilm/move/a"
+    r.params.has_key?("body").should be_false
+    r.body.should eq %({"current_step":{"phase":"new"}})
+  end
+
+  it "get_status, start and stop use the spec methods and paths" do
+    client.ilm.get_status
+    client.recorder.last.method.should eq "GET"
+    client.recorder.last.path.should eq "_ilm/status"
+    client.ilm.start
+    client.recorder.last.method.should eq "POST"
+    client.recorder.last.path.should eq "_ilm/start"
+    client.ilm.stop
+    client.recorder.last.path.should eq "_ilm/stop"
+  end
+
+  it "rejects query params the spec does not define" do
+    expect_raises(ArgumentError) { client.ilm.get_status({:master_timeout => "1s"}) }
+    expect_raises(ArgumentError) { client.ilm.retry({:index => "a", :timeout => "1s"}) }
+  end
+
+  it "migrate_to_data_tiers refuses :dry_run until the transport sends POST query params" do
+    expect_raises(ArgumentError) { client.ilm.migrate_to_data_tiers({:dry_run => true}) }
+    client.ilm.migrate_to_data_tiers
+    client.recorder.last.method.should eq "POST"
+    client.recorder.last.path.should eq "_ilm/migrate_to_data_tiers"
+  end
+end

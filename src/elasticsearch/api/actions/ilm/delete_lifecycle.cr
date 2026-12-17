@@ -4,7 +4,11 @@ module Elasticsearch
       module Actions
         # Delete an index lifecycle policy
         #
-        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/index-lifecycle-management-api.html
+        # @option arguments [String] :policy The name of the policy (*Required*)
+        # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [Time] :timeout Explicit operation timeout
+        #
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-delete-lifecycle.html
         #
         def delete_lifecycle(arguments = {} of Symbol => String)
           if !arguments.has_key?(:policy)
@@ -12,7 +16,9 @@ module Elasticsearch
           end
           valid_params = [:master_timeout, :timeout]
 
-          policy = arguments.delete(:policy) || ""
+          policy = arguments.delete(:policy)
+          # :ignore is not an Elasticsearch parameter and must not reach the query string
+          arguments.delete(:ignore)
 
           method = "DELETE"
           path = Utils.__pathify("_ilm", "policy", Utils.__escape(policy.as(String)))

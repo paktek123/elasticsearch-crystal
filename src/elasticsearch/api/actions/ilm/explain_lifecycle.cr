@@ -4,7 +4,12 @@ module Elasticsearch
       module Actions
         # Show the current lifecycle status of one or more indices
         #
-        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/index-lifecycle-management-api.html
+        # @option arguments [String,Array] :index The index name(s), or a pattern (*Required*)
+        # @option arguments [Boolean] :only_errors Only show indices in an error step
+        # @option arguments [Boolean] :only_managed Only show indices managed by ILM
+        # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        #
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-explain-lifecycle.html
         #
         def explain_lifecycle(arguments = {} of Symbol => String)
           if !arguments.has_key?(:index)
@@ -12,10 +17,10 @@ module Elasticsearch
           end
           valid_params = [:only_errors, :only_managed, :master_timeout]
 
-          index = arguments.delete(:index) || ""
+          index = arguments.delete(:index)
 
           method = "GET"
-          path = Utils.__pathify(Utils.__listify(index.as(String)), "_ilm", "explain")
+          path = Utils.__pathify(Utils.__listify(index), "_ilm", "explain")
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
