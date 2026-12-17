@@ -10,6 +10,9 @@ module Elasticsearch
       # organised per column instead of per row.
       #
       def self.to_hashes(response : JSON::Any) : Array(Hash(String, JSON::Any))
+        unless response.as_h?.try(&.has_key?("columns")) && response["values"]?
+          raise ArgumentError.new("Not an ES|QL result: expected 'columns' and 'values' in the response, got #{response.to_json}")
+        end
         names = response["columns"].as_a.map { |column| column["name"].as_s }
         response["values"].as_a.map do |row|
           hash = {} of String => JSON::Any
