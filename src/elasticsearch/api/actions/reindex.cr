@@ -1,7 +1,6 @@
 module Elasticsearch
   module API
     module Actions
-
       # Copy documents from one index to another, optionally transforming them.
       #
       # @example Reindex synchronously
@@ -21,7 +20,7 @@ module Elasticsearch
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-reindex.html
       #
-      def reindex(arguments={} of Symbol => String)
+      def reindex(arguments = {} of Symbol => String)
         if !arguments.has_key?(:body)
           raise ArgumentError.new("Required argument 'body' missing")
         end
@@ -35,12 +34,13 @@ module Elasticsearch
           :wait_for_active_shards,
           :wait_for_completion,
           :require_alias,
-          :max_docs ]
+          :max_docs,
+        ]
 
         method = "POST"
-        path   = "_reindex"
+        path = "_reindex"
         params = Utils.__validate_and_extract_params arguments, valid_params
-        body   = arguments[:body]
+        body = arguments[:body]
 
         perform_request(method, path, params, body).body
       end

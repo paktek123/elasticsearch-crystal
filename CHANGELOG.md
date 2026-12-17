@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `reindex`, `reindex_rethrottle`, `update_by_query_rethrottle` and `delete_by_query_rethrottle` APIs (#21).
 - `make unit-test` target, run by CI on every pull request and push to master (Crystal latest and 1.0.0); it picks up every `*_test.cr` and `*_spec.cr` under `test/unit/`.
 - Unit-test layer that needs no Elasticsearch cluster: `test/unit/support/fake_transport.cr` provides `Elasticsearch::Test::FakeClient`, which records the method, path, params and body of each request and returns a canned response. Run it with `make unit-test`.
 - Transport: client `:headers` setting, per-request `headers` argument to `perform_request`, and per-request `:opaque_id` (sent as `X-Opaque-Id`, never in the query string) with optional `:opaque_id_prefix` setting.
@@ -16,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- POST and PUT requests now send query parameters (previously dropped).
+- `Utils.__escape` percent-encodes path segments (`/`, `?`, `#`, `%` and others) instead of HTML-escaping.
 - Docs workflow uses the same pinned `install-crystal` and `checkout` (without persisted credentials) as CI, and pins `upload-pages-artifact` v5.0.0 and `deploy-pages` v5.0.1 by commit SHA.
 - `cat.templates` puts `:name` in the URL path.
 - `indices.get_mapping` no longer sends an empty `type` URL parameter.

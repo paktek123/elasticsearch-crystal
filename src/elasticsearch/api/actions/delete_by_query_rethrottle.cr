@@ -1,7 +1,6 @@
 module Elasticsearch
   module API
     module Actions
-
       # Change the number of requests per second for a running delete-by-query task.
       #
       # @example
@@ -13,7 +12,7 @@ module Elasticsearch
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-delete-by-query.html
       #
-      def delete_by_query_rethrottle(arguments={} of Symbol => String)
+      def delete_by_query_rethrottle(arguments = {} of Symbol => String)
         if !arguments.has_key?(:task_id)
           raise ArgumentError.new("Required argument 'task_id' missing")
         end
@@ -21,16 +20,16 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'requests_per_second' missing")
         end
 
-        valid_params = [ :requests_per_second ]
+        valid_params = [:requests_per_second]
 
         arguments = arguments.clone
 
         task_id = arguments.delete(:task_id)
 
         method = "POST"
-        path   = Utils.__pathify "_delete_by_query", Utils.__escape(task_id.as(String)), "_rethrottle"
+        path = Utils.__pathify "_delete_by_query", Utils.__escape(task_id.as(String)), "_rethrottle"
         params = Utils.__validate_and_extract_params arguments, valid_params
-        body   = nil
+        body = nil
 
         perform_request(method, path, params, body).body
       end

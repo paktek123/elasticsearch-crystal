@@ -26,7 +26,8 @@ module Elasticsearch
         it "should return a task id with wait_for_completion=false that tasks.get can read" do
           response = subject.reindex({:wait_for_completion => "false", :body => {"source" => {"index" => "reindex_src"}, "dest" => {"index" => "reindex_dst"}}}).as(JSON::Any)
           task_id = response["task"].as_s
-          subject.tasks.get({:task_id => task_id})
+          task = subject.tasks.get({:task_id => task_id, :wait_for_completion => "true"}).as(JSON::Any)
+          task["completed"].as_bool.should be_true
         end
 
         it "should raise ArgumentError without body" do

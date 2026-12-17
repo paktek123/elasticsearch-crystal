@@ -117,10 +117,10 @@ module Elasticsearch
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
             response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
           elsif method == "POST"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}#{final_params.empty? ? "" : "?#{final_params}"}"
             response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
           elsif method == "PUT"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}#{final_params.empty? ? "" : "?#{final_params}"}"
             response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
           elsif method == "DELETE"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"

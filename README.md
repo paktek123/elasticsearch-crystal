@@ -27,7 +27,7 @@ client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1"
 client.cat.indices
 
 # reindex from one index to another (wait_for_completion=false returns a task id)
-client.reindex({:body => {"source" => {"index" => "src"}, "dest" => {"index" => "dst"}}})
+client.reindex({:wait_for_completion => "false", :body => {"source" => {"index" => "src"}, "dest" => {"index" => "dst"}}})
 client.reindex_rethrottle({:task_id => "node:123", :requests_per_second => "-1"})
 
 # For getting back JSON 
