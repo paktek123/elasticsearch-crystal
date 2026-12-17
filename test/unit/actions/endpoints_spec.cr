@@ -187,6 +187,14 @@ describe "Request construction (fake transport)" do
       r.path.should eq "i/_msearch"
       r.params["routing"].should eq "r"
       r.headers.should eq({"Content-Type" => "application/x-ndjson"})
+      r.body.should eq %({}\n{"query":{"match_all":{}}}\n)
+    end
+
+    it "sends msearch_template as raw NDJSON" do
+      client.msearch_template({:index => "i", :body => [{} of String => String, {"id" => "t", "params" => {"q" => "x"}}]})
+      r = client.recorder.last
+      r.path.should eq "i/_msearch/template"
+      r.body.should eq %({}\n{"id":"t","params":{"q":"x"}}\n)
     end
 
     it "rejects newlines inside String items of an NDJSON body" do

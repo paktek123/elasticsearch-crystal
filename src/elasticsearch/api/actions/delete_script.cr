@@ -5,6 +5,7 @@ module Elasticsearch
       #
       # @option arguments [String] :id Script ID (*Required*)
       # @option arguments [Time] :master_timeout Specify timeout for connection to master
+      # @option arguments [Time] :timeout Explicit operation timeout
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/modules-scripting.html
       #
@@ -16,7 +17,7 @@ module Elasticsearch
         arguments = arguments.clone
         id = arguments.delete(:id)
 
-        valid_params = [:master_timeout]
+        valid_params = [:master_timeout, :timeout]
 
         method = "DELETE"
         path = Utils.__pathify "_scripts", Utils.__path_segment(id.as(String))

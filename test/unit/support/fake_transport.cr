@@ -36,13 +36,23 @@ module Elasticsearch
         @response = Elasticsearch::API::Common::Response.new(status, body, headers)
       end
 
+      # NDJSON String bodies are sent as-is, everything else is JSON encoded, like the real transport.
+      private def serialized_body(body, headers)
+        return nil if body.nil?
+        if body.is_a?(String) && headers && headers["Content-Type"]? == "application/x-ndjson"
+          body
+        else
+          body.to_json
+        end
+      end
+
       # Mirrors how the real transport turns arguments into a query string and body.
       def record(method, path, params, body, headers = nil)
         normalized = {} of String => String
         params.each do |k, v|
           normalized[k.to_s] = (!!v == v) ? "" : v.to_s
         end
-        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : body.to_json, headers)
+        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, serialized_body(body, headers), headers)
         @response
       end
     end
