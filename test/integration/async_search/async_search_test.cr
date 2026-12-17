@@ -16,24 +16,24 @@ module Elasticsearch
           subject.indices.create({:index => "async_search_test"})
           subject.index({:index => "async_search_test", :id => "1", :body => {"title" => "test"}, :refresh => "true"})
 
-          submitted = JSON.parse(subject.async_search.submit({
+          submitted = (subject.async_search.submit({
             :index                       => "async_search_test",
             :body                        => {"query" => {"match_all" => {} of String => String}},
             :wait_for_completion_timeout => "0s",
             :keep_on_completion          => true,
-          }).as(String))
+          }).as(JSON::Any))
           id = submitted["id"].as_s
 
           running = true
           50.times do
-            status = JSON.parse(subject.async_search.status({:id => id}).as(String))
+            status = subject.async_search.status({:id => id}).as(JSON::Any)
             running = status["is_running"].as_bool
             break unless running
             sleep 100.milliseconds
           end
           running.should be_false
 
-          results = JSON.parse(subject.async_search.get({:id => id}).as(String))
+          results = subject.async_search.get({:id => id}).as(JSON::Any)
           results["is_running"].as_bool.should be_false
           results["response"]["hits"]["total"]["value"].as_i.should eq(1)
 

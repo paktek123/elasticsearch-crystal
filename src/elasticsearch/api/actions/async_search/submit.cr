@@ -41,7 +41,6 @@ module Elasticsearch
             :ignore_unavailable,
             :lenient,
             :max_concurrent_shard_requests,
-            :min_compatible_shard_node,
             :preference,
             :q,
             :routing,

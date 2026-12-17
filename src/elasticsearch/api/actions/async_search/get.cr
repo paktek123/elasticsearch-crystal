@@ -8,7 +8,8 @@ module Elasticsearch
         # @option arguments [Time] :keep_alive Extend the stored search's lifetime
         # @option arguments [Boolean] :typed_keys Prefix aggregation and suggester names with their types
         # @option arguments [Time] :wait_for_completion_timeout Block and wait for the search to complete
-        #                                                       up to the timeout (default: 1ms)
+        #                                                       up to the timeout. If omitted, returns immediately
+        #                                                       with whatever results are available
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/async-search.html
         #
@@ -28,7 +29,7 @@ module Elasticsearch
           id = arguments.delete(:id)
 
           method = "GET"
-          path = Utils.__pathify "_async_search", Utils.__escape(id.as(String))
+          path = Utils.__pathify "_async_search", URI.encode_path_segment(id.as(String))
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
