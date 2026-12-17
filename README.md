@@ -47,6 +47,9 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 | `:password` | Password for HTTP basic authentication                                   |             |
 | `:ca_file`  | Path to a CA certificate (e.g. `http_ca.crt` of a default ES 8/9 install) |             |
 | `:verify`   | Verify the server certificate (`true`/`false`)                           | `true`      |
+| `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
+
+Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
 
 ```crystal
 require "elasticsearch-crystal/elasticsearch/api"

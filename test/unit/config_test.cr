@@ -33,7 +33,7 @@ describe "Elasticsearch::API::Common::Config" do
   end
 
   it "builds a basic authorization header" do
-    config = Config.new(Settings{:user => "elastic", :password => "changeme"})
+    config = Config.new(Settings{:user => "elastic", :password => "changeme", :allow_insecure_auth => true})
     config.authorization_header.should eq "Basic ZWxhc3RpYzpjaGFuZ2VtZQ=="
   end
 
@@ -80,14 +80,33 @@ describe "Elasticsearch::API::Common::Config" do
     error.message.to_s.should_not contain("s3cret")
   end
 
+  it "refuses credentials over plain http unless explicitly allowed" do
+    error = expect_raises(ArgumentError) do
+      Config.new(Settings{:user => "elastic", :password => "s3cret"})
+    end
+    error.message.to_s.should_not contain("s3cret")
+    expect_raises(ArgumentError) { Config.new(Settings{:url => "http://elastic:s3cret@h:9200"}) }
+    expect_raises(ArgumentError) { Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret"}) }
+
+    Config.new(Settings{:scheme => "https", :user => "elastic", :password => "s3cret"}).https?.should be_true
+    Config.new(Settings{:url => "https://elastic:s3cret@h"}).https?.should be_true
+    Config.new(Settings{:user => "elastic", :password => "s3cret", :allow_insecure_auth => true}).allow_insecure_auth?.should be_true
+    Config.new(Settings{:host => "h"}).allow_insecure_auth?.should be_false
+  end
+
+  it "does not expose the settings hash on the client" do
+    client = Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret", :allow_insecure_auth => true})
+    client.responds_to?(:settings).should be_false
+  end
+
   it "does not leak the password through inspect or to_s" do
-    config = Config.new(Settings{:user => "elastic", :password => "s3cret", :host => "h"})
+    config = Config.new(Settings{:user => "elastic", :password => "s3cret", :host => "h", :allow_insecure_auth => true})
     config.inspect.should_not contain("s3cret")
     config.to_s.should_not contain("s3cret")
     config.inspect.should contain("[REDACTED]")
     config.inspect.should_not contain(Base64.strict_encode("elastic:s3cret"))
 
-    client = Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret"})
+    client = Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret", :allow_insecure_auth => true})
     client.inspect.should_not contain("s3cret")
     client.to_s.should_not contain("s3cret")
     client.cluster.inspect.should_not contain("s3cret")
@@ -104,7 +123,7 @@ describe "Elasticsearch::API::Common::Config" do
     spawn { server.listen }
     Fiber.yield
 
-    client = Elasticsearch::Test::Client.new(Settings{:host => "127.0.0.1", :port => address.port, :user => "elastic", :password => "changeme"})
+    client = Elasticsearch::Test::Client.new(Settings{:host => "127.0.0.1", :port => address.port, :user => "elastic", :password => "changeme", :allow_insecure_auth => true})
     client.perform_request("GET", "")
     seen.receive.should eq "Basic ZWxhc3RpYzpjaGFuZ2VtZQ=="
 

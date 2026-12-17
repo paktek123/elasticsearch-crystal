@@ -17,6 +17,14 @@ module Elasticsearch
       # * `:user`, `:password` - credentials for HTTP basic authentication
       # * `:ca_file`  - path to a CA certificate bundle used to verify the server
       # * `:verify`   - verify the server certificate (default `true`)
+      # * `:allow_insecure_auth` - allow credentials over plain `http` (default `false`)
+      #
+      # `:ca_file` is trusted in addition to the system CA store, it does not
+      # replace it.
+      #
+      # Credentials are refused over plain `http` (they would be sent in cleartext)
+      # unless `:allow_insecure_auth => true` is set, e.g. for a local development
+      # cluster. Use `https` whenever credentials are configured.
       #
       # Explicit settings take precedence over the values found in `:url`.
       # Credentials are never included in `inspect` / `to_s` output or in
@@ -28,6 +36,7 @@ module Elasticsearch
         getter user : String?
         getter ca_file : String?
         getter? verify : Bool
+        getter? allow_insecure_auth : Bool
 
         @password : String?
 
@@ -73,6 +82,12 @@ module Elasticsearch
           @password = settings[:password]?.try(&.to_s) || password
           @ca_file = settings[:ca_file]?.try(&.to_s)
           @verify = bool_from(settings[:verify]?)
+          @allow_insecure_auth = settings[:allow_insecure_auth]? == true || settings[:allow_insecure_auth]? == "true"
+
+          if @user && @scheme == "http" && !@allow_insecure_auth
+            raise ArgumentError.new("Refusing to send credentials over plain http: use :scheme => \"https\" " \
+                                    "or set :allow_insecure_auth => true to override")
+          end
         end
 
         def https? : Bool

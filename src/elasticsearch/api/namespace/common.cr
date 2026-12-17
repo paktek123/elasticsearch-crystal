@@ -56,17 +56,17 @@ module Elasticsearch
 
       class Client
         @settings : Settings
-        @config : Config?
+        @config : Config
 
         # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
         def initialize(settings : Hash(Symbol, _))
           @settings = Config.normalize(settings)
+          # Built eagerly so invalid settings fail at construction time
+          @config = Config.new(@settings)
         end
 
         # Connection configuration derived from the settings
-        def config : Config
-          @config ||= Config.new(@settings)
-        end
+        getter config : Config
 
         # Never print the settings hash, it may contain credentials
         def inspect(io : IO) : Nil

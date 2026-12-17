@@ -43,8 +43,6 @@ module Elasticsearch
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
 
-      property :settings
-
       # The serializer class
       #
       def serializer
