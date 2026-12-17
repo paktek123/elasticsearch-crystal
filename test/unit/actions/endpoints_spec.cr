@@ -142,6 +142,64 @@ describe "Request construction (fake transport)" do
   # Path escaping of index/id values, see #30. `Utils.__escape` currently uses
   # HTML escaping, which leaves spaces and slashes untouched, so these are
   # pending until it percent-encodes path segments.
+  describe "data streams" do
+    it "creates with PUT _data_stream/<name>" do
+      client.indices.create_data_stream({:name => "logs-app"})
+      r = client.recorder.last
+      r.method.should eq "PUT"
+      r.path.should eq "_data_stream/logs-app"
+    end
+
+    it "deletes with DELETE _data_stream/<name>" do
+      client.indices.delete_data_stream({:name => "logs-app"})
+      r = client.recorder.last
+      r.method.should eq "DELETE"
+      r.path.should eq "_data_stream/logs-app"
+    end
+
+    it "gets one or all data streams" do
+      client.indices.get_data_stream({:name => "logs-app"})
+      client.recorder.last.method.should eq "GET"
+      client.recorder.last.path.should eq "_data_stream/logs-app"
+      client.indices.get_data_stream
+      client.recorder.last.path.should eq "_data_stream"
+    end
+
+    it "gets stats with GET _data_stream/<name>/_stats" do
+      client.indices.data_streams_stats({:name => "logs-app"})
+      client.recorder.last.path.should eq "_data_stream/logs-app/_stats"
+    end
+
+    it "migrates with POST _data_stream/_migrate/<name>" do
+      client.indices.migrate_to_data_stream({:name => "logs-app"})
+      client.recorder.last.method.should eq "POST"
+      client.recorder.last.path.should eq "_data_stream/_migrate/logs-app"
+    end
+
+    it "promotes with POST _data_stream/_promote/<name>" do
+      client.indices.promote_data_stream({:name => "logs-app"})
+      client.recorder.last.method.should eq "POST"
+      client.recorder.last.path.should eq "_data_stream/_promote/logs-app"
+    end
+
+    it "modifies with POST _data_stream/_modify and the actions as body" do
+      body = {"actions" => [{"remove_backing_index" => {"data_stream" => "logs-app", "index" => "i"}}]}
+      client.indices.modify_data_stream({:body => body})
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "_data_stream/_modify"
+      r.body.should eq body.to_json
+    end
+
+    it "raises ArgumentError when required arguments are missing" do
+      expect_raises(ArgumentError) { client.indices.create_data_stream }
+      expect_raises(ArgumentError) { client.indices.delete_data_stream }
+      expect_raises(ArgumentError) { client.indices.migrate_to_data_stream }
+      expect_raises(ArgumentError) { client.indices.promote_data_stream }
+      expect_raises(ArgumentError) { client.indices.modify_data_stream }
+    end
+  end
+
   describe "path escaping (#30)" do
     it "leaves URL-safe index and id values untouched" do
       client.get({:index => "my-index_1", :id => "doc-1"})

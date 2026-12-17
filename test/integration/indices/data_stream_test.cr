@@ -25,7 +25,8 @@ module Elasticsearch
 
         it "creates, indexes into, gets stats for and deletes a data stream" do
           subject.indices.create_data_stream({:name => "test-ds-stream"})
-          subject.indices.get_data_stream({:name => "test-ds-stream"}).as(String).should match /test-ds-stream/
+          ds = subject.indices.get_data_stream({:name => "test-ds-stream"}).as(JSON::Any)
+          ds["data_streams"][0]["name"].as_s.should eq "test-ds-stream"
 
           # data streams only accept op_type=create, which the index action
           # does not send as a query parameter for PUT/POST, so use a raw request
@@ -34,11 +35,14 @@ module Elasticsearch
             {"@timestamp" => "2024-01-01T00:00:00Z", "message" => "hello"})
           subject.indices.refresh({:index => "test-ds-stream"})
 
-          subject.indices.data_streams_stats({:name => "test-ds-stream"}).as(String).should match /"data_stream_count":1/
-          subject.indices.get_data_stream.as(String).should match /test-ds-stream/
+          stats = subject.indices.data_streams_stats({:name => "test-ds-stream"}).as(JSON::Any)
+          stats["data_stream_count"].as_i.should eq 1
+          all = subject.indices.get_data_stream.as(JSON::Any)
+          all["data_streams"].as_a.map { |d| d["name"].as_s }.should contain "test-ds-stream"
 
           subject.indices.delete_data_stream({:name => "test-ds-stream"})
-          subject.indices.get_data_stream({:name => "test-ds-stream"}).as(String).should_not match /"name":"test-ds-stream"/
+          gone = subject.indices.get_data_stream({:name => "test-ds-stream"}).as(JSON::Any)
+          gone["error"]["type"].as_s.should eq "index_not_found_exception"
         end
       end
     end
