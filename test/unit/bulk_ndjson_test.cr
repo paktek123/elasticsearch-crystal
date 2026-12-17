@@ -69,6 +69,20 @@ describe "Bulk NDJSON" do
       Elasticsearch::API::Utils.__bulkify(with_nl.chomp).should eq(with_nl)
     end
 
+    it "never interprets the source slot as a combined action" do
+      user_doc = {"index" => {"data" => {"delete" => {"_index" => "victim", "_id" => "1"}}}}
+      body = [{"index" => {"_id" => "9"}}, user_doc]
+      Elasticsearch::API::Utils.__bulkify(body).should eq(
+        %({"index":{"_id":"9"}}\n{"index":{"data":{"delete":{"_index":"victim","_id":"1"}}}}\n)
+      )
+    end
+
+    it "rejects string items with embedded newlines" do
+      expect_raises(ArgumentError) do
+        Elasticsearch::API::Utils.__bulkify([%({"index":{"_id":"1"}}), %({"a":1}\n{"delete":{"_index":"victim","_id":"1"}})])
+      end
+    end
+
     it "uses string items in an array as-is" do
       Elasticsearch::API::Utils.__bulkify([%({"index":{"_id":"1"}}), %({"a":1})]).should eq(%({"index":{"_id":"1"}}\n{"a":1}\n))
     end
@@ -95,6 +109,20 @@ describe "Bulk NDJSON" do
         capture.path.should eq("/_bulk")
         capture.content_type.should eq("application/x-ndjson")
         capture.body.should eq(%({"index":{"_index":"test"}}\n{"title":"foo"}\n))
+      end
+    end
+
+    it "accepts Bool and Int params alongside an array body" do
+      BulkNdjsonSpec.with_server do |client, capture|
+        client.bulk({:index => "t", :refresh => true, :timeout => 30, :body => [{"index" => {"_id" => "1"}}, {"a" => 1}]})
+        capture.path.should start_with("/t/_bulk")
+        capture.body.should eq(%({"index":{"_id":"1"}}\n{"a":1}\n))
+      end
+    end
+
+    it "raises ArgumentError for an invalid body type" do
+      BulkNdjsonSpec.with_server do |client, _|
+        expect_raises(ArgumentError) { client.bulk({:refresh => true, :body => {"a" => 1}}) }
       end
     end
 

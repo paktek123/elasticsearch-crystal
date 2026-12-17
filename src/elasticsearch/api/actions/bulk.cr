@@ -31,13 +31,13 @@ module Elasticsearch
       #     ]})
       #
       # @option arguments [String] :index Default index for items which don't provide one
-      # @option arguments [String] :type Default document type for items which don't provide one
+      # @option arguments [String] :type (Deprecated: mapping types were removed in 8.x) Default document type for items which don't provide one
       # @option arguments [Hash] :body The operation definition and data (action-data pairs), separated by newlines (*Required*)
       # @option arguments [String] :wait_for_active_shards Sets the number of shard copies that must be active before proceeding with the bulk operation. Defaults to 1, meaning the primary shard only. Set to `all` for all shard copies, otherwise set to any non-negative value less than or equal to the total number of copies for the shard (number of replicas + 1)
       # @option arguments [String] :refresh If `true` then refresh the effected shards to make this operation visible to search, if `wait_for` then wait for a refresh to make this operation visible to search, if `false` (the default) then do nothing with refreshes. (options: true, false, wait_for)
       # @option arguments [String] :routing Specific routing value
       # @option arguments [Time] :timeout Explicit operation timeout
-      # @option arguments [String] :type Default document type for items which don't provide one
+      # @option arguments [String] :type (Deprecated: mapping types were removed in 8.x) Default document type for items which don't provide one
       # @option arguments [List] :fields Default comma-separated list of fields to return in the response for updates, can be overridden on each sub-request
       # @option arguments [List] :_source True or false to return the _source field or not, or default list of fields to return, can be overridden on each sub-request
       # @option arguments [List] :_source_exclude Default list of fields to exclude from the returned _source field, can be overridden on each sub-request
@@ -72,7 +72,12 @@ module Elasticsearch
         params = Utils.__validate_and_extract_params arguments, valid_params
         body   = arguments[:body]
 
-        perform_request(method, path, params, Utils.__bulkify(body), ndjson: true).body
+        payload = case body
+                  when String, Array then Utils.__bulkify(body)
+                  else                    raise ArgumentError.new("bulk :body must be an Array of actions/sources or an NDJSON String, got #{body.class}")
+                  end
+
+        perform_request(method, path, params, payload, ndjson: true).body
       end
     end
   end

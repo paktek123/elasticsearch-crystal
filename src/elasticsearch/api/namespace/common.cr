@@ -90,10 +90,10 @@ module Elasticsearch
             response = HTTP::Client.put(url: endpoint, headers: request_headers, body: post_data)
           elsif method == "DELETE"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.delete(url: endpoint)
+            response = HTTP::Client.delete(url: endpoint, headers: request_headers)
           elsif method == "HEAD"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.head(url: endpoint)
+            response = HTTP::Client.head(url: endpoint, headers: request_headers)
           end
 
           result = response.as(HTTP::Client::Response)

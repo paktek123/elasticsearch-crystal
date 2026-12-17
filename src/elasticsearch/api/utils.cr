@@ -97,7 +97,9 @@ module Elasticsearch
       #
       # * a pre-serialised `String`, sent unchanged (a trailing newline is appended if missing)
       # * an `Array` of action and source items; each item is JSON-encoded onto its own line
-      #   (items that are already `String`s are used as-is)
+      #   (items that are `String`s must be single-line JSON; they are re-serialised, and embedded
+      #   newlines raise `ArgumentError`, so pretty-printed JSON must be compacted first).
+      #   The item following an action line is always treated as its source document.
       # * the "combined" format, where the source is passed along with the action
       #   in a `data` key, and is split onto its own line
       #
@@ -118,14 +120,27 @@ module Elasticsearch
 
       def __bulkify(payload : Array) : String
         lines = [] of String
+        # Position tracking: the item that follows a plain action line is always
+        # a source document and is never interpreted as an action.
+        expect_source = false
 
         payload.each do |item|
-          if item.is_a?(String)
-            lines << item.chomp
+          any = if item.is_a?(String)
+                  line = item.chomp
+                  if line.includes?('\n') || line.includes?('\r')
+                    raise ArgumentError.new("bulk items given as Strings must be single-line JSON (no embedded newlines)")
+                  end
+                  JSON.parse(line)
+                else
+                  JSON.parse(item.to_json)
+                end
+
+          if expect_source
+            lines << any.to_json
+            expect_source = false
             next
           end
 
-          any = JSON.parse(item.to_json)
           operation = any.as_h?.try(&.first?)
 
           if operation && BULK_OPERATIONS.includes?(operation[0]) &&
@@ -136,6 +151,7 @@ module Elasticsearch
             lines << data.to_json if data && !data.raw.nil?
           else
             lines << any.to_json
+            expect_source = !!(operation && BULK_OPERATIONS.includes?(operation[0]) && operation[0] != "delete")
           end
         end
 
