@@ -8,9 +8,13 @@ module Elasticsearch
     #   :api_key       - encoded API key string, or the secret when :api_key_id is also given
     #   :api_key_id    - API key id; the client base64-encodes "id:api_key"
     #   :bearer_token  - service account / OAuth token
-    #   :cloud_id      - "name:base64(host[:port]$es_uuid$kibana_uuid)", always uses https
+    #   :cloud_id      - "name:base64(host[:port]$es_uuid[:port]$kibana_uuid)", always uses https
+    #   :scheme        - "http" or "https"; defaults to https when credentials are set, else http
+    #   :allow_insecure_auth - must be true to send credentials over plain http
     module Auth
       DEFAULT_CLOUD_PORT = 443
+
+      REDACTED_KEYS = [:api_key, :bearer_token]
 
       # Raises ArgumentError when the auth settings are invalid or conflict.
       def self.validate!(settings) : Nil
@@ -26,6 +30,12 @@ module Elasticsearch
           raise ArgumentError.new("Only one of :api_key or :bearer_token can be set, not both")
         end
 
+        {:api_key, :api_key_id, :bearer_token}.each do |key|
+          if (value = settings[key]?) && value.to_s.empty?
+            raise ArgumentError.new("Setting #{key.inspect} must not be empty")
+          end
+        end
+
         if settings[:cloud_id]? && settings[:host]?
           raise ArgumentError.new("Only one of :cloud_id or :host can be set, not both")
         end
@@ -33,6 +43,39 @@ module Elasticsearch
         if settings[:cloud_id]?
           parse_cloud_id(settings[:cloud_id].to_s)
         end
+
+        scheme = scheme(settings)
+        unless scheme == "http" || scheme == "https"
+          raise ArgumentError.new("Setting :scheme must be \"http\" or \"https\"")
+        end
+
+        if scheme == "http" && credentials?(settings) && settings[:allow_insecure_auth]? != true
+          raise ArgumentError.new("Refusing to send credentials over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
+        end
+      end
+
+      def self.credentials?(settings) : Bool
+        !!(settings[:api_key]? || settings[:bearer_token]?)
+      end
+
+      # Effective scheme: Cloud IDs force https, otherwise :scheme, else https
+      # when credentials are configured and http when they are not.
+      def self.scheme(settings) : String
+        return "https" if settings[:cloud_id]?
+        if configured = settings[:scheme]?
+          configured.to_s
+        else
+          credentials?(settings) ? "https" : "http"
+        end
+      end
+
+      # Copy of the settings with credentials replaced, safe to print.
+      def self.redact(settings)
+        result = {} of Symbol => String
+        settings.each do |key, value|
+          result[key] = REDACTED_KEYS.includes?(key) ? "[REDACTED]" : value.to_s
+        end
+        result
       end
 
       # Value for the Authorization header, or nil when no auth is configured.
@@ -51,6 +94,7 @@ module Elasticsearch
       end
 
       # Decodes a Cloud ID into {host, port}, e.g. {"abc123.bar.cloud.es.io", 443}.
+      # A port may follow either the host segment or the es_uuid segment.
       def self.parse_cloud_id(cloud_id : String) : {String, Int32}
         values = cloud_id.split(':')
         if values.size != 2 || values[1].empty?
@@ -68,13 +112,23 @@ module Elasticsearch
           raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, expected host$es_uuid in the decoded data")
         end
 
-        host, _, port = parts[0].partition(':')
+        host, _, host_port = parts[0].partition(':')
+        uuid, _, uuid_port = parts[1].partition(':')
+
+        unless host.matches?(/\A[A-Za-z0-9.-]+\z/) && uuid.matches?(/\A[A-Za-z0-9_-]+\z/)
+          raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, host or es_uuid contains invalid characters")
+        end
+
+        port = host_port.empty? ? uuid_port : host_port
         port_number = DEFAULT_CLOUD_PORT
         unless port.empty?
           port_number = port.to_i? || raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, port #{port.inspect} is not a number")
+          unless (1..65535).includes?(port_number)
+            raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, port #{port_number} is out of range")
+          end
         end
 
-        {"#{parts[1]}.#{host}", port_number}
+        {"#{uuid}.#{host}", port_number}
       end
 
       # Base URL (scheme, host and port) for requests. Cloud IDs force https.
@@ -83,7 +137,7 @@ module Elasticsearch
           host, port = parse_cloud_id(cloud_id.to_s)
           "https://#{host}:#{port}"
         else
-          "http://#{settings[:host]}:#{settings[:port]}"
+          "#{scheme(settings)}://#{settings[:host]}:#{settings[:port]}"
         end
       end
     end
