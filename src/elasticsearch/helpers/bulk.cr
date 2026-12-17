@@ -15,9 +15,26 @@ module Elasticsearch
       end
     end
 
+    # Raised when the whole bulk request fails with a non-2xx status (other than
+    # 429, which is retried). The body is kept in full on `body`; the message
+    # carries only a truncated copy. Error bodies may echo document content, so
+    # take care when logging them.
+    class BulkRequestError < Exception
+      MAX_MESSAGE_BODY = 1024
+
+      getter status : Int32
+      getter body : String
+
+      def initialize(@status : Int32, @body : String)
+        shown = @body.size > MAX_MESSAGE_BODY ? "#{@body[0, MAX_MESSAGE_BODY]}... (truncated)" : @body
+        super("Bulk request failed with status #{@status}: #{shown}")
+      end
+    end
+
     # A single bulk action: `op` is one of index, create, update or delete.
     # `source` is serialized with `to_json`; for `update` pass the update body,
-    # e.g. `{"doc" => {...}}`. `delete` takes no source.
+    # e.g. `{"doc" => {...}}`. `delete` takes no source; the other ops require one.
+    # Raises ArgumentError otherwise, as a mismatch would misalign the NDJSON body.
     struct BulkAction
       getter op : String
       getter index : String?
@@ -27,6 +44,12 @@ module Elasticsearch
       def initialize(@op : String, @index : String? = nil, @id : String? = nil, source = nil)
         unless {"index", "create", "update", "delete"}.includes?(@op)
           raise ArgumentError.new("Invalid bulk op: #{@op}")
+        end
+        if @op == "delete" && !source.nil?
+          raise ArgumentError.new("Bulk delete takes no source")
+        end
+        if @op != "delete" && source.nil?
+          raise ArgumentError.new("Bulk #{@op} requires a source")
         end
         @source_json = source.nil? ? nil : source.to_json
       end
@@ -75,16 +98,38 @@ module Elasticsearch
       def consume(channel : Channel(BulkAction)) : BulkResult
         state = State.new
         buffer = Buffer.new
-        interval = @flush_interval || 365.days
+        interval = @flush_interval
+        # Fixed schedule: the deadline moves only when a flush happens, not on
+        # every received action.
+        deadline = interval ? Time.monotonic + interval : nil
         loop do
-          select
-          when action = channel.receive?
-            break if action.nil?
-            if flushed = add(buffer, action)
-              process(flushed, state)
+          if interval && deadline
+            remaining = deadline - Time.monotonic
+            if remaining <= Time::Span.zero
+              process(buffer.take, state) unless buffer.empty?
+              deadline = Time.monotonic + interval
+              next
             end
-          when timeout(interval)
-            process(buffer.take, state) unless buffer.empty?
+            timed_out = false
+            action = nil
+            select
+            when a = channel.receive?
+              action = a
+            when timeout(remaining)
+              timed_out = true
+            end
+            if timed_out
+              process(buffer.take, state) unless buffer.empty?
+              deadline = Time.monotonic + interval
+              next
+            end
+          else
+            action = channel.receive?
+          end
+          break if action.nil?
+          if flushed = add(buffer, action)
+            process(flushed, state)
+            deadline = Time.monotonic + interval if interval
           end
         end
         process(buffer.take, state) unless buffer.empty?
@@ -165,7 +210,7 @@ module Elasticsearch
           return {retry.take, rejected, ok, failed}
         end
         unless status >= 200 && status < 300
-          raise Exception.new("Bulk request failed with status #{status}: #{body}")
+          raise BulkRequestError.new(status, body)
         end
         JSON.parse(body)["items"].as_a.each_with_index do |item, i|
           item_status = item.as_h.values.first["status"].as_i
@@ -182,24 +227,40 @@ module Elasticsearch
       end
 
       private def backoff(attempt : Int32) : Time::Span
-        span = @initial_backoff * (2 ** attempt)
+        # 2 ** attempt would overflow Int32 for large attempt counts
+        return @max_backoff if attempt >= 30
+        span = @initial_backoff * (1_i64 << attempt)
         span > @max_backoff ? @max_backoff : span
       end
 
-      # Call boundary for the network: POSTs an NDJSON body, returns {status, body}.
-      # Overridden in specs. Uses HTTP::Client directly because
-      # `perform_request` always JSON-encodes the body.
-      protected def send_bulk(body : String) : {Int32, String}
+      # Builds the request target for a bulk POST: scheme, host, port, path and
+      # the refresh/pipeline query string.
+      protected def bulk_url : String
         settings = @client.settings
-        path = @index ? "/#{URI.encode_path_segment(@index.not_nil!)}/_bulk" : "/_bulk"
+        scheme = settings[:scheme]?.try(&.to_s) || "http"
+        path = if index = @index
+                 "/#{URI.encode_path_segment(index)}/_bulk"
+               else
+                 "/_bulk"
+               end
         params = HTTP::Params.new
         @refresh.try { |v| params["refresh"] = v }
         @pipeline.try { |v| params["pipeline"] = v }
         query = params.empty? ? "" : "?#{params}"
-        response = HTTP::Client.post(
-          "http://#{settings[:host]}:#{settings[:port]}#{path}#{query}",
-          headers: HTTP::Headers{"Content-Type" => "application/x-ndjson"},
-          body: body)
+        "#{scheme}://#{settings[:host]}:#{settings[:port]}#{path}#{query}"
+      end
+
+      # Call boundary for the network: POSTs an NDJSON body, returns {status, body}.
+      # Overridden in specs. Sends the request itself because `perform_request`
+      # always JSON-encodes the body. Headers come from the client's
+      # `build_headers` (client `:headers` such as auth, User-Agent), with the
+      # content type switched to NDJSON.
+      # TODO(#31, #32): move onto the client's NDJSON transport path once it
+      # exists, so connection handling (TLS, auth, timeouts) is shared.
+      protected def send_bulk(body : String) : {Int32, String}
+        headers = @client.build_headers
+        headers["Content-Type"] = "application/x-ndjson"
+        response = HTTP::Client.post(bulk_url, headers: headers, body: body)
         {response.status_code, response.body}
       end
 
@@ -212,7 +273,7 @@ module Elasticsearch
         getter errors = [] of JSON::Any
       end
 
-      class Chunk
+      private class Chunk
         getter actions : Array(BulkAction)
         getter lines : Array(String)
 
@@ -228,7 +289,7 @@ module Elasticsearch
         end
       end
 
-      class Buffer
+      private class Buffer
         getter bytes = 0
 
         def initialize

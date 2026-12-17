@@ -7,10 +7,15 @@ class FakeBulkIndexer < Elasticsearch::Helpers::BulkIndexer
   # Each entry is the status for the item at that position within a call;
   # `responses` is consumed one array per send_bulk call (default: all 200).
   property responses = [] of Array(Int32)
+  # When set, send_bulk returns this {status, body} instead of per-item results.
+  property raw_response : {Int32, String}? = nil
 
   protected def send_bulk(body : String) : {Int32, String}
     @bodies << body
-    n = body.lines.count { |l| l.starts_with?(%({"index")) || l.starts_with?(%({"delete")) }
+    if raw = @raw_response
+      return raw
+    end
+    n = body.lines.count { |l| l.starts_with?(%({"index")) || l.starts_with?(%({"create")) || l.starts_with?(%({"update")) || l.starts_with?(%({"delete")) }
     statuses = @responses.empty? ? Array.new(n, 200) : @responses.shift
     items = statuses.map do |s|
       s < 300 ? %({"index":{"status":#{s}}}) : %({"index":{"status":#{s},"error":"boom"}})
@@ -20,6 +25,12 @@ class FakeBulkIndexer < Elasticsearch::Helpers::BulkIndexer
 
   protected def sleep_for(span : Time::Span) : Nil
     @sleeps << span
+  end
+end
+
+class UrlIndexer < Elasticsearch::Helpers::BulkIndexer
+  def url : String
+    bulk_url
   end
 end
 
@@ -99,5 +110,88 @@ describe Elasticsearch::Helpers::BulkIndexer do
     indexer.bodies.size.should eq 1
     channel.close
     done.receive.success_count.should eq 2
+  end
+
+  it "rejects sources that do not fit the op" do
+    action = Elasticsearch::Helpers::BulkAction
+    expect_raises(ArgumentError) { action.new("delete", "t", "1", {"x" => 1}) }
+    expect_raises(ArgumentError) { action.new("index", "t", "1") }
+    expect_raises(ArgumentError) { action.new("create", "t", "1") }
+    expect_raises(ArgumentError) { action.new("update", "t", "1") }
+  end
+
+  it "serializes create and update actions" do
+    indexer = FakeBulkIndexer.new(bulk_client)
+    indexer.serialize(Elasticsearch::Helpers::BulkAction.new("create", "t", "1", {"a" => 1}))
+      .should eq %({"create":{"_index":"t","_id":"1"}}\n{"a":1}\n)
+    indexer.serialize(Elasticsearch::Helpers::BulkAction.new("update", "t", "1", {"doc" => {"a" => 2}}))
+      .should eq %({"update":{"_index":"t","_id":"1"}}\n{"doc":{"a":2}}\n)
+  end
+
+  it "flushes on a fixed schedule even when actions keep arriving" do
+    indexer = FakeBulkIndexer.new(bulk_client, flush_interval: 50.milliseconds)
+    channel = Channel(Elasticsearch::Helpers::BulkAction).new
+    done = Channel(Elasticsearch::Helpers::BulkResult).new
+    spawn { done.send(indexer.consume(channel)) }
+    10.times do |i|
+      channel.send(Elasticsearch::Helpers::BulkAction.new("index", "t", i.to_s, {"n" => i}))
+      sleep 20.milliseconds
+    end
+    indexer.bodies.size.should be >= 1
+    channel.close
+    done.receive.success_count.should eq 10
+  end
+
+  it "consumes a channel without flush_interval" do
+    indexer = FakeBulkIndexer.new(bulk_client)
+    channel = Channel(Elasticsearch::Helpers::BulkAction).new
+    done = Channel(Elasticsearch::Helpers::BulkResult).new
+    spawn { done.send(indexer.consume(channel)) }
+    index_actions(3).each { |a| channel.send(a) }
+    channel.close
+    done.receive.success_count.should eq 3
+    indexer.bodies.size.should eq 1
+  end
+
+  it "caps backoff at max_backoff for large max_retries" do
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 40, raise_on_error: false, max_backoff: 10.seconds)
+    indexer.responses = Array.new(41) { [429] }
+    result = indexer.run(index_actions(1))
+    result.errors.size.should eq 1
+    indexer.sleeps.size.should eq 40
+    indexer.sleeps.max.should eq 10.seconds
+  end
+
+  it "retries a whole-request 429" do
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 1, raise_on_error: false)
+    indexer.raw_response = {429, "{}"}
+    result = indexer.run(index_actions(2))
+    result.success_count.should eq 0
+    result.errors.size.should eq 2
+    indexer.bodies.size.should eq 2
+    indexer.sleeps.size.should eq 1
+  end
+
+  it "raises BulkRequestError with a truncated message on other failures" do
+    indexer = FakeBulkIndexer.new(bulk_client)
+    indexer.raw_response = {500, "x" * 5000}
+    error = expect_raises(Elasticsearch::Helpers::BulkRequestError) { indexer.run(index_actions(1)) }
+    error.status.should eq 500
+    error.body.size.should eq 5000
+    error.message.not_nil!.size.should be < 1200
+  end
+
+  it "builds the bulk URL from settings, index, refresh and pipeline" do
+    client = Elasticsearch::API::Client.new({:host => "es.local", :port => 9201})
+    UrlIndexer.new(client, index: "my idx", refresh: "true", pipeline: "p1").url
+      .should eq "http://es.local:9201/my%20idx/_bulk?refresh=true&pipeline=p1"
+    UrlIndexer.new(client).url.should eq "http://es.local:9201/_bulk"
+    tls = Elasticsearch::API::Client.new({:host => "es.local", :port => 9243, :scheme => "https"})
+    UrlIndexer.new(tls).url.should eq "https://es.local:9243/_bulk"
+  end
+
+  it "accepts an Iterator of actions" do
+    indexer = FakeBulkIndexer.new(bulk_client)
+    indexer.run(index_actions(3).each).success_count.should eq 3
   end
 end
