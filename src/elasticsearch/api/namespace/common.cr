@@ -1,5 +1,6 @@
 require "http/client"
 require "json"
+require "../version"
 require "../errors"
 
 module Elasticsearch
@@ -9,24 +10,28 @@ module Elasticsearch
 
       module Constants
         DEFAULT_SERIALIZER = JSON
-  
+
         COMMON_PARAMS = [
-          :ignore,                        # Client specific parameters
-          :index, :type, :id,             # :index/:type/:id
-          :body,                          # Request body
-          :node_id,                       # Cluster
-          :name,                          # Alias, template, settings, warmer, ...
-          :field                          # Get field mapping
+          :ignore,            # Client specific parameters
+          :index, :type, :id, # :index/:type/:id
+          :body,              # Request body
+          :node_id,           # Cluster
+          :name,              # Alias, template, settings, warmer, ...
+          :field,             # Get field mapping
+          :opaque_id,         # Client specific: sent as X-Opaque-Id, never as a query parameter
         ]
-    
+
         COMMON_QUERY_PARAMS = [
-          :ignore,                        # Client specific parameters
-          :format,                        # Search, Cat, ...
-          :pretty,                        # Pretty-print the response
-          :human,                         # Return numeric values in human readable format
-          :filter_path                    # Filter the JSON response
+          :ignore,      # Client specific parameters
+          :format,      # Search, Cat, ...
+          :pretty,      # Pretty-print the response
+          :human,       # Return numeric values in human readable format
+          :filter_path, # Filter the JSON response
         ]
-  
+
+        # Arguments that only build the URL path; never forwarded as query params on POST
+        POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
+
         HTTP_GET          = "GET"
         HTTP_HEAD         = "HEAD"
         HTTP_POST         = "POST"
@@ -38,34 +43,88 @@ module Elasticsearch
 
       class Response
         getter :status, :body, :headers
+
         def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
         end
       end
 
       class JsonResponse
         getter :status, :body, :headers
+
         def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
         end
       end
 
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
+
       class Client
         @product_verified = false
 
-        def initialize(@settings : Hash(Symbol, String | Int32))
+        # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
+        def initialize(settings : Hash)
+          @settings = Settings.new
+          settings.each { |k, v| @settings[k] = v }
         end
 
-        def perform_request(method, path, params={} of String => String, body={} of String => String | Nil, ndjson = false)
+        # Builds the headers for one request: defaults, then the client `:headers`
+        # setting, then the per-request `headers` (later ones win, case-insensitively).
+        # Raises ArgumentError when a header name or value contains CR or LF.
+        #
+        # With the `:compatibility_version` setting, `Accept` is the versioned JSON vendor
+        # media type and `Content-Type` (only when there is a body on GET, POST or PUT) is
+        # the versioned JSON, or NDJSON for `ndjson` requests, vendor media type.
+        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil, has_body : Bool = true, method : String = "POST", ndjson : Bool = false) : HTTP::Headers
+          result = HTTP::Headers.new
+          compat_version = @settings[:compatibility_version]?
+          if compat_version
+            kind = ndjson ? "x-ndjson" : "json"
+            result["Accept"] = "application/vnd.elasticsearch+json; compatible-with=#{compat_version}"
+            result["Content-Type"] = "application/vnd.elasticsearch+#{kind}; compatible-with=#{compat_version}" if has_body && {"GET", "POST", "PUT"}.includes?(method)
+          else
+            result["Content-Type"] = "application/json"
+          end
+          result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
+          if @settings[:enable_meta_header]? != false
+            result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+          end
 
+          if opaque_id
+            prefix = @settings[:opaque_id_prefix]?
+            result["X-Opaque-Id"] = prefix ? "#{prefix}#{opaque_id}" : opaque_id
+          end
+
+          client_headers = @settings[:headers]?
+          client_headers.as(Hash(String, String)).each { |k, v| result[k] = v } if client_headers
+          headers.each { |k, v| result[k] = v } if headers
+
+          result.each do |name, values|
+            if name.empty? || name.matches?(/[\r\n]/) || values.any?(&.matches?(/[\r\n]/))
+              raise ArgumentError.new("Invalid header '#{name.inspect}': CR and LF are not allowed")
+            end
+          end
+          result
+        end
+
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
           # normalize params to string
           new_params = {} of String => String
-          params.each do |k,v|
+          params.each do |k, v|
+            # :opaque_id is a header, never a query parameter
+            if k.to_s == "opaque_id"
+              opaque_id ||= v.to_s
+              next
+            end
+            # :body is sent as the request body, never in the query string
+            next if k.to_s == "body"
+            # On POST, query params are now sent; keep path-only arguments out of them
+            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             if !!v == v
               new_params[k.to_s] = ""
             else
               new_params[k.to_s] = v.to_s
             end
           end
-          
+
           final_params = HTTP::Params.encode(new_params)
 
           if !body.nil?
@@ -73,24 +132,28 @@ module Elasticsearch
           else
             post_data = nil
           end
-           
-          headers = build_headers(method, !post_data.nil?, ndjson)
+
+          request_headers = build_headers(headers, opaque_id, !post_data.nil?, method, ndjson)
 
           if method == "GET"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: headers)
+            response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
           elsif method == "POST"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.post(url: endpoint, body: post_data, headers: headers)
+            endpoint += "?#{final_params}" if !final_params.empty?
+            response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
           elsif method == "PUT"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.put(url: endpoint, body: post_data, headers: headers)
+            response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
           elsif method == "DELETE"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.delete(url: endpoint, headers: headers)
+            # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
+            # so existing DELETE actions keep sending body-less requests).
+            delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
+            response = HTTP::Client.delete(url: endpoint, body: delete_body, headers: request_headers)
           elsif method == "HEAD"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.head(url: endpoint, headers: headers)
+            response = HTTP::Client.head(url: endpoint, headers: request_headers)
           end
 
           result = response.as(HTTP::Client::Response)
@@ -103,26 +166,8 @@ module Elasticsearch
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
-          
+
           final_response
-
-        end
-
-        # Request headers. With `:compatibility_version` set, `Accept` and (when
-        # there is a body) `Content-Type` use the versioned vendor media types.
-        private def build_headers(method, has_body : Bool, ndjson : Bool)
-          headers = HTTP::Headers.new
-          version = @settings[:compatibility_version]?
-
-          if version
-            kind = ndjson ? "x-ndjson" : "json"
-            headers["Accept"] = "application/vnd.elasticsearch+json; compatible-with=#{version}"
-            headers["Content-Type"] = "application/vnd.elasticsearch+#{kind}; compatible-with=#{version}" if has_body && {"GET", "POST", "PUT"}.includes?(method)
-          elsif method == "GET"
-            headers["Content-Type"] = "application/json"
-          end
-
-          headers
         end
 
         # Checks `X-Elastic-Product` on the first successful response. Enabled when

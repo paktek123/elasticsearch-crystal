@@ -53,6 +53,7 @@ describe "compatibility media types and product check" do
       client.perform_request("DELETE", "idx")
       client.perform_request("HEAD", "idx")
 
+      requests.size.should eq 2
       requests.each do |req|
         req["Accept"].should eq "application/vnd.elasticsearch+json; compatible-with=9"
         req["Content-Type"]?.should be_nil
