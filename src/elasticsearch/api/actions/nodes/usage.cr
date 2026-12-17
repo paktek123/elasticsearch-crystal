@@ -21,6 +21,15 @@ module Elasticsearch
 
           node_id = arguments.delete(:node_id) || ""
           metric = arguments.delete(:metric) || ""
+          if node_id.to_s.matches?(%r{[/?#\\]|\.\.})
+            raise ArgumentError.new("Invalid 'node_id'")
+          end
+          valid_metrics = ["_all", "rest_actions", "aggregations"]
+          metric.to_s.split(',').reject(&.strip.empty?).each do |m|
+            unless valid_metrics.includes?(m.strip)
+              raise ArgumentError.new("Invalid metric '#{m.strip}', expected one of: #{valid_metrics.join(", ")}")
+            end
+          end
 
           method = "GET"
           path = Utils.__pathify "_nodes", Utils.__listify(node_id.to_s), "usage", Utils.__listify(metric.to_s)

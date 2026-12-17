@@ -19,10 +19,10 @@ module Elasticsearch
           end
 
           valid_targets = ["_all", "http", "ingest", "thread_pool", "script"]
-          target = arguments.delete(:target).to_s
+          target = arguments.delete(:target).to_s # a String; Array values are not supported
           target.split(',').each do |t|
             unless valid_targets.includes?(t.strip)
-              raise ArgumentError.new("Invalid target '#{t}', expected one of: #{valid_targets.join(", ")}")
+              raise ArgumentError.new("Invalid target '#{t.strip}', expected one of: #{valid_targets.join(", ")}")
             end
           end
 

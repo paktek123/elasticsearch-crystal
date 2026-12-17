@@ -118,9 +118,11 @@ module Elasticsearch
             response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
           elsif method == "POST"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint += "?#{final_params}" unless final_params.empty?
             response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
           elsif method == "PUT"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint += "?#{final_params}" unless final_params.empty?
             response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
           elsif method == "DELETE"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
