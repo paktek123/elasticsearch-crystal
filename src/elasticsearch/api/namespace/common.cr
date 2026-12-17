@@ -30,6 +30,9 @@ module Elasticsearch
           :filter_path, # Filter the JSON response
         ]
 
+        # Arguments that only build the URL path; never forwarded as query params on POST
+        POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
+
         HTTP_GET          = "GET"
         HTTP_HEAD         = "HEAD"
         HTTP_POST         = "POST"
@@ -135,6 +138,10 @@ module Elasticsearch
               opaque_id ||= v.to_s
               next
             end
+            # :body is sent as the request body, never in the query string
+            next if k.to_s == "body"
+            # On POST, query params are now sent; keep path-only arguments out of them
+            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             if !!v == v
               new_params[k.to_s] = ""
             else
@@ -156,13 +163,17 @@ module Elasticsearch
             response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
           elsif method == "POST"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint += "?#{final_params}" if !final_params.empty?
             response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
           elsif method == "PUT"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
             response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
           elsif method == "DELETE"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.delete(url: endpoint, headers: request_headers)
+            # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
+            # so existing DELETE actions keep sending body-less requests).
+            delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
+            response = HTTP::Client.delete(url: endpoint, body: delete_body, headers: request_headers)
           elsif method == "HEAD"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
             response = HTTP::Client.head(url: endpoint, headers: request_headers)
