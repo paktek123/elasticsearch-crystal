@@ -9,11 +9,11 @@ module Elasticsearch
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
         Spec.after_each do
-          subject.indices.delete_alias({:index => "test", :name => "test_alias"})
-          subject.indices.delete_alias({:index => "test", :name => "test_1"})
-          subject.indices.delete_alias({:index => "test", :name => "test_2"})
-          subject.indices.delete({:index => "test"})
-          subject.indices.delete({:index => "test_index"})
+          subject.indices.delete_alias({:index => "test", :name => "test_alias", :ignore => 404})
+          subject.indices.delete_alias({:index => "test", :name => "test_1", :ignore => 404})
+          subject.indices.delete_alias({:index => "test", :name => "test_2", :ignore => 404})
+          subject.indices.delete({:index => "test", :ignore => 404})
+          subject.indices.delete({:index => "test_index", :ignore => 404})
         end
 
         it "should return help page" do
@@ -22,7 +22,7 @@ module Elasticsearch
 
         it "check for empty aliases" do
           (subject.cat.aliases.as(String).empty?).should be_true
-        end 
+        end
 
         it "should create new alias" do
           subject.indices.create({:index => "test"})
@@ -30,25 +30,16 @@ module Elasticsearch
           subject.cat.aliases.should match /^test_alias/
         end
 
-        it "should create a complex alias" do 
-          subject.indices.create({:index => "test", :body => {"mappings" => {
-                                                                "type1" => {
-                                                                  "properties" => {
-                                                                    "foo" => {
-                                                                      "type" => "text"
-                                                                      }
-                                                                    }
-                                                                  } 
-                                                                }
-                                                              }})
-          subject.indices.put_alias({:index => "test", :name => "test_alias", :body => {"index_routing" => "ir", 
-                                                                                "search_routing" => "sr1,sr2",
-                                                                                "filter" => {
-                                                                                  "term" => {
-                                                                                    "foo" => "bar"
-                                                                                    }
-                                                                                  }
-                                                                                }})
+        it "should create a complex alias" do
+          subject.indices.create({:index => "test", :body => {"mappings" => {"properties" => {"foo" => {"type" => "keyword"}}}}})
+          subject.indices.put_alias({:index => "test", :name => "test_alias", :body => {"index_routing" => "ir",
+                                                                                        "search_routing" => "sr1,sr2",
+                                                                                        "filter" => {
+                                                                                          "term" => {
+                                                                                            "foo" => "bar",
+                                                                                          },
+                                                                                        },
+          }})
           subject.cat.aliases.should match /sr1,sr2/
         end
 

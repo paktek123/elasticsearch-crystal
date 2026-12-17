@@ -9,13 +9,13 @@ module Elasticsearch
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
         Spec.after_each do
-          subject.indices.delete({:index => "test"})
+          subject.indices.delete({:index => "test", :ignore => 404})
         end
 
         it " check if alias exists" do
           subject.indices.create({:index => "test"})
           subject.indices.put_alias({:index => "test", :name => "testali"})
-          subject.indices.exists_alias({:index => "test", :name => "testali"}).should be_true 
+          subject.indices.exists_alias({:index => "test", :name => "testali"}).should be_true
         end
       end
     end
