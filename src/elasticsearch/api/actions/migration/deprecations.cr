@@ -11,7 +11,12 @@ module Elasticsearch
         def deprecations(arguments = {} of Symbol => String)
           valid_params = [] of Symbol
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index]?.try(&.as(String)) || ""), "_migration/deprecations"
+          index = arguments[:index]?.try(&.as(String)) || ""
+          # __escape is not a URL encoder, so refuse characters that would change the request target.
+          if index =~ /[\/?#%\s]/ || index.split(',').any? { |name| name == "." || name == ".." }
+            raise ArgumentError.new "Invalid :index, it must not contain / ? # % whitespace, or be . or .."
+          end
+          path = Utils.__pathify Utils.__listify(index), "_migration/deprecations"
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

@@ -7,7 +7,7 @@ module Elasticsearch
         #
         # @option arguments [Time] :master_timeout Period to wait for a connection to the master node
         #
-        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/security-api-reset-features.html
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/reset-features-api.html
         #
         def reset_features(arguments = {} of Symbol => String)
           valid_params = [:master_timeout]
