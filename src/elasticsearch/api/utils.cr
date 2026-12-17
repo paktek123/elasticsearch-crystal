@@ -55,7 +55,7 @@ module Elasticsearch
       end
 
       def __sort_booleans(arg_hash)
-        new_hash = {} of Symbol => String | Bool | Array(String)
+        new_hash = {} of Symbol => String | Bool | Int32 | Array(String) | Array(Int32)
         arg_hash.each do |k,v|
           if !!v == v
             new_hash[k] = ""
@@ -228,23 +228,6 @@ module Elasticsearch
 
         arguments.delete_if { |k,v| valid_parts.includes? k }
         return parts
-      end
-
-      # Calls given block, rescuing from any exceptions. Returns `false`
-      # if exception contains NotFound/404 in its class name or message, else re-raises exception.
-      #
-      # @yield [block] A block of code to be executed with exception handling.
-      #
-      # @api private
-      #
-      def __rescue_from_not_found(&block)
-        yield
-      rescue e : Exception
-        if e.class.to_s =~ /NotFound/ || e.message =~ /Not\s*Found|404/i
-          false
-        else
-          raise e
-        end
       end
 
       private def __report_unsupported_parameters(arguments, params=[] of String)

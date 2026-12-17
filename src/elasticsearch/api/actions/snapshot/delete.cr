@@ -27,7 +27,6 @@ module Elasticsearch
 
           repository = arguments.delete(:repository)
           snapshot   = arguments.delete(:snapshot) 
-          ignore = arguments.delete(:ignore) || ""
 
           method = "DELETE"
           path   = Utils.__pathify( "_snapshot", Utils.__escape(repository.as(String)), Utils.__listify(snapshot.as(String)) )

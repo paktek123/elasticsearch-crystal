@@ -25,9 +25,13 @@ module Elasticsearch
     end
   end
 
-  class BadRequestError < ApiError; end     # 400
+  class BadRequestError < ApiError; end # 400
+
   class AuthenticationError < ApiError; end # 401
-  class AuthorizationError < ApiError; end  # 403
-  class NotFoundError < ApiError; end       # 404
-  class ConflictError < ApiError; end       # 409
+
+  class AuthorizationError < ApiError; end # 403
+
+  class NotFoundError < ApiError; end # 404
+
+  class ConflictError < ApiError; end # 409
 end

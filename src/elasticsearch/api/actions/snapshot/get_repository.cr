@@ -28,7 +28,6 @@ module Elasticsearch
             :local ]
 
           repository = arguments.delete(:repository) || ""
-          ignore = arguments.delete(:ignore) || ""
 
           method = "GET"
           path   = Utils.__pathify( "_snapshot", Utils.__escape(repository.as(String)) )

@@ -18,7 +18,7 @@ module Elasticsearch
 
         begin
           perform_request(method, path, params, body).status == 200 ? true : false
-        rescue Elasticsearch::NotFoundError | Elasticsearch::ConnectionError
+        rescue Elasticsearch::ApiError | Elasticsearch::ConnectionError
           false
         end
       end

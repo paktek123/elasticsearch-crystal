@@ -7,6 +7,12 @@ describe "Elasticsearch transport errors" do
     if ctx.request.path == "/missing"
       ctx.response.status_code = 404
       ctx.response.print %({"error":{"type":"index_not_found_exception","reason":"nope"},"status":404})
+    elsif ctx.request.path.starts_with?("/_snapshot/missing_repo")
+      ctx.response.status_code = 404
+      ctx.response.print %({"error":{"type":"repository_missing_exception","reason":"nope"},"status":404})
+    elsif ctx.request.path == "/"
+      ctx.response.status_code = 503
+      ctx.response.print %({"error":{"type":"unavailable","reason":"down"},"status":503})
     elsif ctx.request.path.starts_with?("/missing_doc/") && ctx.request.method == "HEAD"
       ctx.response.status_code = 404
     else
@@ -34,6 +40,21 @@ describe "Elasticsearch transport errors" do
 
   it "exists returns false on 404 without raising" do
     client.exists({:index => "missing_doc", :type => "t", :id => "1"}).should be_false
+  end
+
+  it "honours ignore on snapshot actions" do
+    args = {:repository => "missing_repo", :ignore => 404}
+    client.snapshot.delete_repository(args).should_not be_false
+    client.snapshot.get_repository({:repository => "missing_repo", :ignore => "404"}).should_not be_false
+    client.snapshot.delete({:repository => "missing_repo", :snapshot => "s", :ignore => [404]}).should_not be_false
+    client.snapshot.status({:repository => "missing_repo", :snapshot => "s", :ignore => 404}).should_not be_false
+    expect_raises(Elasticsearch::NotFoundError) do
+      client.snapshot.get_repository({:repository => "missing_repo"})
+    end
+  end
+
+  it "ping returns false on API errors" do
+    client.ping.should be_false
   end
 
   it "raises ConnectionError when the server is unreachable" do
