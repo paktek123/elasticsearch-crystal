@@ -66,7 +66,7 @@ describe "compatibility media types and product check" do
       client = build_client(port, {:compatibility_version => 8})
       client.bulk({:body => "{}"})
 
-      requests.first["Accept"].should eq COMPAT_NDJSON
+      requests.first["Accept"].should eq COMPAT_JSON
       requests.first["Content-Type"].should eq COMPAT_NDJSON
     end
   end

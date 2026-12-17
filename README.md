@@ -37,7 +37,7 @@ For more example see under the `test` folder
 
 Set `:compatibility_version` to the major version of your server to send versioned media types
 (`application/vnd.elasticsearch+json; compatible-with=8`) in the `Accept` header, and in `Content-Type` for requests with
-a body (GET, POST, PUT). `bulk` uses `application/vnd.elasticsearch+x-ndjson; compatible-with=N`. Responses with
+a body (GET, POST, PUT). `Accept` is always the JSON type; `bulk` sends `Content-Type: application/vnd.elasticsearch+x-ndjson; compatible-with=N`. Responses with
 `application/vnd.elasticsearch+json` are parsed as JSON.
 
 ```

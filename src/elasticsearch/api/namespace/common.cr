@@ -116,9 +116,8 @@ module Elasticsearch
 
           if version
             kind = ndjson ? "x-ndjson" : "json"
-            media_type = "application/vnd.elasticsearch+#{kind}; compatible-with=#{version}"
-            headers["Accept"] = media_type
-            headers["Content-Type"] = media_type if has_body && {"GET", "POST", "PUT"}.includes?(method)
+            headers["Accept"] = "application/vnd.elasticsearch+json; compatible-with=#{version}"
+            headers["Content-Type"] = "application/vnd.elasticsearch+#{kind}; compatible-with=#{version}" if has_body && {"GET", "POST", "PUT"}.includes?(method)
           elsif method == "GET"
             headers["Content-Type"] = "application/json"
           end

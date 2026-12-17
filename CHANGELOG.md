@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `:compatibility_version` client setting sends `Accept`/`Content-Type` `application/vnd.elasticsearch+json; compatible-with=N` (and `+x-ndjson` for `bulk`) for Elasticsearch 8.x/9.x (#18).
+- `:compatibility_version` client setting sends `Accept`/`Content-Type` `application/vnd.elasticsearch+json; compatible-with=N` (`bulk` sends `Content-Type` `+x-ndjson`) for Elasticsearch 8.x/9.x (#18).
 - `X-Elastic-Product` verification with new `Elasticsearch::UnsupportedProductError`; controlled by the `:verify_product` setting (#18).
 
 ### Changed
