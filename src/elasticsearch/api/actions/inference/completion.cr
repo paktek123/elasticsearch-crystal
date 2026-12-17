@@ -11,7 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def completion(arguments = {} of Symbol => String)
-          inference(arguments, "completion")
+          __perform_inference(arguments, "completion")
         end
       end
     end

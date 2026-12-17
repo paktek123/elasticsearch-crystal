@@ -1,0 +1,84 @@
+require "../support/fake_transport"
+
+describe "Inference request construction (fake transport)" do
+  client = Elasticsearch::Test::FakeClient.new
+
+  before_each do
+    client.recorder.requests.clear
+    client.recorder.respond_with
+  end
+
+  it "lists endpoints with no path arguments" do
+    client.inference.get
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_inference"
+    r.params.should be_empty
+  end
+
+  it "gets one endpoint without sending path arguments as query params" do
+    client.inference.get({:task_type => "sparse_embedding", :inference_id => "my-id"})
+    r = client.recorder.last
+    r.path.should eq "_inference/sparse_embedding/my-id"
+    r.params.should be_empty
+  end
+
+  it "creates an endpoint without task_type" do
+    client.inference.put({:inference_id => "my-id", :body => {"service" => "elser"}, :timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_inference/my-id"
+    r.body.should eq %({"service":"elser"})
+    r.params.should eq({"timeout" => "5s"})
+  end
+
+  it "never puts the body into the params" do
+    client.inference.put({:inference_id => "my-id", :body => {"service_settings" => {"api_key" => "k"}}})
+    client.recorder.last.params.has_key?("body").should be_false
+  end
+
+  it "updates and deletes with an optional task_type" do
+    client.inference.update({:inference_id => "my-id", :body => {"a" => "b"}})
+    client.recorder.last.path.should eq "_inference/my-id/_update"
+    client.inference.update({:task_type => "rerank", :inference_id => "my-id", :body => {"a" => "b"}})
+    client.recorder.last.path.should eq "_inference/rerank/my-id/_update"
+    client.inference.delete({:inference_id => "my-id", :force => true})
+    r = client.recorder.last
+    r.method.should eq "DELETE"
+    r.path.should eq "_inference/my-id"
+    r.params.should eq({"force" => ""})
+  end
+
+  it "performs inference and the task-type wrappers" do
+    client.inference.inference({:inference_id => "my-id", :body => {"input" => "x"}})
+    client.recorder.last.method.should eq "POST"
+    client.recorder.last.path.should eq "_inference/my-id"
+    client.inference.rerank({:inference_id => "my-id", :body => {"input" => "x"}})
+    client.recorder.last.path.should eq "_inference/rerank/my-id"
+    client.inference.text_embedding({:inference_id => "my-id", :body => {"input" => "x"}})
+    client.recorder.last.path.should eq "_inference/text_embedding/my-id"
+    client.inference.sparse_embedding({:inference_id => "my-id", :body => {"input" => "x"}})
+    client.recorder.last.path.should eq "_inference/sparse_embedding/my-id"
+    client.inference.completion({:inference_id => "my-id", :body => {"input" => "x"}})
+    client.recorder.last.path.should eq "_inference/completion/my-id"
+  end
+
+  it "percent-encodes path segments" do
+    client.inference.get({:task_type => "a/b", :inference_id => "x?force=true#"})
+    client.recorder.last.path.should eq "_inference/a%2Fb/x%3Fforce%3Dtrue%23"
+  end
+
+  it "rejects missing or blank inference_id" do
+    expect_raises(ArgumentError) { client.inference.delete({:task_type => "my-endpoint"}) }
+    expect_raises(ArgumentError) { client.inference.delete({:task_type => "my-endpoint", :inference_id => ""}) }
+    expect_raises(ArgumentError) { client.inference.put({:inference_id => " ", :body => {"a" => "b"}}) }
+    expect_raises(ArgumentError) { client.inference.rerank({:body => {"input" => "a"}}) }
+    client.recorder.requests.should be_empty
+  end
+
+  it "requires a body for put, update and inference" do
+    expect_raises(ArgumentError) { client.inference.put({:inference_id => "i"}) }
+    expect_raises(ArgumentError) { client.inference.update({:inference_id => "i"}) }
+    expect_raises(ArgumentError) { client.inference.inference({:inference_id => "i"}) }
+  end
+end

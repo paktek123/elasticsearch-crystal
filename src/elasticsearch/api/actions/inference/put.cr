@@ -4,6 +4,9 @@ module Elasticsearch
       module Actions
         # Create an inference endpoint
         #
+        # Note: the body can carry provider credentials (`service_settings.api_key`). The client
+        # speaks plain HTTP only, so use this over a trusted network or a TLS-terminating proxy.
+        #
         # @option arguments [String] :inference_id The inference endpoint ID (*Required*)
         # @option arguments [String] :task_type The task type (optional)
         # @option arguments [Hash] :body The endpoint definition: service and service_settings (*Required*)
@@ -11,21 +14,19 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def put(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:inference_id)
-            raise ArgumentError.new("Required argument 'inference_id' missing")
-          end
+          inference_id = __required_segment(arguments, :inference_id)
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
           end
           valid_params = [
             :timeout,
+            :task_type,
+            :inference_id,
           ]
           method = "PUT"
-          path = Utils.__pathify "_inference",
-            (arguments[:task_type]? ? Utils.__escape(arguments[:task_type].as(String)) : ""),
-            Utils.__escape(arguments[:inference_id].as(String))
-          params = Utils.__validate_and_extract_params arguments, valid_params
+          path = Utils.__pathify "_inference", __optional_segment(arguments, :task_type), inference_id
           body = arguments[:body]
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:task_type, :inference_id, :body]
 
           perform_request(method, path, params, body).body
         end

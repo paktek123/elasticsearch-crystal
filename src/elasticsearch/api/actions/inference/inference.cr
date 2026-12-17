@@ -11,28 +11,45 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def inference(arguments = {} of Symbol => String)
-          inference(arguments, arguments[:task_type]?.try(&.as(String)) || "")
+          __perform_inference(arguments, __optional_segment(arguments, :task_type))
         end
 
-        # :nodoc:
-        def inference(arguments, task_type : String)
-          if !arguments.has_key?(:inference_id)
-            raise ArgumentError.new("Required argument 'inference_id' missing")
-          end
+        private def __perform_inference(arguments, task_type : String)
+          inference_id = __required_segment(arguments, :inference_id)
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
           end
           valid_params = [
-            :timeout,
+            :timeout, :task_type, :inference_id,
           ]
           method = "POST"
-          path = Utils.__pathify "_inference",
-            Utils.__escape(task_type),
-            Utils.__escape(arguments[:inference_id].as(String))
-          params = Utils.__validate_and_extract_params arguments, valid_params
+          path = Utils.__pathify "_inference", task_type, inference_id
           body = arguments[:body]
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:task_type, :inference_id, :body]
 
           perform_request(method, path, params, body).body
+        end
+
+        # Path segments are percent-encoded, so `/`, `?` and `#` in an ID cannot change the
+        # request path. Required segments must not be blank.
+        private def __required_segment(arguments, key : Symbol) : String
+          value = arguments[key]?
+          if value.nil?
+            raise ArgumentError.new("Required argument '#{key}' missing")
+          end
+          if !value.is_a?(String) || value.blank?
+            raise ArgumentError.new("Argument '#{key}' must be a non-blank String")
+          end
+          URI.encode_path_segment(value)
+        end
+
+        private def __optional_segment(arguments, key : Symbol) : String
+          value = arguments[key]?
+          if value.is_a?(String) && !value.blank?
+            URI.encode_path_segment(value)
+          else
+            ""
+          end
         end
       end
     end

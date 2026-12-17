@@ -11,7 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def text_embedding(arguments = {} of Symbol => String)
-          inference(arguments, "text_embedding")
+          __perform_inference(arguments, "text_embedding")
         end
       end
     end

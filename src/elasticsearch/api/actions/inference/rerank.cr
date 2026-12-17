@@ -11,7 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def rerank(arguments = {} of Symbol => String)
-          inference(arguments, "rerank")
+          __perform_inference(arguments, "rerank")
         end
       end
     end

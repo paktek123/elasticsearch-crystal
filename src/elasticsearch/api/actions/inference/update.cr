@@ -4,30 +4,26 @@ module Elasticsearch
       module Actions
         # Update an inference endpoint
         #
-        # @option arguments [String] :task_type The task type (*Required*)
         # @option arguments [String] :inference_id The inference endpoint ID (*Required*)
+        # @option arguments [String] :task_type The task type (optional)
         # @option arguments [Hash] :body The updated service_settings / task_settings (*Required*)
         # @option arguments [Time] :timeout Explicit operation timeout
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def update(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:task_type)
-            raise ArgumentError.new("Required argument 'task_type' missing")
-          end
-          if !arguments.has_key?(:inference_id)
-            raise ArgumentError.new("Required argument 'inference_id' missing")
-          end
+          inference_id = __required_segment(arguments, :inference_id)
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
           end
           valid_params = [
             :timeout,
+            :task_type,
+            :inference_id,
           ]
           method = "PUT"
-          path = Utils.__pathify "_inference", Utils.__escape(arguments[:task_type].as(String)),
-            Utils.__escape(arguments[:inference_id].as(String)), "_update"
-          params = Utils.__validate_and_extract_params arguments, valid_params
+          path = Utils.__pathify "_inference", __optional_segment(arguments, :task_type), inference_id, "_update"
           body = arguments[:body]
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:task_type, :inference_id, :body]
 
           perform_request(method, path, params, body).body
         end

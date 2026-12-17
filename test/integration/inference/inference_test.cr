@@ -13,12 +13,21 @@ module Elasticsearch
           subject.inference.get
         end
 
-        it "Gets and deletes a missing endpoint" do
-          expect_raises(Exception) do
-            subject.inference.get({:task_type => "sparse_embedding", :inference_id => "does-not-exist"})
-          end
-          expect_raises(Exception) do
-            subject.inference.delete({:task_type => "sparse_embedding", :inference_id => "does-not-exist", :dry_run => "true"})
+        # The transport does not raise on 4xx: it returns the error body.
+        it "Returns 404 for a missing endpoint" do
+          result = subject.inference.get({:task_type => "sparse_embedding", :inference_id => "does-not-exist"}).as(JSON::Any)
+          result["status"].as_i.should eq 404
+          result["error"]["type"].as_s.should eq "resource_not_found_exception"
+          result = subject.inference.delete({:task_type => "sparse_embedding", :inference_id => "does-not-exist", :dry_run => true}).as(JSON::Any)
+          result["status"].as_i.should eq 404
+        end
+
+        it "Gets the preconfigured ELSER endpoint" do
+          result = subject.inference.get({:task_type => "sparse_embedding"}).as(JSON::Any)
+          ids = result["endpoints"].as_a.map { |e| e["inference_id"].as_s }
+          # Skip when the cluster has no ML / no preconfigured endpoint.
+          if ids.includes?(".elser-2-elasticsearch")
+            subject.inference.get({:task_type => "sparse_embedding", :inference_id => ".elser-2-elasticsearch"}).as(JSON::Any)["endpoints"][0]["inference_id"].as_s.should eq ".elser-2-elasticsearch"
           end
         end
 

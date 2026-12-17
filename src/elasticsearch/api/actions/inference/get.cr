@@ -9,12 +9,11 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def get(arguments = {} of Symbol => String)
-          valid_params = [] of Symbol
+          valid_params = [:task_type, :inference_id]
           method = "GET"
-          path = Utils.__pathify "_inference",
-            (arguments[:task_type]? ? Utils.__escape(arguments[:task_type].as(String)) : ""),
-            (arguments[:inference_id]? ? Utils.__escape(arguments[:inference_id].as(String)) : "")
-          params = Utils.__validate_and_extract_params arguments, valid_params
+          path = Utils.__pathify "_inference", __optional_segment(arguments, :task_type),
+            __optional_segment(arguments, :inference_id)
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:task_type, :inference_id]
           body = nil
 
           perform_request(method, path, params, body).body
