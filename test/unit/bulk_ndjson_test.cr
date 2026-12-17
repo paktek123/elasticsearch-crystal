@@ -8,6 +8,7 @@ module BulkNdjsonSpec
     property path = ""
     property body = ""
     property content_type = ""
+    property user_agent = ""
   end
 
   def self.with_server(&)
@@ -16,6 +17,7 @@ module BulkNdjsonSpec
       capture.method = context.request.method
       capture.path = context.request.resource
       capture.content_type = context.request.headers["Content-Type"]? || ""
+      capture.user_agent = context.request.headers["User-Agent"]? || ""
       capture.body = context.request.body.try(&.gets_to_end) || ""
       context.response.content_type = "application/json"
       context.response.print %({"took":1,"errors":false,"items":[]})
@@ -89,6 +91,14 @@ describe "Bulk NDJSON" do
   end
 
   describe "Client#bulk" do
+    it "still sends the default transport headers" do
+      BulkNdjsonSpec.with_server do |client, capture|
+        client.bulk({:index => "test", :body => [{"index" => {"_id" => "1"}}, {"title" => "foo"}]})
+        capture.user_agent.should start_with("elasticsearch-crystal/")
+        capture.content_type.should eq("application/x-ndjson")
+      end
+    end
+
     it "sends an array body as NDJSON with the x-ndjson content type" do
       BulkNdjsonSpec.with_server do |client, capture|
         client.bulk({:index => "test", :body => [
