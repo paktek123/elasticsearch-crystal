@@ -12,9 +12,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-streams-get-lifecycle.html
         #
         def get_data_lifecycle(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:name)
-            raise ArgumentError.new("Required argument 'name' missing")
-          end
+          name = Utils.__required_path_list(arguments[:name]?, "name")
           valid_params = [
             :include_defaults,
             :expand_wildcards,
@@ -22,7 +20,7 @@ module Elasticsearch
           ]
 
           method = "GET"
-          path = Utils.__pathify "_data_stream", Utils.__escape(arguments[:name]), "_lifecycle"
+          path = Utils.__pathify "_data_stream", name, "_lifecycle"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

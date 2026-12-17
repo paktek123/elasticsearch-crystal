@@ -11,16 +11,14 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-streams-explain-lifecycle.html
         #
         def explain_data_lifecycle(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:index)
-            raise ArgumentError.new("Required argument 'index' missing")
-          end
+          index = Utils.__required_path_list(arguments[:index]?, "index")
           valid_params = [
             :include_defaults,
             :master_timeout,
           ]
 
           method = "GET"
-          path = Utils.__pathify Utils.__escape(arguments[:index]), "_lifecycle", "explain"
+          path = Utils.__pathify index, "_lifecycle", "explain"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

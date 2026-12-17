@@ -13,9 +13,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-streams-put-lifecycle.html
         #
         def put_data_lifecycle(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:name)
-            raise ArgumentError.new("Required argument 'name' missing")
-          end
+          name = Utils.__required_path_list(arguments[:name]?, "name")
           valid_params = [
             :expand_wildcards,
             :master_timeout,
@@ -23,10 +21,10 @@ module Elasticsearch
           ]
 
           method = "PUT"
-          path = Utils.__pathify "_data_stream", Utils.__escape(arguments[:name]), "_lifecycle"
+          path = Utils.__pathify "_data_stream", name, "_lifecycle"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
-          body = arguments.has_key?(:body) ? arguments[:body] : nil
+          body = arguments.has_key?(:body) ? arguments[:body] : {} of String => String
 
           perform_request(method, path, params, body).body
         end
