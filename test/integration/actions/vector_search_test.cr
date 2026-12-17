@@ -8,7 +8,7 @@ module Elasticsearch
       context "Action: Vector search: " do
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
-        Spec.before_each do
+        before_each do
           subject.indices.delete({:index => "test_vectors"})
           subject.indices.create({:index => "test_vectors", :body => {
             "mappings" => {
@@ -25,11 +25,15 @@ module Elasticsearch
           subject.indices.refresh({:index => "test_vectors"})
         end
 
-        Spec.after_each do
+        after_each do
           subject.indices.delete({:index => "test_vectors"})
         end
 
-        it "should return the nearest document for a top-level knn search" do
+        it "should return the nearest document for a top-level knn search (ES >= 8.4)" do
+          parts = subject.info.as(JSON::Any)["version"]["number"].as_s.split('.').map(&.to_i)
+          # No version-gate helper exists in the test suite, so the check is inline: pass trivially on older servers.
+          next if parts[0] < 8 || (parts[0] == 8 && parts[1] < 4)
+
           result = subject.search({:index => "test_vectors", :body => {
             "knn" => {"field" => "vec", "query_vector" => [0.1, 0.9, 0.0], "k" => 1, "num_candidates" => 3},
           }}).as(JSON::Any)
