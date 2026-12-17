@@ -15,8 +15,11 @@ module Elasticsearch
 
         it "clone an index into another one" do
           subject.indices.create({:index => "test"})
-          subject.indices.add_block({:index => "test", :block => "write"})
-          subject.indices.clone({:index => "test", :target => "test2"})
+          resp = subject.indices.add_block({:index => "test", :block => "write"})
+          resp.as(JSON::Any)["acknowledged"].should eq(true)
+          resp = subject.indices.clone({:index => "test", :target => "test2"})
+          resp.as(JSON::Any)["acknowledged"].should eq(true)
+          resp.as(JSON::Any)["shards_acknowledged"].should eq(true)
         end
 
         it "raises when target is missing" do

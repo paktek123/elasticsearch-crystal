@@ -2,7 +2,6 @@ module Elasticsearch
   module API
     module Indices
       module Actions
-
         # Resize an existing index into a new index via the clone API
         #
         # The source index must be read-only (`index.blocks.write: true`), see `add_block`.
@@ -16,7 +15,7 @@ module Elasticsearch
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/indices-clone-index.html
         #
-        def clone(arguments={} of Symbol => String)
+        def clone(arguments = {} of Symbol => String)
           if !arguments.has_key?(:index) || !arguments.has_key?(:target)
             raise ArgumentError.new("Required argument 'index' or 'target' missing")
           end
@@ -24,7 +23,7 @@ module Elasticsearch
           valid_params = [
             :wait_for_active_shards,
             :timeout,
-            :master_timeout
+            :master_timeout,
           ]
 
           source = arguments.delete(:index)
@@ -37,9 +36,9 @@ module Elasticsearch
           end
 
           method = "PUT"
-          path   = Utils.__pathify(Utils.__escape(source.as(String)), "_clone", Utils.__escape(target.as(String)))
+          path = Utils.__pathify(Utils.__single_name(source, "index"), "_clone", Utils.__single_name(target, "target"))
           params = Utils.__validate_and_extract_params arguments, valid_params
-          body   = arg_body
+          body = arg_body
 
           perform_request(method, path, params, body).body
         end

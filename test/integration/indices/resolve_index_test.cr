@@ -15,7 +15,8 @@ module Elasticsearch
 
         it "resolve an index name" do
           subject.indices.create({:index => "test"})
-          subject.indices.resolve_index({:name => "te*"})
+          resp = subject.indices.resolve_index({:name => "te*"})
+          resp.as(JSON::Any)["indices"].as_a.map { |i| i["name"].as_s }.should contain("test")
         end
 
         it "raises when name is missing" do

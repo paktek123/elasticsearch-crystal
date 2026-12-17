@@ -15,7 +15,8 @@ module Elasticsearch
 
         it "add a write block to an index" do
           subject.indices.create({:index => "test"})
-          subject.indices.add_block({:index => "test", :block => "write"})
+          resp = subject.indices.add_block({:index => "test", :block => "write"})
+          resp.as(JSON::Any)["acknowledged"].should eq(true)
         end
 
         it "raises when block is missing" do
