@@ -4,7 +4,7 @@ module Elasticsearch
       module Actions
         # Invalidate API keys (body with ids, name, owner, realm_name or username)
         #
-        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/security-api.html
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/security-api-invalidate-api-key.html
         #
         def invalidate_api_key(arguments = {} of Symbol => String)
           if !arguments.has_key?(:body)

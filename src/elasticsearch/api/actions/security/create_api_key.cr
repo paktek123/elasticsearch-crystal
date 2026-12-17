@@ -4,7 +4,7 @@ module Elasticsearch
       module Actions
         # Create an API key (the response contains secrets: do not log it)
         #
-        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/security-api.html
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/security-api-create-api-key.html
         #
         def create_api_key(arguments = {} of Symbol => String)
           if !arguments.has_key?(:body)

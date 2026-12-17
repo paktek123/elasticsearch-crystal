@@ -18,13 +18,16 @@ module Elasticsearch
             created = subject.security.create_api_key({:refresh => "true", :body => {"name" => "crystal-test-key"}}).as(JSON::Any)
             id = created["id"].as_s
 
+            created["name"].as_s.should eq "crystal-test-key"
+
             begin
               subject.security.authenticate
-              subject.security.get_api_key({:id => id})
-              subject.security.query_api_keys({:body => {"query" => {"ids" => {"values" => [id]}}}})
-              subject.security.update_api_key({:id => id, :refresh => "true", :body => {"metadata" => {"k" => "v"}}})
+              subject.security.get_api_key({:id => id}).as(JSON::Any)["api_keys"].as_a.map(&.["id"].as_s).should contain(id)
+              subject.security.query_api_keys({:body => {"query" => {"ids" => {"values" => [id]}}}}).as(JSON::Any)["total"].as_i.should be >= 1
+              subject.security.update_api_key({:id => id, :body => {"metadata" => {"k" => "v"}}}).as(JSON::Any)["updated"].as_bool.should be_true
             ensure
-              subject.security.invalidate_api_key({:body => {"ids" => [id]}})
+              invalidated = subject.security.invalidate_api_key({:body => {"ids" => [id]}}).as(JSON::Any)
+              invalidated["invalidated_api_keys"].as_a.map(&.as_s).should contain(id)
             end
           end
         end
