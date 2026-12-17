@@ -8,12 +8,9 @@ module Elasticsearch
       context "Actions: Scroll: " do
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
-        Spec.after_each do
-          subject.indices.delete({:index => "test_scroll_index"})
-        end
-
         it "should page through all documents with scroll, then clear the scroll" do
           total = 7
+          subject.indices.delete({:index => "test_scroll_index"}) rescue nil
           subject.indices.create({:index => "test_scroll_index"})
           (1..total).each do |i|
             subject.index({:index => "test_scroll_index",
@@ -42,6 +39,7 @@ module Elasticsearch
           seen.should eq total
 
           subject.clear_scroll({:body => {"scroll_id" => [scroll_id]}})
+          subject.indices.delete({:index => "test_scroll_index"})
         end
 
         it "should clear all scrolls with scroll_id _all" do

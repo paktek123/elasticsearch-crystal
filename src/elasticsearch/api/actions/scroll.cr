@@ -32,9 +32,16 @@ module Elasticsearch
         method = "POST"
         path = "_search/scroll"
 
+        scroll_id = arguments[:scroll_id]
+        raise ArgumentError.new("Argument 'scroll_id' must be a String") unless scroll_id.is_a?(String)
+
         scroll_body = {} of String => String
-        scroll_body["scroll_id"] = arguments[:scroll_id].as(String)
-        scroll_body["scroll"] = arguments[:scroll].as(String) if arguments.has_key?(:scroll)
+        scroll_body["scroll_id"] = scroll_id
+        if arguments.has_key?(:scroll)
+          scroll = arguments[:scroll]
+          raise ArgumentError.new("Argument 'scroll' must be a String") unless scroll.is_a?(String)
+          scroll_body["scroll"] = scroll
+        end
 
         # `scroll_id` and `scroll` travel in the body, not as query parameters
         arguments.delete(:scroll_id)

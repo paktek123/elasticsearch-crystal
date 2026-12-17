@@ -4,12 +4,12 @@ require "http/server"
 # Unit specs that need no Elasticsearch: a local HTTP::Server records what the client sends.
 module Elasticsearch
   module Test
-    class RecordedRequest
+    class WireRequest
       property method = "", resource = "", body = "", content_type = ""
     end
 
     def self.with_recording_server(&)
-      recorded = RecordedRequest.new
+      recorded = WireRequest.new
       server = HTTP::Server.new do |context|
         recorded.method = context.request.method
         recorded.resource = context.request.resource
@@ -72,18 +72,60 @@ module Elasticsearch
         end
       end
 
-      it "clear_scroll with scroll_id _all sends DELETE /_search/scroll/_all" do
+      it "clear_scroll with scroll_id _all sends the ID in the body, not the path" do
         with_recording_server do |client, req|
           client.clear_scroll({:scroll_id => "_all"})
           req.method.should eq "DELETE"
-          req.resource.should eq "/_search/scroll/_all"
-          req.body.should eq ""
+          req.resource.should eq "/_search/scroll"
+          JSON.parse(req.body)["scroll_id"].as_a.map(&.as_s).should eq ["_all"]
+        end
+      end
+
+      it "clear_scroll with an Array of scroll IDs sends them in the body" do
+        with_recording_server do |client, req|
+          client.clear_scroll({:scroll_id => ["a", "b"]})
+          req.resource.should eq "/_search/scroll"
+          JSON.parse(req.body)["scroll_id"].as_a.map(&.as_s).should eq ["a", "b"]
+        end
+      end
+
+      it "clear_scroll rejects a non-String, non-Array scroll_id" do
+        with_recording_server do |client, _|
+          expect_raises(ArgumentError) { client.clear_scroll({:scroll_id => 1}) }
+        end
+      end
+
+      it "scroll rejects a non-String scroll_id" do
+        with_recording_server do |client, _|
+          expect_raises(ArgumentError, /scroll_id/) { client.scroll({:scroll_id => 1}) }
         end
       end
 
       it "clear_scroll requires scroll_id or body" do
         with_recording_server do |client, _|
           expect_raises(ArgumentError) { client.clear_scroll }
+        end
+      end
+    end
+
+    describe "POST query params (regression)" do
+      it "update does not put body or path parts in the query string" do
+        with_recording_server do |client, req|
+          client.update({:index => "idx", :type => "_doc", :id => "1", :body => {"doc" => {"a" => 1}}})
+          req.method.should eq "POST"
+          req.resource.should_not contain("body")
+          req.resource.should_not contain("index=")
+          req.resource.should_not contain("id=")
+          JSON.parse(req.body)["doc"]["a"].as_i.should eq 1
+        end
+      end
+
+      it "bulk keeps the payload out of the URL" do
+        with_recording_server do |client, req|
+          client.bulk({:index => "idx", :refresh => "true", :body => [{"index" => {"_id" => "1"}}, {"a" => 1}]})
+          req.method.should eq "POST"
+          req.resource.should eq "/idx/_bulk?refresh=true"
+          req.body.should_not eq ""
         end
       end
     end
