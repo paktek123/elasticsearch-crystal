@@ -111,3 +111,121 @@ describe "Elasticsearch transport pool" do
     server.close
   end
 end
+
+describe "Elasticsearch transport pool slots" do
+  it "wakes a waiting fiber when a per-request override discards the lease" do
+    server, port = start_server(20.milliseconds) { |ctx| json_ok(ctx) }
+    client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 1})
+    done = Channel(Int32).new
+    2.times { spawn { done.send(client.perform_request("GET", "_search", {:request_timeout => 5}).status) } }
+    select
+    when s = done.receive
+      s.should eq 200
+    when timeout(3.seconds)
+      fail "first request did not finish"
+    end
+    select
+    when s = done.receive
+      s.should eq 200
+    when timeout(3.seconds)
+      fail "second request hung after the first lease was discarded"
+    end
+    client.close
+    server.close
+  end
+
+  it "does not hang the next request after a timeout with pool_size 1" do
+    server, port = start_server(300.milliseconds) { |ctx| json_ok(ctx) }
+    client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 1})
+    errors = Channel(Exception?).new
+    2.times do
+      spawn do
+        begin
+          client.perform_request("GET", "_search", {:request_timeout => "0.01"})
+          errors.send(nil)
+        rescue ex
+          errors.send(ex)
+        end
+      end
+    end
+    2.times do
+      select
+      when ex = errors.receive
+        ex.should be_a(IO::TimeoutError)
+      when timeout(3.seconds)
+        fail "request hung"
+      end
+    end
+    client.close
+    server.close
+  end
+
+  it "releases the lease when the response is not valid HTTP" do
+    served = 0
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.local_address.port
+    spawn do
+      while sock = server.accept?
+        served += 1
+        n = served
+        spawn do
+          HTTP::Request.from_io(sock)
+          if n == 1
+            sock << "garbage\r\n\r\n"
+          else
+            body = %({"ok":true})
+            sock << "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\n\r\n#{body}"
+          end
+          sock.flush
+          sock.close
+        end
+      end
+    end
+    client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 1})
+    expect_raises(Exception) { client.perform_request("GET", "_search") }
+    result = Channel(Int32).new
+    spawn { result.send(client.perform_request("GET", "_search").status) }
+    select
+    when s = result.receive
+      s.should eq 200
+    when timeout(3.seconds)
+      fail "pool slot leaked after a malformed response"
+    end
+    client.close
+    server.close
+  end
+
+  it "releases the lease when the request target is invalid" do
+    server, port = start_server { |ctx| json_ok(ctx) }
+    client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 1})
+    3.times { expect_raises(Exception) { client.perform_request("GET", "bad pathé") } }
+    client.perform_request("GET", "_search").status.should eq 200
+    client.close
+    server.close
+  end
+
+  it "wakes fibers blocked in checkout when the pool is closed" do
+    server, port = start_server(200.milliseconds) { |ctx| json_ok(ctx) }
+    client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 1})
+    spawn { client.perform_request("GET", "_search") rescue nil }
+    Fiber.yield
+    result = Channel(Exception?).new
+    spawn do
+      begin
+        client.perform_request("GET", "_search")
+        result.send(nil)
+      rescue ex
+        result.send(ex)
+      end
+    end
+    Fiber.yield
+    client.close
+    select
+    when ex = result.receive
+      ex.should be_a(Elasticsearch::Transport::Pool::PoolClosedError)
+    when timeout(3.seconds)
+      fail "waiter was not woken by close"
+    end
+    server.close
+  end
+end

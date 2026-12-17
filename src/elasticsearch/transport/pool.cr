@@ -18,27 +18,44 @@ module Elasticsearch
       # A checked out connection. `fresh` is true when it has not served a request yet.
       record Lease, client : HTTP::Client, fresh : Bool
 
+      # Raised by `checkout` when the pool has been closed.
+      class PoolClosedError < Exception
+        def initialize(message = "Elasticsearch transport pool is closed")
+          super(message)
+        end
+      end
+
+      # Slots are tracked with the `@idle` channel (capacity `size`). It holds
+      # idle clients, and `nil` tokens standing for a free slot whose client was
+      # discarded, so a fiber blocked in `checkout` is woken either way.
+      #
+      # The pool assumes Crystal's default single-threaded fiber scheduler: `@closed`
+      # is a plain flag, only `@created` is guarded by the lock.
       def initialize(@host : String, @port : Int32, @size : Int32 = 10,
                      @connect_timeout : Float64? = nil, @request_timeout : Float64? = nil)
         raise ArgumentError.new("pool_size must be at least 1") if @size < 1
-        @idle = Channel(HTTP::Client).new(@size)
+        @idle = Channel(HTTP::Client?).new(@size)
         @created = 0
         @lock = Mutex.new
         @closed = false
       end
 
       # Checks out an idle client, creating one while below `size`, otherwise
-      # waits for another fiber to return one.
+      # waits for another fiber to return a client or free a slot.
       def checkout : Lease
-        raise Exception.new("Elasticsearch transport pool is closed") if @closed
+        raise PoolClosedError.new if @closed
         select
-        when client = @idle.receive
-          return Lease.new(client, false)
+        when slot = @idle.receive
+          return lease_for(slot)
         else
         end
         create = @lock.synchronize { @created < @size ? (@created += 1; true) : false }
         return Lease.new(build_client, true) if create
-        Lease.new(@idle.receive, false)
+        begin
+          lease_for(@idle.receive)
+        rescue Channel::ClosedError
+          raise PoolClosedError.new
+        end
       end
 
       # Returns a healthy client to the pool.
@@ -50,24 +67,31 @@ module Elasticsearch
         end
       end
 
-      # Closes a broken client and frees its slot so a new one can be created.
+      # Closes a broken client and frees its slot, waking a fiber waiting in
+      # `checkout` so that it can create a new one.
       def discard(lease : Lease) : Nil
         lease.client.close
-        @lock.synchronize { @created -= 1 }
+        @idle.send(nil) unless @closed
+      rescue Channel::ClosedError
       end
 
-      # Closes all idle connections. Connections that are checked out are closed
-      # when they are returned.
+      # Closes all idle connections and wakes fibers waiting in `checkout`, which
+      # raise `PoolClosedError`. Connections that are checked out are closed when
+      # they are returned.
       def close : Nil
         @closed = true
+        @idle.close
         loop do
-          select
-          when client = @idle.receive
-            client.close
-          else
+          begin
+            @idle.receive.try &.close
+          rescue Channel::ClosedError
             break
           end
         end
+      end
+
+      private def lease_for(slot : HTTP::Client?) : Lease
+        slot ? Lease.new(slot, false) : Lease.new(build_client, true)
       end
 
       private def build_client : HTTP::Client

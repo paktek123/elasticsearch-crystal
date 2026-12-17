@@ -1,6 +1,7 @@
 require "http/client"
 require "json"
 require "../../transport/pool"
+require "../version"
 
 module Elasticsearch
   module API
@@ -9,25 +10,26 @@ module Elasticsearch
 
       module Constants
         DEFAULT_SERIALIZER = JSON
-  
+
         COMMON_PARAMS = [
-          :ignore,                        # Client specific parameters
-          :request_timeout,               # Client specific: per request timeout in seconds
-          :index, :type, :id,             # :index/:type/:id
-          :body,                          # Request body
-          :node_id,                       # Cluster
-          :name,                          # Alias, template, settings, warmer, ...
-          :field                          # Get field mapping
+          :ignore,            # Client specific parameters
+          :request_timeout,   # Client specific: per request timeout in seconds, never a query parameter
+          :index, :type, :id, # :index/:type/:id
+          :body,              # Request body
+          :node_id,           # Cluster
+          :name,              # Alias, template, settings, warmer, ...
+          :field,             # Get field mapping
+          :opaque_id,         # Client specific: sent as X-Opaque-Id, never as a query parameter
         ]
-    
+
         COMMON_QUERY_PARAMS = [
-          :ignore,                        # Client specific parameters
-          :format,                        # Search, Cat, ...
-          :pretty,                        # Pretty-print the response
-          :human,                         # Return numeric values in human readable format
-          :filter_path                    # Filter the JSON response
+          :ignore,      # Client specific parameters
+          :format,      # Search, Cat, ...
+          :pretty,      # Pretty-print the response
+          :human,       # Return numeric values in human readable format
+          :filter_path, # Filter the JSON response
         ]
-  
+
         HTTP_GET          = "GET"
         HTTP_HEAD         = "HEAD"
         HTTP_POST         = "POST"
@@ -39,18 +41,25 @@ module Elasticsearch
 
       class Response
         getter :status, :body, :headers
+
         def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
         end
       end
 
       class JsonResponse
         getter :status, :body, :headers
+
         def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
         end
       end
 
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
+
       class Client
-        def initialize(@settings : Hash(Symbol, String | Int32))
+        # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
+        def initialize(settings : Hash)
+          @settings = Settings.new
+          settings.each { |k, v| @settings[k] = v }
         end
 
         # Closes all pooled connections. The client can not be used afterwards.
@@ -73,23 +82,58 @@ module Elasticsearch
           value.try &.to_s.to_f?
         end
 
-        def perform_request(method, path, params={} of String => String, body={} of String => String | Nil) 
+        # Builds the headers for one request: defaults, then the client `:headers`
+        # setting, then the per-request `headers` (later ones win, case-insensitively).
+        # Raises ArgumentError when a header name or value contains CR or LF.
+        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil) : HTTP::Headers
+          result = HTTP::Headers.new
+          result["Content-Type"] = "application/json"
+          result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
+          if @settings[:enable_meta_header]? != false
+            result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+          end
 
-          # per request override, a client side option that is not sent to ES
-          request_timeout = seconds(params[:request_timeout]?)
-          params = params.reject(:request_timeout)
+          if opaque_id
+            prefix = @settings[:opaque_id_prefix]?
+            result["X-Opaque-Id"] = prefix ? "#{prefix}#{opaque_id}" : opaque_id
+          end
 
+          client_headers = @settings[:headers]?
+          client_headers.as(Hash(String, String)).each { |k, v| result[k] = v } if client_headers
+          headers.each { |k, v| result[k] = v } if headers
+
+          result.each do |name, values|
+            if name.empty? || name.matches?(/[\r\n]/) || values.any?(&.matches?(/[\r\n]/))
+              raise ArgumentError.new("Invalid header '#{name.inspect}': CR and LF are not allowed")
+            end
+          end
+          result
+        end
+
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
           # normalize params to string
           new_params = {} of String => String
-          params.each do |k,v|
+          request_timeout = nil.as(Float64?)
+          params.each do |k, v|
+            # :request_timeout is a client side option, never a query parameter
+            if k.to_s == "request_timeout"
+              request_timeout = seconds(v)
+              next
+            end
+            # :opaque_id is a header, never a query parameter
+            if k.to_s == "opaque_id"
+              opaque_id ||= v.to_s
+              next
+            end
             if !!v == v
               new_params[k.to_s] = ""
             else
               new_params[k.to_s] = v.to_s
             end
           end
-          
+
           final_params = HTTP::Params.encode(new_params)
+          request_headers = build_headers(headers, opaque_id)
 
           if !body.nil?
             post_data = body.to_json
@@ -97,51 +141,40 @@ module Elasticsearch
             post_data = nil
           end
 
-          headers = nil
           target = "/#{path}"
           case method
-          when "GET"
+          when "GET", "DELETE"
             target = "#{target}?#{final_params}"
-            headers = HTTP::Headers{"Content-Type" => "application/json"}
-          when "DELETE"
-            target = "#{target}?#{final_params}"
-            post_data = nil
-          when "HEAD"
-            post_data = nil
           end
+          post_data = nil if method == "DELETE" || method == "HEAD"
 
-          response = exchange(method.to_s, target, headers, post_data, request_timeout)
+          result = exchange(method.to_s, target, request_headers, post_data, request_timeout)
 
-          result = response
-         
           if result.headers["Content-Type"].includes?("application/json") && method != "HEAD"
             final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
-          
+
           final_response
-          
         end
 
-        # Runs one request on a pooled connection. A connection that turns out
-        # to be broken (e.g. closed by the server while idle) is discarded and
-        # the request retried once on a fresh connection. Timeouts are raised
-        # as `IO::TimeoutError` without a retry.
+        # Methods that are safe to replay after a broken pooled connection.
+        IDEMPOTENT_METHODS = ["GET", "HEAD", "PUT", "DELETE"]
+
+        # Runs one request on a pooled connection. A reused connection that turns
+        # out to be broken (e.g. closed by the server while idle) is discarded and
+        # an idempotent request is retried once on a fresh connection. Timeouts
+        # are raised as `IO::TimeoutError` without a retry. The lease is always
+        # released: checked in after success, discarded on any exception.
         private def exchange(method : String, target : String, headers, body, request_timeout : Float64?) : HTTP::Client::Response
           lease = pool.checkout
           begin
-            response = perform(lease, method, target, headers, body, request_timeout)
+            response = attempt(lease, method, target, headers, body, request_timeout)
           rescue ex : IO::Error
-            pool.discard(lease)
-            raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh
+            raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh || !IDEMPOTENT_METHODS.includes?(method)
             lease = pool.checkout
-            begin
-              response = perform(lease, method, target, headers, body, request_timeout)
-            rescue ex2 : IO::Error
-              pool.discard(lease)
-              raise ex2
-            end
+            response = attempt(lease, method, target, headers, body, request_timeout)
           end
           # a one-off timeout must not leak into later requests on this socket
           if request_timeout && pool.request_timeout.nil?
@@ -150,6 +183,15 @@ module Elasticsearch
             pool.checkin(lease)
           end
           response
+        end
+
+        # Performs the request on the lease; on any exception the lease is
+        # discarded (never leaked) and the exception re-raised.
+        private def attempt(lease, method, target, headers, body, request_timeout : Float64?)
+          perform(lease, method, target, headers, body, request_timeout)
+        rescue ex
+          pool.discard(lease)
+          raise ex
         end
 
         private def perform(lease, method, target, headers, body, request_timeout : Float64?)
