@@ -140,40 +140,40 @@ describe "Request construction (fake transport)" do
   end
 
   # Path escaping of index/id values, see #30. `Utils.__escape` currently uses
-  # HTML escaping, which leaves spaces and slashes untouched, so these are
-  # pending until it percent-encodes path segments.
+  # HTML escaping, which leaves spaces and slashes untouched, so these were
+  # pending until it percent-encoded path segments.
   describe "path escaping (#30)" do
     it "leaves URL-safe index and id values untouched" do
       client.get({:index => "my-index_1", :id => "doc-1"})
       client.recorder.last.path.should eq "my-index_1/_all/doc-1"
     end
 
-    pending "percent-encodes a space in an index name (get)" do
+    it "percent-encodes a space in an index name (get)" do
       client.get({:index => "my index", :id => "1"})
       client.recorder.last.path.should eq "my%20index/_all/1"
     end
 
-    pending "percent-encodes a slash in a document id (get)" do
+    it "percent-encodes a slash in a document id (get)" do
       client.get({:index => "myindex", :id => "a/b"})
       client.recorder.last.path.should eq "myindex/_all/a%2Fb"
     end
 
-    pending "percent-encodes index and id on delete" do
+    it "percent-encodes index and id on delete" do
       client.delete({:index => "my index", :type => "mytype", :id => "a/b"})
       client.recorder.last.path.should eq "my%20index/mytype/a%2Fb"
     end
 
-    pending "percent-encodes index and id on index" do
+    it "percent-encodes index and id on index" do
       client.index({:index => "my index", :type => "mytype", :id => "a/b", :body => {"a" => "b"}})
       client.recorder.last.path.should eq "my%20index/mytype/a%2Fb"
     end
 
-    pending "percent-encodes the index name on indices.create" do
+    it "percent-encodes the index name on indices.create" do
       client.indices.create({:index => "my index"})
       client.recorder.last.path.should eq "my%20index"
     end
 
-    pending "percent-encodes the index name on search" do
+    it "percent-encodes the index name on search" do
       client.search({:index => "a/b", :q => ""})
       client.recorder.last.path.should eq "a%2Fb/_search"
     end

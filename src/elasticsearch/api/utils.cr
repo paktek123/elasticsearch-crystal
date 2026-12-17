@@ -14,7 +14,7 @@ module Elasticsearch
       # @api private
       def __escape(string)
         return string if string == '*'
-        URI.encode_path_segment(string.to_s)
+        URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
       # Create a "list" of values from arguments, ignoring nil values and encoding special characters.

@@ -29,9 +29,7 @@ describe "Reindex and rethrottle requests" do
       client.reindex({:wait_for_completion => "false", :refresh => "true", :body => {"source" => {"index" => "a"}, "dest" => {"index" => "b"}}})
       method, resource, content_type = ReindexTestHelper::LAST.first
       method.should eq "POST"
-      resource.should start_with("/_reindex?")
-      resource.should contain("wait_for_completion=false")
-      resource.should contain("refresh=true")
+      resource.should eq "/_reindex?wait_for_completion=false&refresh=true"
       content_type.should eq "application/json"
     end
   end
@@ -52,6 +50,17 @@ describe "Reindex and rethrottle requests" do
       client.reindex_rethrottle({:task_id => "x/../../other?foo=bar#f", :requests_per_second => "1"})
       resource = ReindexTestHelper::LAST.first[1]
       resource.should eq "/_reindex/x%2F..%2F..%2Fother%3Ffoo%3Dbar%23f/_rethrottle?requests_per_second=1"
+    end
+  end
+
+  it "does not leak :body or path arguments into the query string on POST and PUT" do
+    ReindexTestHelper.with_server do |client|
+      client.indices.put_alias({:index => "test", :name => "test_alias", :body => {"filter" => {"match_all" => {} of String => String}}})
+      method, resource, _ = ReindexTestHelper::LAST.first
+      method.should eq "PUT"
+      resource.should eq "/test/_alias/test_alias"
+      client.indices.update_aliases({:body => {"actions" => [] of String}})
+      ReindexTestHelper::LAST.first[1].should eq "/_aliases"
     end
   end
 end
