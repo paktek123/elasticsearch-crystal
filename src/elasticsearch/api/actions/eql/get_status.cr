@@ -12,6 +12,9 @@ module Elasticsearch
           if !arguments.has_key?(:id)
             raise ArgumentError.new("Required argument 'id' missing")
           end
+          if arguments[:id].as(String).matches?(/[\/?#]/)
+            raise ArgumentError.new("Invalid argument 'id'")
+          end
           valid_params = [] of Symbol
           method = "GET"
           path = Utils.__pathify "_eql/search/status", Utils.__escape(arguments[:id].as(String))

@@ -14,6 +14,9 @@ module Elasticsearch
           if !arguments.has_key?(:id)
             raise ArgumentError.new("Required argument 'id' missing")
           end
+          if arguments[:id].as(String).matches?(/[\/?#]/)
+            raise ArgumentError.new("Invalid argument 'id'")
+          end
           valid_params = [
             :keep_alive,
             :wait_for_completion_timeout,

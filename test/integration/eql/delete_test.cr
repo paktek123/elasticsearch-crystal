@@ -19,10 +19,11 @@ module Elasticsearch
         end
 
         it "should call eql.delete on an async search" do
-          id = JSON.parse(subject.eql.search({:index => "eql_test_index",
-                                              :body  => {"query" => "process where true", "wait_for_completion_timeout" => "0s", "keep_on_completion" => true}}).to_s)["id"].as_s
-          subject.eql.delete({:id => id})
-          subject.eql.delete({:id => id}) unless "delete" == "delete"
+          id = JSON.parse(subject.eql.search({:index => "eql_test_index", :wait_for_completion_timeout => "0s", :keep_on_completion => "true",
+                                              :body => {"query" => "process where true"}}).to_s)["id"].as_s
+          JSON.parse(subject.eql.delete({:id => id}).to_s)["acknowledged"].as_bool.should be_true
+          # a second delete finds nothing
+          JSON.parse(subject.eql.delete({:id => id}).to_s)["status"].as_i.should eq 404
         end
 
         it "should require id" do

@@ -19,9 +19,11 @@ module Elasticsearch
         end
 
         it "should call eql.get_status on an async search" do
-          id = JSON.parse(subject.eql.search({:index => "eql_test_index",
-                                              :body  => {"query" => "process where true", "wait_for_completion_timeout" => "0s", "keep_on_completion" => true}}).to_s)["id"].as_s
-          subject.eql.get_status({:id => id})
+          id = JSON.parse(subject.eql.search({:index => "eql_test_index", :wait_for_completion_timeout => "0s", :keep_on_completion => "true",
+                                              :body => {"query" => "process where true"}}).to_s)["id"].as_s
+          resp = JSON.parse(subject.eql.get_status({:id => id}).to_s)
+          resp["id"].as_s.should eq id
+          resp.as_h.has_key?("is_running").should be_true
           subject.eql.delete({:id => id})
         end
 
