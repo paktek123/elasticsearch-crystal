@@ -53,11 +53,7 @@ module Elasticsearch
       def __sort_booleans(arg_hash)
         new_hash = {} of Symbol => String | Bool | Array(String)
         arg_hash.each do |k, v|
-          if !!v == v
-            new_hash[k] = ""
-          else
-            new_hash[k] = v
-          end
+          new_hash[k] = v
         end
         # puts "THIS IS THE NEW HASH #{new_hash}"
         new_hash

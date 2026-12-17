@@ -1,18 +1,18 @@
 # Dev tool: compares this client with the Elasticsearch REST API spec and writes API_COVERAGE.md.
 #
-#   crystal run scripts/api_coverage.cr -- [--branch 9.5|8.19] [--schema path/to/schema.json] [--out API_COVERAGE.md]
+#   crystal run scripts/api_coverage.cr -- [--branch 9.6|9.5|8.19] [--schema path/to/schema.json] [--out API_COVERAGE.md]
 #
 # Needs network access unless --schema is given. Not part of the spec suite.
 require "http/client"
 require "option_parser"
 require "./api_coverage_lib"
 
-branch = "9.5"
+branch = "9.6"
 schema_path = nil.as(String?)
 out_file = "API_COVERAGE.md"
 OptionParser.parse do |p|
   p.banner = "Usage: api_coverage [options]"
-  p.on("--branch NAME", "elasticsearch-specification branch (default 9.5; e.g. 8.19)") { |v| branch = v }
+  p.on("--branch NAME", "elasticsearch-specification branch (default 9.6; e.g. 9.5, 8.19)") { |v| branch = v }
   p.on("--schema FILE", "use a local schema.json instead of downloading") { |v| schema_path = v }
   p.on("--out FILE", "output file (default API_COVERAGE.md)") { |v| out_file = v }
 end

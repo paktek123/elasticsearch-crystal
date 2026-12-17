@@ -26,7 +26,21 @@ def search(arguments={} of Symbol => String)
 end
 CR
 
+INHERIT_SCHEMA = <<-JSON
+{"endpoints":[{"name":"cat.thing","request":{"namespace":"cat.thing","name":"Request"}}],
+"types":[
+ {"name":{"namespace":"cat.thing","name":"Request"},"inherits":{"type":{"name":"CatBase","namespace":"cat._types"}},"query":[{"name":"own"}],"path":[]},
+ {"name":{"namespace":"cat._types","name":"CatBase"},"inherits":{"type":{"name":"Loop","namespace":"cat._types"}},"attachedBehaviors":["CommonQueryParameters"],"query":[{"name":"from_base"}]},
+ {"name":{"namespace":"cat._types","name":"Loop"},"inherits":{"type":{"name":"CatBase","namespace":"cat._types"}},"query":[{"name":"from_loop"}]},
+ {"name":{"namespace":"_spec_utils","name":"CommonQueryParameters"},"properties":[{"name":"human"},{"name":"pretty"}]}
+]}
+JSON
+
 describe ApiCoverage do
+  it "includes inherited and behavior query params, tolerating cycles" do
+    ApiCoverage.parse_spec(INHERIT_SCHEMA)["cat.thing"].query.should eq(Set{"own", "from_base", "from_loop", "human", "pretty"})
+  end
+
   spec = ApiCoverage.parse_spec(SCHEMA)
 
   it "parses spec endpoints with query and path params" do

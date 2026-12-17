@@ -109,6 +109,24 @@ describe "Elasticsearch::API::Common::Client request building" do
       end
     end
 
+    it "snapshot.create sends wait_for_completion=false explicitly on PUT" do
+      TransportSpecHelper.with_server do |client|
+        client.snapshot.create({:repository => "r", :snapshot => "s", :wait_for_completion => false})
+        method, target, _ = TransportSpecHelper::LAST.first
+        method.should eq "PUT"
+        target.should eq "/_snapshot/r/s?wait_for_completion=false"
+      end
+    end
+
+    it "cluster.health and indices.close send booleans as true/false" do
+      TransportSpecHelper.with_server do |client|
+        client.cluster.health({:wait_for_no_relocating_shards => false})
+        TransportSpecHelper::LAST.first[1].should eq "/_cluster/health?wait_for_no_relocating_shards=false"
+        client.indices.close({:index => "i", :ignore_unavailable => true})
+        TransportSpecHelper::LAST.first[1].should eq "/i/_close?ignore_unavailable=true"
+      end
+    end
+
     it "exists sends no path parts as query params on HEAD" do
       TransportSpecHelper.with_server do |client|
         client.exists({:index => "i", :type => "_doc", :id => "1", :routing => "r"})

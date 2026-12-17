@@ -28,6 +28,9 @@ module Elasticsearch
           :filter_path, # Filter the JSON response
         ]
 
+        # Arguments that only build the URL path; never forwarded as query params on POST
+        POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
+
         HTTP_GET          = "GET"
         HTTP_HEAD         = "HEAD"
         HTTP_POST         = "POST"
@@ -125,6 +128,10 @@ module Elasticsearch
               opaque_id ||= v.to_s
               next
             end
+            # :body is sent as the request body, never in the query string
+            next if k.to_s == "body"
+            # Keep path-only arguments out of POST query params
+            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             query_params[k.to_s] = v.to_s
           end
 
@@ -132,12 +139,14 @@ module Elasticsearch
           post_data = body.nil? ? nil : body.to_json
           url = "http://#{@settings[:host]}:#{@settings[:port]}/#{Client.build_url(path, query_params)}"
 
-          response = case method
-                     when "GET", "POST", "PUT"
-                       HTTP::Client.exec(method, url, headers: request_headers, body: post_data)
-                     else
-                       HTTP::Client.exec(method, url, headers: request_headers)
-                     end
+          # HEAD never sends a body; DELETE only sends one when there is one (an empty
+          # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
+          send_body = case method
+                      when "HEAD"   then nil
+                      when "DELETE" then (post_data.nil? || post_data == "{}") ? nil : post_data
+                      else               post_data
+                      end
+          response = HTTP::Client.exec(method, url, headers: request_headers, body: send_body)
 
           Client.parse_response(response, method)
         end

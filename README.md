@@ -31,7 +31,52 @@ client.cat.indices
 client.cat.indices({:format => "json"}).as(JSON::Any)
 ```
 
+### Scrolling
+
+```
+# start a scrolling search, then keep fetching pages until no hits are returned
+response = client.search({:index => "test_index", :scroll => "1m", :size => "100"}).as(JSON::Any)
+scroll_id = response["_scroll_id"].as_s
+hits = response["hits"]["hits"].as_a
+
+until hits.empty?
+  # ... process hits ...
+  # scroll_id and scroll are sent in the request body (POST /_search/scroll)
+  response = client.scroll({:scroll_id => scroll_id, :scroll => "1m"}).as(JSON::Any)
+  scroll_id = response["_scroll_id"].as_s
+  hits = response["hits"]["hits"].as_a
+end
+
+# release the scroll context (body form, preferred since Elasticsearch 7.0)
+client.clear_scroll({:body => {"scroll_id" => [scroll_id]}})
+
+# or clear every open scroll context (IDs are sent in the body, not the URL)
+client.clear_scroll({:scroll_id => "_all"})
+```
+
+`client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
+
 For more example see under the `test` folder
+
+## Typed responses
+
+Existing methods keep returning `JSON::Any`. For typed access, use the opt-in `*_as` methods, which parse into `Elasticsearch::Types` structs (`JSON::Serializable`). Unknown fields are tolerated, so newer Elasticsearch versions do not break parsing.
+
+```crystal
+struct Book
+  include JSON::Serializable
+  property title : String
+end
+
+resp = client.search_as(Book, {:index => "books", :q => "title:crystal"})
+resp.hits.total.try &.value
+resp.hits.hits.each { |hit| puts hit.source.try &.title }
+
+doc = client.get_as(Book, {:index => "books", :id => "1"})
+doc.source.try &.title
+```
+
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
 
 ## Custom headers and X-Opaque-Id
 
@@ -73,7 +118,7 @@ Right now this although covers most of the Elasticsearch API, still lacks certai
 
 ## API coverage
 
-See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.5 branch).
+See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch).
 
 ## Issues and Bugs
 
@@ -83,7 +128,7 @@ Although there is a test suite of Elasticsearch there are bound to be many bugs.
 
 Contributions are welcome!
 
-- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.25`
+- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.26`
 
 - Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
 
@@ -102,7 +147,7 @@ Contributions are welcome!
 `API_COVERAGE.md` is generated, do not edit it by hand. It needs network access to download `schema.json` from `elastic/elasticsearch-specification`:
 
 ```
-make api-coverage                          # branch 9.5
+make api-coverage                          # branch 9.6
 make api-coverage ARGS="--branch 8.19"     # another branch (writes API_COVERAGE.md; add --out FILE to write elsewhere)
 make unit-test                             # offline unit spec for the diffing logic
 ```
