@@ -10,7 +10,7 @@ module Elasticsearch
         #
         # @option arguments [String] :master_timeout See the Elasticsearch documentation
         #
-        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/info-api.html
+        # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/usage-api.html
         #
         def usage(arguments = {} of Symbol => String)
           valid_params = [:master_timeout]
