@@ -1,15 +1,25 @@
-ELASTICSEARCH_URL ?= http://localhost:9250
-export ELASTICSEARCH_URL
+# Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
+.PHONY: install format build unit-test run-test
 
 install:
 	shards install
-# ELASTICSEARCH_URL (default http://localhost:9250) is read from the environment by test/spec_helper.cr
+
+format:
+	crystal tool format --check src test
+
+build:
+	crystal build --no-codegen src/elasticsearch/api.cr
+
+# Offline unit specs; no Elasticsearch needed. Every *_test.cr and *_spec.cr under
+# test/unit/ (any depth) is picked up, so new files need no Makefile edit. The
+# recipe is a single command, so make fails if any spec fails.
+unit-test:
+	crystal spec $$(find test/unit -type f \( -name '*_test.cr' -o -name '*_spec.cr' \) | sort)
+
+# Requires Elasticsearch listening on localhost:9250 (see README "Contribute").
+# Explicit file globs are needed: `crystal spec <dir>` only picks up *_spec.cr
+# files, and these specs are named *_test.cr.
 run-test:
-	ELASTICSEARCH_URL=$(ELASTICSEARCH_URL) crystal spec test/integration/actions/*
-	ELASTICSEARCH_URL=$(ELASTICSEARCH_URL) crystal spec test/integration/cat/*
-	ELASTICSEARCH_URL=$(ELASTICSEARCH_URL) crystal spec test/integration/cluster/*
-	ELASTICSEARCH_URL=$(ELASTICSEARCH_URL) crystal spec test/integration/indices/*
-	ELASTICSEARCH_URL=$(ELASTICSEARCH_URL) crystal spec test/integration/ingest/*
-	ELASTICSEARCH_URL=$(ELASTICSEARCH_URL) crystal spec test/integration/nodes/*
-	ELASTICSEARCH_URL=$(ELASTICSEARCH_URL) crystal spec test/integration/snapshot/*
-	ELASTICSEARCH_URL=$(ELASTICSEARCH_URL) crystal spec test/integration/tasks/*
+	@status=0; for dir in actions cat cluster indices ingest nodes snapshot tasks; do \
+		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
+	done; exit $$status

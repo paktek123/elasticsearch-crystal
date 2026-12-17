@@ -1,4 +1,4 @@
-![Travis](https://travis-ci.org/paktek123/elasticsearch-crystal.svg?branch=master) 
+![CI](https://github.com/paktek123/elasticsearch-crystal/actions/workflows/ci.yml/badge.svg?branch=master)
 
 <a href="https://www.buymeacoffee.com/neeran" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: auto !important;width: auto !important;" ></a>
 
@@ -33,12 +33,47 @@ client.cat.indices({:format => "json"}).as(JSON::Any)
 
 For more example see under the `test` folder
 
+## Custom headers and X-Opaque-Id
+
+Every request sends `Content-Type: application/json`, `User-Agent: elasticsearch-crystal/<VERSION> (Crystal <Crystal::VERSION>)` and `x-elastic-client-meta: es=<VERSION>,cr=<Crystal::VERSION>,t=<VERSION>`.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :host             => "localhost",
+  :port             => 9200,
+  :headers          => {"X-Team" => "search"},  # default headers for every request
+  :opaque_id_prefix => "myapp-",                # prepended to every X-Opaque-Id
+  :enable_meta_header => false,                 # optional: drop x-elastic-client-meta
+})
+
+# X-Opaque-Id per request (sent as a header, never in the query string)
+client.get({:index => "idx", :id => "1", :opaque_id => "job-42"})
+
+# Per-request headers go through the transport (precedence: defaults < client :headers < per-request headers)
+client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Trace" => "abc"}, "job-42")
+```
+
+Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
+
+## Documentation
+
+API reference: https://paktek123.github.io/elasticsearch-crystal/
+
+## Removed APIs
+
+Endpoints that no longer exist in Elasticsearch 8/9 (benchmark, warmers, `optimize`, `get_aliases`, `flush_synced`, `upgrade`, `exists_type`, and others) have been removed. See [CHANGELOG.md](CHANGELOG.md) for the full list and replacements.
+
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.
 - Make the repo more 'Crystal' Lang style, it follows ruby conventions or no conventions at all right now
 - Code is a bit repetitive in places
 - Same functionality as the Ruby Elasticsearch Library
+
+## API coverage
+
+See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch).
 
 ## Issues and Bugs
 
@@ -48,14 +83,28 @@ Although there is a test suite of Elasticsearch there are bound to be many bugs.
 
 Contributions are welcome!
 
-- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 elasticsearch:5.2`
+- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.26`
 
-- Point the tests at a different cluster with `ELASTICSEARCH_URL` (default `http://localhost:9250`), e.g. `ELASTICSEARCH_URL=https://es.example.com:9200 make run-test`. The specs wait for the cluster to reach yellow status before starting, and delete all non-system indices, templates and snapshot repositories after every spec, so **never point it at a cluster holding data you care about**
+- Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
+
+- Point the tests at a different cluster with `ES_CRYSTAL_TEST_URL` (default `http://localhost:9250`), e.g. `ES_CRYSTAL_TEST_URL=http://es.internal:9200 make run-test`. Use `http://`: the client does not support https yet. The specs wait for the cluster to reach yellow status before starting, and delete all non-system indices, templates and snapshot repositories after every spec, so **never point it at a cluster holding data you care about**. The wipe refuses to run against a non-local host unless `ES_TEST_ALLOW_REMOTE=1` is set. The cluster must not require authentication.
 
 - Run the test suite interested in `crystal spec test/integration/cat/*` (or everything with `make run-test`)
 
-- Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block
+- Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
+
+- Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 
 - Fork the repo and work on your feature in a branch
 
 - Make a PR
+
+### Regenerating the API coverage report
+
+`API_COVERAGE.md` is generated, do not edit it by hand. It needs network access to download `schema.json` from `elastic/elasticsearch-specification`:
+
+```
+make api-coverage                          # branch 9.6
+make api-coverage ARGS="--branch 8.19"     # another branch (writes API_COVERAGE.md; add --out FILE to write elsewhere)
+make unit-test                             # offline unit spec for the diffing logic
+```
