@@ -11,23 +11,38 @@ module Elasticsearch
       #     resp.hits.hits.first.source.try &.title
 
       def search_as(type : T.class, arguments = {} of Symbol => String) forall T
-        Types::SearchResponse(T).from_json(search(arguments).to_s)
+        __typed(Types::SearchResponse(T), search(arguments))
       end
 
       def get_as(type : T.class, arguments = {} of Symbol => String) forall T
-        Types::GetResponse(T).from_json(get(arguments).to_s)
+        __typed(Types::GetResponse(T), get(arguments))
       end
 
       def index_as(arguments = {} of Symbol => String)
-        Types::IndexResponse.from_json(index(arguments).to_s)
+        __typed(Types::IndexResponse, index(arguments))
       end
 
       def count_as(arguments = {} of Symbol => String)
-        Types::CountResponse.from_json(count(arguments).to_s)
+        __typed(Types::CountResponse, count(arguments))
       end
 
       def bulk_as(arguments = {} of Symbol => String)
-        Types::BulkResponse.from_json(bulk(arguments).to_s)
+        __typed(Types::BulkResponse, bulk(arguments))
+      end
+
+      # Re-serializes the parsed body (`JSON::Any`) and deserializes it into
+      # `klass`. Non-JSON bodies and Elasticsearch error bodies raise a clear
+      # `ArgumentError` instead of an obscure `JSON::SerializableError`.
+      private def __typed(klass, body)
+        raise ArgumentError.new("expected JSON response, got: #{body.to_s[0, 200]}") if body.is_a?(String)
+        if (h = body.as_h?) && (error = h["error"]?)
+          if (e = error.as_h?)
+            raise ArgumentError.new("Elasticsearch error: #{e["type"]?} #{e["reason"]?}".strip)
+          else
+            raise ArgumentError.new("Elasticsearch error: #{error.to_s[0, 200]}")
+          end
+        end
+        klass.from_json(body.to_json)
       end
     end
   end

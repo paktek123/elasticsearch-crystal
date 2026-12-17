@@ -30,7 +30,7 @@ module Elasticsearch
       @[JSON::Field(key: "_index")]
       property index : String
       @[JSON::Field(key: "_id")]
-      property id : String
+      property id : String?
       @[JSON::Field(key: "_score")]
       property score : Float64?
       @[JSON::Field(key: "_source")]
