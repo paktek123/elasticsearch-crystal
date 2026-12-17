@@ -23,9 +23,8 @@ module Elasticsearch
       # @option arguments [Boolean] :include_empty_fields Whether fields without values are included (8.13+)
       # @option arguments [Hash] :body Optional body with `index_filter` and/or `runtime_mappings`
       #
-      # Note: the HTTP layer only sends query parameters on GET requests, so
-      # the request is sent as POST only when there is a body and no query
-      # parameters; otherwise it is a GET (which Elasticsearch accepts with a body).
+      # Note: the HTTP layer only sends query parameters on GET requests, so this is
+      # always a GET (which Elasticsearch accepts with a body).
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/search-field-caps.html
       #
@@ -41,19 +40,24 @@ module Elasticsearch
           :include_empty_fields,
         ]
 
-        index_param = arguments.delete(:index) || ""
-        body = arguments.has_key?(:body) ? arguments[:body] : nil
+        # Work on a copy: the utils below delete keys, and the caller's hash
+        # (whatever its value type) must stay untouched.
+        args = arguments.dup
+        index_param = args[:index]? || ""
+        body = args.has_key?(:body) ? args[:body] : nil
 
-        [:fields, :filters, :types].each do |key|
-          value = arguments[key]?
-          arguments[key] = value.as(Array).join(",") if value.is_a?(Array)
+        path = Utils.__pathify(Utils.__listify(Utils.__list_argument(index_param)), "_field_caps")
+        validated = Utils.__validate_and_extract_params args, valid_params
+        validated.delete(:body)
+
+        # Normalise every value to a String in a separate hash (lists are joined,
+        # booleans become explicit "true"/"false") instead of writing back into `arguments`.
+        params = {} of Symbol => String
+        validated.each do |key, value|
+          params[key] = value.is_a?(Array) ? value.join(",") : value.to_s
         end
 
-        path = Utils.__pathify(Utils.__listify(index_param.as(String)), "_field_caps")
-        params = Utils.__validate_and_extract_params arguments, valid_params
-        params.delete(:body)
-
-        method = (!body.nil? && params.empty?) ? "POST" : "GET"
+        method = "GET"
 
         perform_request(method, path, params, body).body
       end

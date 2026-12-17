@@ -11,7 +11,7 @@ module Elasticsearch
       #
       #     client.health_report({:feature => "disk", :verbose => false})
       #
-      # @option arguments [String] :feature A feature (indicator) to report on, e.g. master_is_stable, disk, shards_availability
+      # @option arguments [List] :feature A feature (indicator) to report on, e.g. master_is_stable, disk, shards_availability
       # @option arguments [Time] :timeout Explicit operation timeout
       # @option arguments [Boolean] :verbose Whether to include verbose details (default: true)
       # @option arguments [Number] :size Limit the number of affected resources returned per indicator
@@ -25,16 +25,18 @@ module Elasticsearch
           :size,
         ]
 
-        feature = arguments.delete(:feature) || ""
-
-        # perform_request serializes boolean params as bare keys, so `false`
-        # would be sent as `verbose=` (truthy); send explicit strings instead.
-        verbose = arguments[:verbose]?
-        arguments[:verbose] = verbose.to_s if verbose == true || verbose == false
+        args = arguments.dup
+        feature = args.delete(:feature) || ""
 
         method = "GET"
-        path = Utils.__pathify("_health_report", Utils.__listify(feature.as(String)))
-        params = Utils.__validate_and_extract_params arguments, valid_params
+        path = Utils.__pathify("_health_report", Utils.__listify(Utils.__list_argument(feature)))
+        validated = Utils.__validate_and_extract_params args, valid_params
+
+        # Send explicit strings in a separate hash: perform_request serializes boolean
+        # params as bare keys, so `false` would go out as `verbose=` (truthy), and
+        # writing a String back into the caller's hash does not compile for Bool/Int hashes.
+        params = {} of Symbol => String
+        validated.each { |key, value| params[key] = value.to_s }
 
         perform_request(method, path, params, nil).body
       end
