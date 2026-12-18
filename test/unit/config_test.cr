@@ -1,4 +1,4 @@
-require "../spec_helper"
+require "../spec_helper_base"
 require "http/server"
 
 alias Config = Elasticsearch::API::Common::Config

@@ -4,6 +4,8 @@ require "../version"
 require "./config"
 
 module Elasticsearch
+  Log = ::Log.for("elasticsearch")
+
   module API
     module Common
       module Actions; end
@@ -29,6 +31,9 @@ module Elasticsearch
           :filter_path, # Filter the JSON response
         ]
 
+        # Arguments that only build the URL path; never forwarded as query params on POST
+        POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
+
         HTTP_GET          = "GET"
         HTTP_HEAD         = "HEAD"
         HTTP_POST         = "POST"
@@ -38,19 +43,55 @@ module Elasticsearch
         UNDERSCORE_ALL    = "_all"
       end
 
+      # Raised when a JSON accessor is used on a response whose body is not JSON.
+      class NotJsonError < Exception; end
+
+      # Full response of an API call, returned by the `*_with_meta` actions.
       class Response
-        getter :status, :body, :headers
+        getter status : Int32
+        getter body : JSON::Any | String
+        getter headers : HTTP::Headers
+        getter warnings : Array(String)
 
-        def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
+        def initialize(@status : Int32, @body : JSON::Any | String, @headers : HTTP::Headers)
+          @warnings = Response.parse_warnings(@headers.get?("Warning"))
+        end
+
+        # Extracts the message of each warning in the `Warning` headers
+        # (`299 Elasticsearch-7.10.0-abc "message" "date"`). A header value
+        # folded by a proxy into one comma-separated value yields one entry per warning.
+        def self.parse_warnings(values : Array(String)?) : Array(String)
+          return [] of String if values.nil?
+          warnings = [] of String
+          values.each do |value|
+            found = false
+            value.scan(/\d{3}\s+\S+\s+"((?:[^"\\]|\\.)*)"(?:\s+"(?:[^"\\]|\\.)*")?/) do |m|
+              found = true
+              warnings << m[1].gsub(/\\(.)/, "\\1")
+            end
+            warnings << value unless found
+          end
+          warnings
+        end
+
+        def [](key)
+          json[key]
+        end
+
+        def []?(key)
+          json[key]?
+        end
+
+        private def json : JSON::Any
+          case b = @body
+          when JSON::Any then b
+          else
+            raise NotJsonError.new("Response body is not JSON (status #{@status}, content type #{@headers["Content-Type"]?.inspect})")
+          end
         end
       end
 
-      class JsonResponse
-        getter :status, :body, :headers
-
-        def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
-        end
-      end
+      alias JsonResponse = Response
 
       alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
@@ -114,6 +155,10 @@ module Elasticsearch
               opaque_id ||= v.to_s
               next
             end
+            # :body is sent as the request body, never in the query string
+            next if k.to_s == "body"
+            # On POST, query params are now sent; keep path-only arguments out of them
+            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             if !!v == v
               new_params[k.to_s] = ""
             else
@@ -130,16 +175,21 @@ module Elasticsearch
             post_data = nil
           end
 
-          # GET and DELETE carry the params in the query string
+          # GET, DELETE and POST carry the params in the query string (no trailing "?" when there are none)
           target = "/#{path}"
-          target += "?#{final_params}" if method == "GET" || method == "DELETE"
+          target += "?#{final_params}" if (method == "GET" || method == "DELETE" || method == "POST") && !final_params.empty?
 
           if auth = config.authorization_header
             request_headers["Authorization"] = auth
           end
 
-          # Only GET, POST and PUT send a body
-          request_body = (method == "GET" || method == "POST" || method == "PUT") ? post_data : nil
+          # HEAD never sends a body; DELETE only sends one when there is one (an empty
+          # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
+          request_body = case method
+                         when "GET", "POST", "PUT" then post_data
+                         when "DELETE"             then (post_data.nil? || post_data == "{}") ? nil : post_data
+                         else                           nil
+                         end
 
           http = HTTP::Client.new(config.host, config.port, tls: config.tls_context)
           begin
@@ -148,11 +198,14 @@ module Elasticsearch
             http.close
           end
 
-          if result.headers["Content-Type"].includes?("application/json") && method != "HEAD"
-            final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
+          content_type = result.headers["Content-Type"]?
+          if content_type && content_type.includes?("application/json") && method != "HEAD"
+            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
+
+          final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response
         end

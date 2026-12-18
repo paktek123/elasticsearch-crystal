@@ -1,3 +1,4 @@
+# Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
 .PHONY: install format build unit-test run-secure-test run-test
 
 install:
