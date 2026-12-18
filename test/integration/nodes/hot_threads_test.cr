@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Nodes: Hot Threads: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Get hot threads info" do
           subject.nodes.hot_threads({:threads => "10"})

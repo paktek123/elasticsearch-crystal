@@ -1,4 +1,4 @@
-require "../spec_helper"
+require "../spec_helper_base"
 require "http/server"
 
 # Unit specs for the bulk NDJSON serialisation; no Elasticsearch required.
@@ -96,6 +96,15 @@ describe "Bulk NDJSON" do
         client.bulk({:index => "test", :body => [{"index" => {"_id" => "1"}}, {"title" => "foo"}]})
         capture.user_agent.should start_with("elasticsearch-crystal/")
         capture.content_type.should eq("application/x-ndjson")
+      end
+    end
+
+    it "bulk_with_meta also sends NDJSON with the x-ndjson content type" do
+      BulkNdjsonSpec.with_server do |client, capture|
+        response = client.bulk_with_meta({:index => "test", :body => [{"index" => {"_id" => "1"}}, {"title" => "foo"}]})
+        response.status.should eq 200
+        capture.content_type.should eq("application/x-ndjson")
+        capture.body.should eq(%({"index":{"_id":"1"}}\n{"title":"foo"}\n))
       end
     end
 
