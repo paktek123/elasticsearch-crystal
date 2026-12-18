@@ -4,6 +4,8 @@ require "../../errors"
 require "../version"
 
 module Elasticsearch
+  Log = ::Log.for("elasticsearch")
+
   module API
     module Common
       module Actions; end
@@ -41,19 +43,55 @@ module Elasticsearch
         UNDERSCORE_ALL    = "_all"
       end
 
+      # Raised when a JSON accessor is used on a response whose body is not JSON.
+      class NotJsonError < Exception; end
+
+      # Full response of an API call, returned by the `*_with_meta` actions.
       class Response
-        getter :status, :body, :headers
+        getter status : Int32
+        getter body : JSON::Any | String
+        getter headers : HTTP::Headers
+        getter warnings : Array(String)
 
-        def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
+        def initialize(@status : Int32, @body : JSON::Any | String, @headers : HTTP::Headers)
+          @warnings = Response.parse_warnings(@headers.get?("Warning"))
+        end
+
+        # Extracts the message of each warning in the `Warning` headers
+        # (`299 Elasticsearch-7.10.0-abc "message" "date"`). A header value
+        # folded by a proxy into one comma-separated value yields one entry per warning.
+        def self.parse_warnings(values : Array(String)?) : Array(String)
+          return [] of String if values.nil?
+          warnings = [] of String
+          values.each do |value|
+            found = false
+            value.scan(/\d{3}\s+\S+\s+"((?:[^"\\]|\\.)*)"(?:\s+"(?:[^"\\]|\\.)*")?/) do |m|
+              found = true
+              warnings << m[1].gsub(/\\(.)/, "\\1")
+            end
+            warnings << value unless found
+          end
+          warnings
+        end
+
+        def [](key)
+          json[key]
+        end
+
+        def []?(key)
+          json[key]?
+        end
+
+        private def json : JSON::Any
+          case b = @body
+          when JSON::Any then b
+          else
+            raise NotJsonError.new("Response body is not JSON (status #{@status}, content type #{@headers["Content-Type"]?.inspect})")
+          end
         end
       end
 
-      class JsonResponse
-        getter :status, :body, :headers
-
-        def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
-        end
-      end
+      alias JsonResponse = Response
 
       alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
@@ -150,11 +188,14 @@ module Elasticsearch
 
           result = response.as(HTTP::Client::Response)
 
-          if result.headers["Content-Type"].includes?("application/json") && method != "HEAD"
-            final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
+          content_type = result.headers["Content-Type"]?
+          if content_type && content_type.includes?("application/json") && method != "HEAD"
+            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
+
+          final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           raise_on_error(final_response, ignore)
 

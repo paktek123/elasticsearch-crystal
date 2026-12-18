@@ -1,9 +1,9 @@
-require "../spec_helper"
+require "../spec_helper_base"
 
 def stub_response(status : Int32, body : String = "")
   http = HTTP::Client::Response.new(status, body, HTTP::Headers{"Content-Type" => "application/json"})
   if http.headers["Content-Type"].includes?("application/json") && !body.empty?
-    Elasticsearch::API::Common::JsonResponse.new http.status_code, JSON.parse(http.body), http.headers
+    Elasticsearch::API::Common::Response.new http.status_code, JSON.parse(http.body), http.headers
   else
     Elasticsearch::API::Common::Response.new http.status_code, http.body, http.headers
   end
