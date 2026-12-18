@@ -17,7 +17,7 @@ module Elasticsearch
           index = arguments.delete(:index)
 
           method = "POST"
-          path = Utils.__pathify(Utils.__listify(index), "_ilm", "retry")
+          path = Utils.__pathify(Utils.__encode_segment_list(index), "_ilm", "retry")
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

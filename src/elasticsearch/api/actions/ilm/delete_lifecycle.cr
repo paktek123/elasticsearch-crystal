@@ -21,7 +21,7 @@ module Elasticsearch
           arguments.delete(:ignore)
 
           method = "DELETE"
-          path = Utils.__pathify("_ilm", "policy", Utils.__escape(policy.as(String)))
+          path = Utils.__pathify("_ilm", "policy", Utils.__encode_segment(policy.as(String)))
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

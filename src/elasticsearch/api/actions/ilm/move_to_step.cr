@@ -16,10 +16,11 @@ module Elasticsearch
           valid_params = [] of Symbol
 
           index = arguments.delete(:index)
+          raise ArgumentError.new("Argument 'index' must be a single index name") unless index.is_a?(String)
           body = arguments.delete(:body)
 
           method = "POST"
-          path = Utils.__pathify("_ilm", "move", Utils.__escape(index.as(String)))
+          path = Utils.__pathify("_ilm", "move", Utils.__encode_segment(index))
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           perform_request(method, path, params, body).body

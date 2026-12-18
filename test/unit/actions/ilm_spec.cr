@@ -48,6 +48,21 @@ describe "ILM (fake transport)" do
     client.recorder.last.path.should eq "a/_ilm/retry"
   end
 
+  it "percent-encodes policy and index names in the path" do
+    client.ilm.get_lifecycle({:policy => "x?foo=bar"})
+    client.recorder.last.path.should eq "_ilm/policy/x%3Ffoo%3Dbar"
+    client.ilm.delete_lifecycle({:policy => "a/../b"})
+    client.recorder.last.path.should eq "_ilm/policy/a%2F..%2Fb"
+    client.ilm.remove_policy({:index => ["a/b", "logs-*"]})
+    client.recorder.last.path.should eq "a%2Fb,logs-*/_ilm/remove"
+  end
+
+  it "move_to_step rejects a list of indices with ArgumentError" do
+    expect_raises(ArgumentError) do
+      client.ilm.move_to_step({:index => ["a", "b"], :body => {"current_step" => {"phase" => "new"}}})
+    end
+  end
+
   it "move_to_step sends POST with the body and no :body param" do
     client.ilm.move_to_step({:index => "a", :body => {"current_step" => {"phase" => "new"}}})
     r = client.recorder.last

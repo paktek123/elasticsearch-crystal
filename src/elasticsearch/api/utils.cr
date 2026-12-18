@@ -1,4 +1,5 @@
 require "html"
+require "uri"
 
 module Elasticsearch
   module API
@@ -15,6 +16,27 @@ module Elasticsearch
       def __escape(string)
         return string if string == '*'
         HTML.escape(string.to_s)
+      end
+
+      # Percent-encode a single URL path segment (`/`, `?`, `#`, `%` and spaces included).
+      # `*` is kept literal so index patterns still work.
+      #
+      # @example
+      #     __encode_segment("a/b?c") # => "a%2Fb%3Fc"
+      #
+      # @api private
+      def __encode_segment(string)
+        URI.encode_path_segment(string.to_s).gsub("%2A", "*")
+      end
+
+      # Like `__encode_segment` for a name or an array of names; returns a comma-separated list.
+      #
+      # @api private
+      def __encode_segment_list(value)
+        case value
+        when Array then value.map { |v| __encode_segment(v) }.join(",")
+        else            __encode_segment(value)
+        end
       end
 
       # Create a "list" of values from arguments, ignoring nil values and encoding special characters.

@@ -16,7 +16,7 @@ module Elasticsearch
           policy = arguments.delete(:policy) || ""
 
           method = "GET"
-          path = Utils.__pathify("_ilm", "policy", Utils.__escape(policy.as(String)))
+          path = Utils.__pathify("_ilm", "policy", Utils.__encode_segment(policy.as(String)))
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
