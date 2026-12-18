@@ -150,6 +150,14 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 
 Endpoints that no longer exist in Elasticsearch 8/9 (benchmark, warmers, `optimize`, `get_aliases`, `flush_synced`, `upgrade`, `exists_type`, and others) have been removed. See [CHANGELOG.md](CHANGELOG.md) for the full list and replacements.
 
+### Reindex task management (Elasticsearch 9.5+)
+
+```
+# Inspect, list and cancel an asynchronous reindex task
+client.get_reindex({:task_id => "node_id:123", :wait_for_completion => "true", :timeout => "30s"})
+client.list_reindex({:detailed => "true"})
+client.cancel_reindex({:task_id => "node_id:123"})
+```
 
 ## Roadmap
 
