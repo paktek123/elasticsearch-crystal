@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Cat: Master: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "master" do
           (subject.cat.master.as(String).empty?).should be_false

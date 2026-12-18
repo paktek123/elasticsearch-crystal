@@ -20,14 +20,14 @@ module Elasticsearch
         end
 
         it "should run a synchronous EQL search" do
-          resp = JSON.parse(subject.eql.search({:index => "eql_test_index",
-                                                :body  => {"query" => "process where true"}}).to_s)
+          resp = (subject.eql.search({:index => "eql_test_index",
+                                      :body  => {"query" => "process where true"}}).as(JSON::Any))
           resp["hits"]["events"].as_a.size.should eq 1
         end
 
         it "should run an asynchronous EQL search using query params" do
-          resp = JSON.parse(subject.eql.search({:index => "eql_test_index", :wait_for_completion_timeout => "0s", :keep_on_completion => "true",
-                                                :body => {"query" => "process where true"}}).to_s)
+          resp = (subject.eql.search({:index => "eql_test_index", :wait_for_completion_timeout => "0s", :keep_on_completion => "true",
+                                      :body => {"query" => "process where true"}}).as(JSON::Any))
           resp["id"].as_s.should_not be_empty
           resp.as_h.has_key?("is_running").should be_true
           resp.as_h.has_key?("is_partial").should be_true
