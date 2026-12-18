@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
         it "lists features" do
-          subject.features.get_features.should match /features/
+          subject.features.get_features.to_json.should contain("features")
         end
       end
     end
