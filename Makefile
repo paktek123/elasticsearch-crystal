@@ -1,5 +1,5 @@
 # Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
-.PHONY: install format build unit-test run-test
+.PHONY: install format build unit-test unit-test-mt run-test
 
 install:
 	shards install
@@ -15,6 +15,10 @@ build:
 # recipe is a single command, so make fails if any spec fails.
 unit-test:
 	crystal spec $$(find test/unit -type f \( -name '*_test.cr' -o -name '*_spec.cr' \) | sort)
+
+# The same unit specs with multi-threading and execution contexts enabled (Crystal 1.22+).
+unit-test-mt:
+	crystal spec -Dpreview_mt -Dexecution_context $$(find test/unit -type f \( -name '*_test.cr' -o -name '*_spec.cr' \) | sort)
 
 # Requires Elasticsearch listening on localhost:9250 (see README "Contribute").
 # Explicit file globs are needed: `crystal spec <dir>` only picks up *_spec.cr

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Unit specs in `test/unit/client_concurrency_test.cr` for shared-client behaviour, plus `make unit-test-mt`, which runs the unit specs with `-Dpreview_mt -Dexecution_context`.
 
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
 - `search_with_meta`, `get_with_meta`, `index_with_meta`, `count_with_meta` and `bulk_with_meta` return a `Response` with `status`, `headers`, `body` and `warnings`; the plain actions keep their return types. `Elasticsearch::API::Common::Response` now holds JSON and non-JSON bodies, and `JsonResponse` is kept as an alias of it. Deprecation warnings are logged via `Elasticsearch::Log`.
@@ -21,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Header names and values containing CR or LF are rejected with `ArgumentError`.
 
 ### Fixed
+- A single client can now be shared across fibers running in parallel (e.g. `Fiber::ExecutionContext::Parallel`, Crystal 1.22+) without racing on lazy namespace client initialisation (#123).
 
 - Responses without a `Content-Type` header no longer raise `KeyError`.
 - Docs workflow uses the same pinned `install-crystal` and `checkout` (without persisted credentials) as CI, and pins `upload-pages-artifact` v5.0.0 and `deploy-pages` v5.0.1 by commit SHA.
@@ -30,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
+- `Elasticsearch::API::Client` now builds its namespace clients (`cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`) eagerly in `initialize` instead of lazily memoizing them.
+- `Client#settings` returns a copy and the `settings=` setter was removed, so the settings a shared client uses cannot be mutated from outside.
 
 - **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST, and `:body` is never sent in the query string for any method.
 - Transport: `DELETE` requests now forward a non-empty request body.

@@ -126,6 +126,9 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 
 Endpoints that no longer exist in Elasticsearch 8/9 (benchmark, warmers, `optimize`, `get_aliases`, `flush_synced`, `upgrade`, `exists_type`, and others) have been removed. See [CHANGELOG.md](CHANGELOG.md) for the full list and replacements.
 
+## Thread safety
+
+A single `Elasticsearch::API::Client` may be shared across fibers and threads (including `Fiber::ExecutionContext::Parallel` on Crystal 1.22+). Namespace clients are created in `initialize` and settings are copied on construction, and `client.settings` returns a copy.
 
 ## Roadmap
 
