@@ -6,13 +6,13 @@ module Elasticsearch
       include Spec
 
       context "Indices: Get Settings: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         Spec.after_each do
           subject.indices.delete({:index => "test_index"})
         end
 
-        it "should create an index with settings" do 
+        it "should create an index with settings" do
           subject.indices.create({:index => "test_index", :body => {"settings" => {"number_of_replicas" => "0"}}})
           subject.indices.get_settings({:index => "test_index"}).to_json.should match /(?=.*settings)(?=.*0)(?=.*test_index)(?=.*replicas)/
         end

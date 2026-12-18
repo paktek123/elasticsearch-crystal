@@ -6,14 +6,13 @@ module Elasticsearch
       include Spec
 
       context "Indices: Exists Template: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
-       it "template exists" do
-          subject.indices.put_template({:name => "test", :body => {"order" => 0, 
-                                                                   "version" => 1, 
-                                                                   "template" => "test",
+        it "template exists" do
+          subject.indices.put_template({:name => "test", :body => {"order" => 0,
+                                                                   "version" => 1,
                                                                    "index_patterns" => "test-*",
-                                                                   "settings" => {"number_of_shards" => "1", 
+                                                                   "settings" => {"number_of_shards" => "1",
                                                                                   "number_of_replicas" => "0"}}})
           subject.indices.exists_template({:name => "test"}).should be_true
           subject.indices.delete_template({:name => "test"})

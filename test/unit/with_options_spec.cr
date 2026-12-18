@@ -1,105 +1,126 @@
-require "../../src/elasticsearch/api"
-require "spec"
+require "http/server"
+require "../spec_helper_base"
 
-# Client whose transport is stubbed: records requests instead of sending them.
-class StubbedClient < Elasticsearch::API::Client
-  protected def execute(method : String, endpoint : String, headers : HTTP::Headers, body : String?) : HTTP::Client::Response
-    StubbedClient.sink << {method: method, endpoint: endpoint, headers: headers, timeout: @options.request_timeout}
-    HTTP::Client::Response.new(200, "{}", HTTP::Headers{"Content-Type" => "application/json"})
+# Unit specs: a local HTTP::Server records what it receives. No Elasticsearch needed,
+# and no library class is reopened, so these specs are safe to compile with others.
+module WithOptionsSpec
+  class Seen
+    property headers = [] of HTTP::Headers
   end
 
-  def self.sink
-    @@sink ||= [] of NamedTuple(method: String, endpoint: String, headers: HTTP::Headers, timeout: Time::Span?)
+  # A client subclass with its own `initialize`, as in the repo's spec helper.
+  class SubClient < Elasticsearch::API::Client
+    def initialize(settings : Hash)
+      super(settings)
+    end
+  end
+
+  def self.with_server(delay : Time::Span = 0.seconds, &)
+    seen = Seen.new
+    server = HTTP::Server.new do |context|
+      seen.headers << context.request.headers.dup
+      sleep delay if delay > 0.seconds
+      context.response.content_type = "application/json"
+      context.response.print "{}" unless context.request.method == "HEAD"
+    end
+    address = server.bind_tcp "127.0.0.1", 0
+    spawn { server.listen }
+    Fiber.yield
+    begin
+      yield address.port, seen
+    ensure
+      server.close
+    end
   end
 end
 
-# Namespace clients are built by Client, so stub their transport the same way.
-{% for ns in %w(Cat Cluster Indices Ingest Nodes Snapshot Tasks) %}
-class Elasticsearch::API::{{ns.id}}::{{ns.id}}Client
-  protected def execute(method : String, endpoint : String, headers : HTTP::Headers, body : String?) : HTTP::Client::Response
-    StubbedClient.sink << {method: method, endpoint: endpoint, headers: headers, timeout: @options.request_timeout}
-    HTTP::Client::Response.new(200, "{}", HTTP::Headers{"Content-Type" => "application/json"})
-  end
-end
-{% end %}
-
-private def settings
-  {:host => "localhost", :port => 9200} of Symbol => String | Int32
-end
-
-describe "Elasticsearch::API::Client#with_options" do
-  before_each { StubbedClient.sink.clear }
-
-  it "merges child headers over the parent's headers" do
-    parent = StubbedClient.new(settings).with_options(headers: {"X-A" => "parent", "X-B" => "parent"})
-    child = parent.with_options(headers: {"X-B" => "child", "X-C" => "child"})
-
-    child.options.headers["X-A"].should eq "parent"
-    child.options.headers["X-B"].should eq "child"
-    child.options.headers["X-C"].should eq "child"
+describe "Client#with_options" do
+  it "sends the child's headers, opaque id and merges over the parent's headers" do
+    WithOptionsSpec.with_server do |port, seen|
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :headers => {"X-Base" => "1", "X-Team" => "a"}})
+      child = client.with_options(headers: {"X-Team" => "search"}, opaque_id: "req-42")
+      child.cat.health
+      h = seen.headers.last
+      h["X-Base"].should eq "1"
+      h["X-Team"].should eq "search"
+      h["X-Opaque-Id"].should eq "req-42"
+    end
   end
 
-  it "does not change the parent" do
-    parent = StubbedClient.new(settings).with_options(headers: {"X-B" => "parent"}, request_timeout: 30)
-    child = parent.with_options(headers: {"X-B" => "child", "X-C" => "child"}, request_timeout: 1, opaque_id: "abc", api_key: "k", ignore: [404])
-
-    parent.options.headers["X-B"].should eq "parent"
-    parent.options.headers.has_key?("X-C").should be_false
-    parent.options.request_timeout.should eq 30.seconds
-    parent.options.opaque_id.should be_nil
-    parent.options.api_key.should be_nil
-    parent.options.ignore.should be_empty
-    child.should_not be(parent)
+  it "does not change the parent client or its namespaces" do
+    WithOptionsSpec.with_server do |port, seen|
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+      client.cat.health # memoize a namespace client on the parent first
+      client.with_options(headers: {"X-Team" => "search"})
+      client.cat.health
+      seen.headers.last["X-Team"]?.should be_nil
+    end
   end
 
-  it "overrides the timeout and inherits it when not given" do
-    parent = StubbedClient.new(settings).with_options(request_timeout: 30)
-    parent.with_options(request_timeout: 2.5).options.request_timeout.should eq 2.5.seconds
-    parent.with_options(headers: {"X-A" => "1"}).options.request_timeout.should eq 30.seconds
+  it "applies options to namespace clients of the child, not the parent's memoized ones" do
+    WithOptionsSpec.with_server do |port, seen|
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+      client.indices.exists({:index => "x"}) # memoizes the parent's namespace client
+      child = client.with_options(headers: {"X-Team" => "search"})
+      child.indices.exists({:index => "x"})
+      seen.headers.last["X-Team"].should eq "search"
+    end
   end
 
-  it "shares the parent's settings" do
-    parent = StubbedClient.new(settings)
-    parent.with_options(request_timeout: 1).settings.should be(parent.settings)
+  it "further children merge over the previous child" do
+    WithOptionsSpec.with_server do |port, seen|
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+      child = client.with_options(headers: {"X-A" => "1", "X-B" => "1"}).with_options(headers: {"X-B" => "2"})
+      child.cat.health
+      seen.headers.last["X-A"].should eq "1"
+      seen.headers.last["X-B"].should eq "2"
+    end
   end
 
-  it "sends opaque id and API key headers" do
-    child = StubbedClient.new(settings).with_options(opaque_id: "req-1", api_key: "secret")
-    child.perform_request("GET", "_cluster/health")
-
-    sent = StubbedClient.sink.last
-    sent[:headers]["X-Opaque-Id"].should eq "req-1"
-    sent[:headers]["Authorization"].should eq "ApiKey secret"
-    sent[:headers]["Content-Type"].should eq "application/json"
+  it "works on a subclass that defines its own initialize" do
+    WithOptionsSpec.with_server do |port, seen|
+      client = WithOptionsSpec::SubClient.new({:host => "127.0.0.1", :port => port})
+      child = client.with_options(headers: {"X-Team" => "search"})
+      child.should be_a(WithOptionsSpec::SubClient)
+      child.cat.health
+      seen.headers.last["X-Team"].should eq "search"
+    end
   end
 
-  it "applies options to every namespace, leaving the parent's namespaces untouched" do
-    parent = StubbedClient.new(settings)
-    child = parent.with_options(headers: {"X-Team" => "search"}, request_timeout: 5)
+  it "request_timeout limits the read time" do
+    WithOptionsSpec.with_server(delay: 3.seconds) do |port, _|
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+      child = client.with_options(request_timeout: 1)
+      expect_raises(IO::TimeoutError) { child.cat.health }
+    end
+  end
 
-    child.cat.perform_request("GET", "_cat/health")
-    child.cluster.perform_request("GET", "_cluster/health")
-    child.indices.perform_request("PUT", "idx", {} of String => String, {"a" => "b"} of String => String | Nil)
-    child.ingest.perform_request("GET", "_ingest/pipeline")
-    child.nodes.perform_request("GET", "_nodes")
-    child.snapshot.perform_request("GET", "_snapshot")
-    child.tasks.perform_request("GET", "_tasks")
+  it "rejects header names and values with CR or LF" do
+    client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1})
+    expect_raises(ArgumentError) { client.with_options(headers: {"X-A\r\nEvil" => "1"}).cat.health }
+    expect_raises(ArgumentError) { client.with_options(headers: {"X-A" => "v\r\nEvil: 1"}).cat.health }
+  end
 
-    StubbedClient.sink.size.should eq 7
-    StubbedClient.sink.each do |sent|
-      sent[:headers]["X-Team"].should eq "search"
-      sent[:timeout].should eq 5.seconds
+  describe "api_key" do
+    it "is refused over plain http unless :allow_insecure_auth is set" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1})
+      expect_raises(ArgumentError, /allow_insecure_auth/) { client.with_options(api_key: "secret-key") }
     end
 
-    StubbedClient.sink.clear
-    parent.cat.perform_request("GET", "_cat/health")
-    StubbedClient.sink.last[:headers].has_key?("X-Team").should be_false
-    StubbedClient.sink.last[:timeout].should be_nil
-  end
+    it "is sent as an ApiKey Authorization header when explicitly allowed" do
+      WithOptionsSpec.with_server do |port, seen|
+        client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :allow_insecure_auth => true})
+        client.with_options(api_key: "abc123").cat.health
+        seen.headers.last["Authorization"].should eq "ApiKey abc123"
+      end
+    end
 
-  it "works on a namespace client directly" do
-    child = StubbedClient.new(settings).indices.with_options(headers: {"X-N" => "1"})
-    child.perform_request("GET", "_all")
-    StubbedClient.sink.last[:headers]["X-N"].should eq "1"
+    it "never appears in inspect or to_s output" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 9200, :allow_insecure_auth => true})
+      child = client.with_options(api_key: "abc123", headers: {"Authorization" => "Basic zzz"})
+      child.inspect.should_not contain("abc123")
+      child.to_s.should_not contain("abc123")
+      child.inspect.should_not contain("zzz")
+    end
   end
 end

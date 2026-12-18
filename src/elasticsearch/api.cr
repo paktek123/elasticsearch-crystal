@@ -5,10 +5,34 @@ require "./api/namespace/common"
 require "./api/utils"
 
 require "./api/actions/**"
+require "./types/*"
 require "./api/namespace/**"
 
+# Crystal client for Elasticsearch.
+#
+# ```
+# require "elasticsearch-crystal/elasticsearch/api"
+#
+# client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+# client.cat.indices({:format => "json"}).as(JSON::Any)
+# ```
+#
+# See https://www.elastic.co/guide/en/elasticsearch/reference/current/rest-apis.html
 module Elasticsearch
+  # Elasticsearch REST API bindings.
   module API
+    # Client for the Elasticsearch REST API.
+    #
+    # Index-level actions are available directly on the client, while the
+    # `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks`
+    # namespaces are exposed as methods returning namespace clients.
+    #
+    # ```
+    # client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+    #
+    # client.indices.create({:index => "test_index"})
+    # client.cat.indices({:format => "json"}).as(JSON::Any)
+    # ```
     class Client < Elasticsearch::API::Common::Client
       include Elasticsearch::API::Common
       include Elasticsearch::API::Actions
@@ -22,7 +46,14 @@ module Elasticsearch
 
       property :settings
 
-      def initialize(@settings : Hash(Symbol, String | Int32), @options : Elasticsearch::API::Common::RequestOptions = Elasticsearch::API::Common::RequestOptions.new)
+      protected def reset_namespaces : Nil
+        @cat = nil
+        @cluster = nil
+        @indices = nil
+        @ingest = nil
+        @nodes = nil
+        @snapshot = nil
+        @tasks = nil
       end
 
       # The serializer class
@@ -32,31 +63,31 @@ module Elasticsearch
       end
 
       def cat
-        @cat ||= Elasticsearch::API::Cat::CatClient.new @settings, @options
+        @cat ||= Elasticsearch::API::Cat::CatClient.new @settings
       end
 
       def cluster
-        @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings, @options
+        @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
       end
 
       def indices
-        @indices ||= Elasticsearch::API::Indices::IndicesClient.new @settings, @options
+        @indices ||= Elasticsearch::API::Indices::IndicesClient.new @settings
       end
 
       def ingest
-        @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings, @options
+        @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
       end
 
       def nodes
-        @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings, @options
+        @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings
       end
 
       def snapshot
-        @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings, @options
+        @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
       end
 
       def tasks
-        @tasks ||= Elasticsearch::API::Tasks::TasksClient.new @settings, @options
+        @tasks ||= Elasticsearch::API::Tasks::TasksClient.new @settings
       end
     end
   end

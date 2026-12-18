@@ -1,7 +1,10 @@
 require "http/client"
 require "json"
+require "../version"
 
 module Elasticsearch
+  Log = ::Log.for("elasticsearch")
+
   module API
     module Common
       module Actions; end
@@ -16,6 +19,7 @@ module Elasticsearch
           :node_id,           # Cluster
           :name,              # Alias, template, settings, warmer, ...
           :field,             # Get field mapping
+          :opaque_id,         # Client specific: sent as X-Opaque-Id, never as a query parameter
         ]
 
         COMMON_QUERY_PARAMS = [
@@ -26,6 +30,9 @@ module Elasticsearch
           :filter_path, # Filter the JSON response
         ]
 
+        # Arguments that only build the URL path; never forwarded as query params on POST
+        POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
+
         HTTP_GET          = "GET"
         HTTP_HEAD         = "HEAD"
         HTTP_POST         = "POST"
@@ -35,113 +42,180 @@ module Elasticsearch
         UNDERSCORE_ALL    = "_all"
       end
 
+      # Raised when a JSON accessor is used on a response whose body is not JSON.
+      class NotJsonError < Exception; end
+
+      # Full response of an API call, returned by the `*_with_meta` actions.
       class Response
-        getter :status, :body, :headers
-
-        def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
-        end
-      end
-
-      class JsonResponse
-        getter :status, :body, :headers
-
-        def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
-        end
-      end
-
-      # Per-request options (headers, timeout, ignore, opaque id, API key).
-      # Immutable by convention: {#merge} always returns a new instance.
-      #
-      struct RequestOptions
+        getter status : Int32
+        getter body : JSON::Any | String
         getter headers : HTTP::Headers
-        getter request_timeout : Time::Span?
-        getter ignore : Array(Int32)
-        getter opaque_id : String?
-        getter api_key : String?
+        getter warnings : Array(String)
 
-        def initialize(@headers = HTTP::Headers.new, @request_timeout = nil, @ignore = [] of Int32, @opaque_id = nil, @api_key = nil)
+        def initialize(@status : Int32, @body : JSON::Any | String, @headers : HTTP::Headers)
+          @warnings = Response.parse_warnings(@headers.get?("Warning"))
         end
 
-        # Returns a new set of options where every option set on `other` wins
-        # over this one. Headers are merged key by key; neither side is mutated.
-        #
-        def merge(other : RequestOptions) : RequestOptions
-          merged_headers = HTTP::Headers.new
-          @headers.each { |k, v| merged_headers[k] = v }
-          other.headers.each { |k, v| merged_headers[k] = v }
-
-          RequestOptions.new(
-            merged_headers,
-            other.request_timeout || @request_timeout,
-            other.ignore.empty? ? @ignore.dup : other.ignore.dup,
-            other.opaque_id || @opaque_id,
-            other.api_key || @api_key
-          )
+        # Extracts the message of each warning in the `Warning` headers
+        # (`299 Elasticsearch-7.10.0-abc "message" "date"`). A header value
+        # folded by a proxy into one comma-separated value yields one entry per warning.
+        def self.parse_warnings(values : Array(String)?) : Array(String)
+          return [] of String if values.nil?
+          warnings = [] of String
+          values.each do |value|
+            found = false
+            value.scan(/\d{3}\s+\S+\s+"((?:[^"\\]|\\.)*)"(?:\s+"(?:[^"\\]|\\.)*")?/) do |m|
+              found = true
+              warnings << m[1].gsub(/\\(.)/, "\\1")
+            end
+            warnings << value unless found
+          end
+          warnings
         end
 
-        # Headers to send: custom headers plus the X-Opaque-Id and
-        # Authorization (API key) headers derived from the options.
-        #
-        def request_headers : HTTP::Headers
-          result = HTTP::Headers.new
-          @headers.each { |k, v| result[k] = v }
-          if id = @opaque_id
-            result["X-Opaque-Id"] = id
+        def [](key)
+          json[key]
+        end
+
+        def []?(key)
+          json[key]?
+        end
+
+        private def json : JSON::Any
+          case b = @body
+          when JSON::Any then b
+          else
+            raise NotJsonError.new("Response body is not JSON (status #{@status}, content type #{@headers["Content-Type"]?.inspect})")
           end
-          if key = @api_key
-            result["Authorization"] = "ApiKey #{key}"
-          end
-          result
         end
       end
+
+      alias JsonResponse = Response
+
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
       class Client
-        getter options : RequestOptions
-
-        def initialize(@settings : Hash(Symbol, String | Int32), @options : RequestOptions = RequestOptions.new)
+        # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
+        def initialize(settings : Hash)
+          @settings = Settings.new
+          settings.each { |k, v| @settings[k] = v }
         end
 
-        # Returns a lightweight child client of the same class that shares this
-        # client's settings (host/port) and applies the given options to every
-        # request, including those made through its namespaces. Child headers
-        # are merged over this client's headers; this client is not modified.
+        # Returns a lightweight child client of the same class that shares this client's
+        # settings and applies the given options to every request, including those made
+        # through its namespaces. Child headers are merged over this client's `:headers`
+        # setting; this client is not modified.
         #
         #     child = client.with_options(headers: {"X-Team" => "search"}, request_timeout: 5)
         #     child.indices.create({:index => "test_index"})
         #
-        def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, ignore : Array(Int32)? = nil, opaque_id : String? = nil, api_key : String? = nil)
-          header_set = HTTP::Headers.new
-          headers.try &.each { |k, v| header_set[k] = v }
+        # `request_timeout` (seconds or a `Time::Span`, rounded up to whole seconds) applies to
+        # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request. `api_key` is
+        # sent as `Authorization: ApiKey ...`; the client speaks plain `http` only, so it is
+        # refused unless the client was built with `:allow_insecure_auth => true`.
+        def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil)
+          child_settings = Settings.new
+          @settings.each { |k, v| child_settings[k] = v }
 
-          timeout = case request_timeout
-                    when Time::Span then request_timeout
-                    when Number     then request_timeout.seconds
-                    end
+          if headers || api_key
+            merged = {} of String => String
+            existing = @settings[:headers]?
+            existing.as(Hash(String, String)).each { |k, v| merged[k] = v } if existing
+            headers.each { |k, v| merged[k] = v } if headers
+            if api_key
+              unless @settings[:allow_insecure_auth]? == true
+                raise ArgumentError.new("api_key is sent over plain http; pass :allow_insecure_auth => true to the client to allow it")
+              end
+              merged["Authorization"] = "ApiKey #{api_key}"
+            end
+            child_settings[:headers] = merged
+          end
 
-          child_options = RequestOptions.new(header_set, timeout, ignore || [] of Int32, opaque_id, api_key)
-          self.class.new(@settings, @options.merge(child_options))
+          case request_timeout
+          when Time::Span then child_settings[:request_timeout] = Math.max(1, request_timeout.total_seconds.ceil.to_i)
+          when Number     then child_settings[:request_timeout] = Math.max(1, request_timeout.ceil.to_i)
+          end
+          child_settings[:opaque_id] = opaque_id if opaque_id
+
+          child = self.dup
+          child.apply_child_settings(child_settings)
+          child
         end
 
-        # Sends the HTTP request. Isolated so that the transport can be stubbed.
-        #
-        protected def execute(method : String, endpoint : String, headers : HTTP::Headers, body : String?) : HTTP::Client::Response
+        # Never prints the settings, which may hold credentials.
+        def inspect(io : IO) : Nil
+          io << "#<" << self.class.name << " host=" << @settings[:host]? << " port=" << @settings[:port]? << ">"
+        end
+
+        def to_s(io : IO) : Nil
+          inspect(io)
+        end
+
+        protected def apply_child_settings(settings : Settings) : Nil
+          @settings = settings
+          reset_namespaces
+        end
+
+        # Overridden by the top-level client to drop memoized namespace clients.
+        protected def reset_namespaces : Nil
+        end
+
+        # Sends the HTTP request. The `:request_timeout` setting (seconds) limits connect and read.
+        private def execute(method : String, endpoint : String, headers : HTTP::Headers, body : String?) : HTTP::Client::Response
           uri = URI.parse(endpoint)
-          client = HTTP::Client.new(uri)
-          if timeout = @options.request_timeout
-            client.connect_timeout = timeout
-            client.read_timeout = timeout
+          http = HTTP::Client.new(uri)
+          if timeout = @settings[:request_timeout]?
+            http.connect_timeout = timeout.as(Int32).seconds
+            http.read_timeout = timeout.as(Int32).seconds
           end
           begin
-            client.exec(method, uri.request_target, headers, body)
+            http.exec(method, uri.request_target, headers, body)
           ensure
-            client.close
+            http.close
           end
         end
 
-        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
+        # Builds the headers for one request: defaults, then the client `:headers`
+        # setting, then the per-request `headers` (later ones win, case-insensitively).
+        # Raises ArgumentError when a header name or value contains CR or LF.
+        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil) : HTTP::Headers
+          result = HTTP::Headers.new
+          result["Content-Type"] = "application/json"
+          result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
+          if @settings[:enable_meta_header]? != false
+            result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+          end
+
+          if opaque_id
+            prefix = @settings[:opaque_id_prefix]?
+            result["X-Opaque-Id"] = prefix ? "#{prefix}#{opaque_id}" : opaque_id
+          end
+
+          client_headers = @settings[:headers]?
+          client_headers.as(Hash(String, String)).each { |k, v| result[k] = v } if client_headers
+          headers.each { |k, v| result[k] = v } if headers
+
+          result.each do |name, values|
+            if name.empty? || name.matches?(/[\r\n]/) || values.any?(&.matches?(/[\r\n]/))
+              raise ArgumentError.new("Invalid header '#{name.inspect}': CR and LF are not allowed")
+            end
+          end
+          result
+        end
+
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
           # normalize params to string
           new_params = {} of String => String
           params.each do |k, v|
+            # :opaque_id is a header, never a query parameter
+            if k.to_s == "opaque_id"
+              opaque_id ||= v.to_s
+              next
+            end
+            # :body is sent as the request body, never in the query string
+            next if k.to_s == "body"
+            # On POST, query params are now sent; keep path-only arguments out of them
+            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             if !!v == v
               new_params[k.to_s] = ""
             else
@@ -150,6 +224,8 @@ module Elasticsearch
           end
 
           final_params = HTTP::Params.encode(new_params)
+          opaque_id ||= @settings[:opaque_id]?.try(&.to_s)
+          request_headers = build_headers(headers, opaque_id)
 
           if !body.nil?
             post_data = body.to_json
@@ -157,29 +233,37 @@ module Elasticsearch
             post_data = nil
           end
 
-          headers = @options.request_headers
-          base = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-
           if method == "GET"
-            headers["Content-Type"] = "application/json" unless headers.has_key?("Content-Type")
-            response = execute(method, "#{base}?#{final_params}", headers, post_data)
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
+            response = execute("GET", endpoint, request_headers, post_data)
           elsif method == "POST"
-            response = execute(method, base, headers, post_data)
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint += "?#{final_params}" if !final_params.empty?
+            response = execute("POST", endpoint, request_headers, post_data)
           elsif method == "PUT"
-            response = execute(method, base, headers, post_data)
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            response = execute("PUT", endpoint, request_headers, post_data)
           elsif method == "DELETE"
-            response = execute(method, "#{base}?#{final_params}", headers, nil)
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
+            # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
+            # so existing DELETE actions keep sending body-less requests).
+            delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
+            response = execute("DELETE", endpoint, request_headers, delete_body)
           elsif method == "HEAD"
-            response = execute(method, base, headers, nil)
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            response = execute("HEAD", endpoint, request_headers, nil)
           end
 
           result = response.as(HTTP::Client::Response)
 
-          if result.headers["Content-Type"].includes?("application/json") && method != "HEAD"
-            final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
+          content_type = result.headers["Content-Type"]?
+          if content_type && content_type.includes?("application/json") && method != "HEAD"
+            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
+
+          final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response
         end
