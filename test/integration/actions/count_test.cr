@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Actions: Count: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Count all documents" do
           subject.count

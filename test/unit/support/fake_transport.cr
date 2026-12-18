@@ -82,6 +82,13 @@ module Elasticsearch
       end
     end
 
+    class FakeFeaturesClient < Elasticsearch::API::Features::FeaturesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeClient < Elasticsearch::API::Client
       include FakeTransport
 
@@ -102,6 +109,10 @@ module Elasticsearch
 
       def migration
         @fake_migration ||= FakeMigrationClient.new(@settings, recorder)
+      end
+
+      def features
+        @fake_features ||= FakeFeaturesClient.new(@settings, recorder)
       end
     end
   end

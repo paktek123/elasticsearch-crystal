@@ -199,4 +199,48 @@ describe "Request construction (fake transport)" do
       client.recorder.requests.should be_empty
     end
   end
+
+  describe "migration system features" do
+    it "get_feature_upgrade_status uses GET _migration/system_features" do
+      client.migration.get_feature_upgrade_status
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "_migration/system_features"
+    end
+
+    it "post_feature_upgrade uses POST _migration/system_features" do
+      client.migration.post_feature_upgrade
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "_migration/system_features"
+    end
+
+    it "rejects query params the spec does not define" do
+      expect_raises(ArgumentError) { client.migration.get_feature_upgrade_status({:master_timeout => "1s"}) }
+      expect_raises(ArgumentError) { client.migration.post_feature_upgrade({:master_timeout => "1s"}) }
+    end
+  end
+
+  describe "features" do
+    it "get_features uses GET _features and sends master_timeout" do
+      client.features.get_features({:master_timeout => "5s"})
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "_features"
+      r.params["master_timeout"].should eq "5s"
+    end
+
+    it "reset_features uses POST _features/_reset and sends master_timeout" do
+      client.features.reset_features({:master_timeout => "5s"})
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "_features/_reset"
+      r.params["master_timeout"].should eq "5s"
+    end
+
+    it "rejects unknown params" do
+      expect_raises(ArgumentError) { client.features.get_features({:bogus => "1"}) }
+      expect_raises(ArgumentError) { client.features.reset_features({:bogus => "1"}) }
+    end
+  end
 end
