@@ -49,6 +49,7 @@ module Elasticsearch
         path = Utils.__pathify(Utils.__listify(Utils.__list_argument(index_param)), "_field_caps")
         validated = Utils.__validate_and_extract_params args, valid_params
         validated.delete(:body)
+        validated.delete(:index)
 
         # Normalise every value to a String in a separate hash (lists are joined,
         # booleans become explicit "true"/"false") instead of writing back into `arguments`.

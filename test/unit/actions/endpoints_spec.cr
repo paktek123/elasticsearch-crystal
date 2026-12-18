@@ -207,6 +207,7 @@ describe "Request construction (fake transport)" do
       args = {:index => ["a", "b"], :fields => "*"}
       client.field_caps(args)
       client.recorder.last.path.should eq "a,b/_field_caps"
+      client.recorder.last.params.has_key?("index").should be_false
       args.has_key?(:index).should be_true
     end
   end

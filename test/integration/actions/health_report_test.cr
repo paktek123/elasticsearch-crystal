@@ -11,13 +11,13 @@ module Elasticsearch
         # health_report requires Elasticsearch 8.7+; the examples are pending on older nodes
         if Elasticsearch::Test.es_version_at_least?(subject, 8, 7)
           it "gets the full health report" do
-            response = JSON.parse(subject.health_report.to_s)
+            response = subject.health_report.as(JSON::Any)
             response["status"]?.should_not be_nil
             response["indicators"]["disk"]?.should_not be_nil
           end
 
           it "gets a single feature" do
-            response = JSON.parse(subject.health_report({:feature => "disk", :verbose => false, :size => 10}).to_s)
+            response = subject.health_report({:feature => "disk", :verbose => false, :size => 10}).as(JSON::Any)
             response["indicators"]["disk"]?.should_not be_nil
           end
         else

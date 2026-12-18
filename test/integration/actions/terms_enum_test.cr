@@ -18,8 +18,8 @@ module Elasticsearch
           it "enumerates terms matching a prefix" do
             begin
               subject.indices.create({:index => "test_terms_enum", :body => {"mappings" => {"properties" => {"tags" => {"type" => "keyword"}}}}})
-              subject.index({:index => "test_terms_enum", :id => "1", :refresh => true, :body => {"tags" => "kibana"}})
-              response = JSON.parse(subject.terms_enum({:index => "test_terms_enum", :body => {"field" => "tags", "string" => "ki"}}).to_s)
+              subject.index({:index => "test_terms_enum", :type => "_doc", :id => "1", :refresh => true, :body => {"tags" => "kibana"}})
+              response = subject.terms_enum({:index => "test_terms_enum", :body => {"field" => "tags", "string" => "ki"}}).as(JSON::Any)
               response["terms"].as_a.map(&.as_s).should contain("kibana")
             ensure
               subject.indices.delete({:index => "test_terms_enum"})
