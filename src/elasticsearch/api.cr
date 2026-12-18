@@ -5,6 +5,7 @@ require "./api/namespace/common"
 require "./api/utils"
 
 require "./api/actions/**"
+require "./types/*"
 require "./api/namespace/**"
 
 # Crystal client for Elasticsearch.
@@ -43,7 +44,11 @@ module Elasticsearch
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
 
-      property :settings
+      # Read-only copy of the settings with credentials redacted. The client reads
+      # its settings once at construction, so changing them afterwards has no effect.
+      def settings
+        Elasticsearch::API::Auth.redact(@settings)
+      end
 
       # The serializer class
       #

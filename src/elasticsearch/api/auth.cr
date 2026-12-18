@@ -14,7 +14,7 @@ module Elasticsearch
     module Auth
       DEFAULT_CLOUD_PORT = 443
 
-      REDACTED_KEYS = [:api_key, :bearer_token]
+      REDACTED_KEYS = [:api_key, :bearer_token, :password]
 
       # Raises ArgumentError when the auth settings are invalid or conflict.
       def self.validate!(settings) : Nil
@@ -69,11 +69,21 @@ module Elasticsearch
         end
       end
 
-      # Copy of the settings with credentials replaced, safe to print.
+      # Copy of the settings with credentials (:api_key, :bearer_token, :password,
+      # :headers values and userinfo in :url) replaced, safe to print.
       def self.redact(settings)
         result = {} of Symbol => String
         settings.each do |key, value|
-          result[key] = REDACTED_KEYS.includes?(key) ? "[REDACTED]" : value.to_s
+          result[key] = if REDACTED_KEYS.includes?(key)
+                          "[REDACTED]"
+                        elsif key == :headers && value.is_a?(Hash)
+                          # Header values may carry credentials (Authorization, Cookie, ...): keep names only.
+                          "{" + value.keys.map { |name| "#{name.to_s.inspect} => \"[REDACTED]\"" }.join(", ") + "}"
+                        elsif key == :url
+                          value.to_s.gsub(/\/\/[^\/@]*@/, "//[REDACTED]@")
+                        else
+                          value.to_s
+                        end
         end
         result
       end

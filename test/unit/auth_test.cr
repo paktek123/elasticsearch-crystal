@@ -67,6 +67,25 @@ describe Elasticsearch::API::Auth do
       client.cat.inspect.should_not contain("s3cret-token")
     end
 
+    it "redacts credentials from Client#settings, :headers, :password and :url" do
+      client = Elasticsearch::API::Client.new({
+        :host     => "localhost",
+        :port     => 9200,
+        :password => "pw-secret",
+        :url      => "https://user:url-secret@localhost:9200",
+        :headers  => {"Authorization" => "Basic hdr-secret"},
+      })
+      shown = client.settings
+      shown[:password].should eq "[REDACTED]"
+      shown[:host].should eq "localhost"
+      [client.inspect, client.to_s, client.settings.inspect, client.cat.inspect].each do |text|
+        text.should_not contain("pw-secret")
+        text.should_not contain("url-secret")
+        text.should_not contain("hdr-secret")
+      end
+      client.inspect.should contain("Authorization")
+    end
+
     it "is enforced when constructing a client" do
       expect_raises(ArgumentError) do
         Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :api_key => "k", :bearer_token => "t"} of Symbol => String | Int32)
