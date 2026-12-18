@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Cat: Aliases" do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         Spec.after_each do
           subject.indices.delete_alias({:index => "test", :name => "test_alias"})
