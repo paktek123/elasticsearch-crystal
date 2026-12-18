@@ -45,6 +45,8 @@ module Elasticsearch
 
         # Accept a String ("a,b") or an Array of names; encode each name as a path segment
         names = index.is_a?(Array) ? index.map(&.to_s) : index.to_s.split(',')
+        names = names.reject(&.empty?)
+        raise ArgumentError.new("Required argument 'index' must name at least one index") if names.empty?
         indices = names.map { |n| URI.encode_path_segment(n) }.join(",")
         path = Utils.__pathify(indices, "_pit")
 
@@ -52,10 +54,8 @@ module Elasticsearch
         query = {} of String => String
         extracted.each { |k, v| query[k.to_s] = v.to_s }
 
-        # The POST transport does not send query parameters, so the query string is built into the path.
-        path = "#{path}?#{HTTP::Params.encode(query)}" unless query.empty?
-
-        perform_request(method, path, {} of String => String, body).body
+        # Values are already Strings, so "false" is sent as `false` (not as an empty flag).
+        perform_request(method, path, query, body).body
       end
     end
   end
