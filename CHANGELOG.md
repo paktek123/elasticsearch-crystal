@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
 - `field_caps` action (`GET /{index}/_field_caps`).
 - `terms_enum` action (`GET /{index}/_terms_enum`, Elasticsearch 7.14+).
 - `health_report` action (`GET /_health_report/{feature}`, Elasticsearch 8.7+).

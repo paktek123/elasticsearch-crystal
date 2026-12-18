@@ -12,9 +12,8 @@ module Elasticsearch
       # @option arguments [Hash] :body Required body with `field` and optionally `string`, `size`,
       #                                `timeout`, `case_insensitive`, `index_filter`, `search_after`
       #
-      # Note: the HTTP layer only sends query parameters on GET requests, so this is always a
-      # GET (which Elasticsearch accepts with a body); that keeps the common parameters
-      # (`pretty`, `human`, `filter_path`, ...) working.
+      # Note: this is always a GET (which Elasticsearch accepts with a body), as in the
+      # official clients.
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/search-terms-enum.html
       #
