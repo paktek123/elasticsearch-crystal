@@ -143,6 +143,23 @@ doc.source.try &.title
 
 Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
 
+## ES|QL
+
+Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
+
+```crystal
+response = client.esql.query({:body => {"query" => "FROM idx | STATS c = COUNT(*) BY name"}}).as(JSON::Any)
+
+# Turn `columns` + `values` into Array(Hash(String, JSON::Any))
+rows = client.esql.to_hashes(response)
+rows.first["name"].as_s
+
+# Other formats (csv, tsv, txt) are returned as a raw String
+csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
+```
+
+URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format and async ES|QL are not supported, and `to_hashes` expects row-oriented (non-`columnar`) responses.
+
 ## Custom headers and X-Opaque-Id
 
 Every request sends `Content-Type: application/json`, `User-Agent: elasticsearch-crystal/<VERSION> (Crystal <Crystal::VERSION>)` and `x-elastic-client-meta: es=<VERSION>,cr=<Crystal::VERSION>,t=<VERSION>`.

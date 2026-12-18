@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
 - `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.
 - Unit specs (`test/unit/scroll_test.cr`) that verify the request sent, using a local `HTTP::Server`.
+- `esql.query` (`POST /_query`, ES 8.11+) with `format`, `delimiter`, `drop_null_columns` and `allow_partial_results` URL params, plus an `esql.to_hashes` helper. Transport: POST requests now send query params in the URL, and a response without a Content-Type header no longer crashes.
 - `client.security` namespace with `create_api_key`, `get_api_key`, `invalidate_api_key`, `query_api_keys`, `update_api_key` and `authenticate`. `create_api_key` supports `refresh`; `update_api_key` takes no query parameters.
 - `make unit-test` target, run by CI on every pull request and push to master (Crystal latest and 1.0.0); it picks up every `*_test.cr` and `*_spec.cr` under `test/unit/`.
 - Unit-test layer that needs no Elasticsearch cluster: `test/unit/support/fake_transport.cr` provides `Elasticsearch::Test::FakeClient`, which records the method, path, params and body of each request and returns a canned response. Run it with `make unit-test`.
