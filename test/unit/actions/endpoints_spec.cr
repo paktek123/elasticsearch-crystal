@@ -36,6 +36,36 @@ describe "Request construction (fake transport)" do
       client.recorder.last.body.should eq %({"query":{"match_all":{}}})
     end
 
+    it "sends a knn search body unchanged, with nested float arrays intact" do
+      client.search({:index => "vectors", :body => {
+        "knn" => {"field" => "vec", "query_vector" => [0.1, 0.9, 0.0], "k" => 1, "num_candidates" => 10},
+      }})
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "vectors/_search"
+      r.params.has_key?("q").should be_false
+      r.params.has_key?("index").should be_false
+      r.params.has_key?("body").should be_false
+      knn = JSON.parse(r.body.not_nil!)["knn"]
+      knn["query_vector"].as_a.map(&.as_f).should eq [0.1, 0.9, 0.0]
+      knn["field"].as_s.should eq "vec"
+      knn["k"].as_i.should eq 1
+    end
+
+    it "sends a retriever knn search body unchanged" do
+      client.search({:index => "vectors", :body => {
+        "retriever" => {"knn" => {"field" => "vec", "query_vector" => [0.1, 0.9, 0.0], "k" => 1, "num_candidates" => 10}},
+      }})
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "vectors/_search"
+      r.params.has_key?("q").should be_false
+      r.params.has_key?("index").should be_false
+      r.params.has_key?("body").should be_false
+      knn = JSON.parse(r.body.not_nil!)["retriever"]["knn"]
+      knn["query_vector"].as_a.map(&.as_f).should eq [0.1, 0.9, 0.0]
+    end
+
     pending "puts the :q query string in the URL params, not the path" do
       client.search({:index => "myindex", :q => "title:test"})
       client.recorder.last.path.should eq "myindex/_search"
