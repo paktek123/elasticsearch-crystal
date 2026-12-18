@@ -33,6 +33,15 @@ module Elasticsearch
       # @see http://elasticsearch.org/guide/reference/api/get/
       #
       def get(arguments = {} of Symbol => String)
+        __get_response(arguments).body
+      end
+
+      # Same as `get`, but returns the full `Response` (status, headers, body, warnings).
+      def get_with_meta(arguments = {} of Symbol => String) : Common::Response
+        __get_response(arguments)
+      end
+
+      private def __get_response(arguments) : Common::Response
         if !arguments.has_key?(:id) || !arguments.has_key?(:index) || !arguments.has_key?(:id)
           raise ArgumentError.new("Required argument 'id' or 'index' or 'id' missing")
         end
@@ -62,7 +71,7 @@ module Elasticsearch
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = nil
 
-        perform_request(method, path, params, body).body
+        perform_request(method, path, params, body)
       end
     end
   end

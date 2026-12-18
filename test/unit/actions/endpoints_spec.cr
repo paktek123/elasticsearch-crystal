@@ -139,9 +139,6 @@ describe "Request construction (fake transport)" do
     end
   end
 
-  # Path escaping of index/id values, see #30. `Utils.__escape` currently uses
-  # HTML escaping, which leaves spaces and slashes untouched, so these are
-  # pending until it percent-encodes path segments.
   describe "data streams" do
     it "creates with PUT _data_stream/<name>" do
       client.indices.create_data_stream({:name => "logs-app"})
@@ -191,6 +188,12 @@ describe "Request construction (fake transport)" do
       r.body.should eq body.to_json
     end
 
+    it "sends listed query params and rejects unlisted ones" do
+      client.indices.get_data_stream({:name => "x", :verbose => "true"})
+      client.recorder.last.params.should eq({"verbose" => "true"})
+      expect_raises(ArgumentError) { client.indices.get_data_stream({:name => "x", :bogus => "1"}) }
+    end
+
     it "raises ArgumentError when required arguments are missing" do
       expect_raises(ArgumentError) { client.indices.create_data_stream }
       expect_raises(ArgumentError) { client.indices.delete_data_stream }
@@ -200,6 +203,9 @@ describe "Request construction (fake transport)" do
     end
   end
 
+  # Path escaping of index/id values, see #30. `Utils.__escape` currently uses
+  # HTML escaping, which leaves spaces and slashes untouched, so these are
+  # pending until it percent-encodes path segments.
   describe "path escaping (#30)" do
     it "leaves URL-safe index and id values untouched" do
       client.get({:index => "my-index_1", :id => "doc-1"})
