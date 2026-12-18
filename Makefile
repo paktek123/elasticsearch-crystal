@@ -20,6 +20,6 @@ unit-test:
 # Explicit file globs are needed: `crystal spec <dir>` only picks up *_spec.cr
 # files, and these specs are named *_test.cr.
 run-test:
-	@status=0; for dir in actions cat cluster helpers indices ingest nodes snapshot tasks; do \
+	@status=0; for dir in actions cat cluster helpers indices ingest inference nodes security snapshot tasks sql esql; do \
 		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
 	done; exit $$status
