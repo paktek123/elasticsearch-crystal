@@ -74,6 +74,30 @@ client.clear_scroll({:scroll_id => "_all"})
 
 `client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
 
+### Security API keys
+
+```
+# Create an API key (requires a security-enabled cluster and an authenticated client)
+response = client.security.create_api_key({:body => {"name" => "my-app-key"}}).as(JSON::Any)
+
+# Never print or log these values
+id = response["id"].as_s
+encoded = response["encoded"].as_s
+
+client.security.get_api_key({:id => id})
+client.security.authenticate
+client.security.invalidate_api_key({:body => {"ids" => [id]}})
+
+# Build a client that authenticates with the key. How the key is passed to the
+# client depends on the authentication support in your version; the HTTP header
+# it sends is `Authorization: ApiKey <encoded>`. Load it from the environment:
+api_key = ENV["ES_API_KEY"] # placeholder, never hardcode a real key
+```
+
+Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`). `create_api_key` accepts `:refresh`; `update_api_key` takes no query parameters. `invalidate_api_key` does not raise on failure: check `invalidated_api_keys` and `error_count` in the response.
+
+The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
+
 For more example see under the `test` folder
 
 ## Typed responses
@@ -162,7 +186,11 @@ Contributions are welcome!
 
 - Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
 
-- Run the test suite interested in `crystal spec test/integration/cat/*`
+- Point the tests at a different cluster with `ES_CRYSTAL_TEST_URL` (default `http://localhost:9250`), e.g. `ES_CRYSTAL_TEST_URL=http://es.internal:9200 make run-test`. Use `http://`: the client does not support https yet. The specs wait for the cluster to reach yellow status before starting, and delete all non-system indices, templates and snapshot repositories after every spec, so **never point it at a cluster holding data you care about**. The wipe refuses to run against a non-local host unless `ES_TEST_ALLOW_REMOTE=1` is set. The cluster must not require authentication.
+
+- Run the test suite interested in `crystal spec test/integration/cat/*` (or everything with `make run-test`)
+
+- Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 
 - Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 

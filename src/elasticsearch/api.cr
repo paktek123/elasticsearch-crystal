@@ -40,6 +40,7 @@ module Elasticsearch
       include Elasticsearch::API::Nodes
       include Elasticsearch::API::Indices
       include Elasticsearch::API::Ingest
+      include Elasticsearch::API::Security
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
@@ -75,6 +76,10 @@ module Elasticsearch
 
       def nodes
         @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings
+      end
+
+      def security
+        @security ||= Elasticsearch::API::Security::SecurityClient.new @settings
       end
 
       def snapshot

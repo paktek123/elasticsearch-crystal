@@ -14,7 +14,8 @@ module Elasticsearch
 
         it "submits, polls status, gets results and deletes" do
           subject.indices.create({:index => "async_search_test"})
-          subject.index({:index => "async_search_test", :id => "1", :body => {"title" => "test"}, :refresh => "true"})
+          subject.index({:index => "async_search_test", :type => "_doc", :id => "1", :body => {"title" => "test"}})
+          subject.indices.refresh({:index => "async_search_test"})
 
           submitted = (subject.async_search.submit({
             :index                       => "async_search_test",

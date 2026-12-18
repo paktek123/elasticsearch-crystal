@@ -20,7 +20,7 @@ module Elasticsearch
           id = arguments.delete(:id)
 
           method = "DELETE"
-          path = Utils.__pathify "_async_search", URI.encode_path_segment(id.as(String))
+          path = Utils.__pathify "_async_search", URI.encode_www_form(id.as(String), space_to_plus: false)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
