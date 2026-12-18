@@ -16,6 +16,7 @@ module Elasticsearch
           subject.indices.create({:index => "test_pit_index"})
           [1, 2, 3].each do |i|
             subject.create({:index => "test_pit_index",
+                            :type  => "_doc",
                             :id    => i.to_s,
                             :body  => {"title" => "Test #{i}", "n" => i}})
           end

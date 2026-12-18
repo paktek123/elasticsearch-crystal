@@ -47,7 +47,7 @@ module Elasticsearch
         names = index.is_a?(Array) ? index.map(&.to_s) : index.to_s.split(',')
         names = names.reject(&.empty?)
         raise ArgumentError.new("Required argument 'index' must name at least one index") if names.empty?
-        indices = names.map { |n| URI.encode_path_segment(n) }.join(",")
+        indices = names.map { |n| URI.encode_www_form(n, space_to_plus: false) }.join(",")
         path = Utils.__pathify(indices, "_pit")
 
         extracted = Utils.__validate_and_extract_params arguments, valid_params
