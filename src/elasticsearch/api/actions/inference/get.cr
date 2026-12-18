@@ -11,8 +11,12 @@ module Elasticsearch
         def get(arguments = {} of Symbol => String)
           valid_params = [:task_type, :inference_id]
           method = "GET"
-          path = Utils.__pathify "_inference", __optional_segment(arguments, :task_type),
-            __optional_segment(arguments, :inference_id)
+          task_type = __optional_segment(arguments, :task_type)
+          inference_id = __optional_segment(arguments, :inference_id)
+          # A single path segment is an inference ID for Elasticsearch, so a task type
+          # alone is sent as `_inference/{task_type}/_all`.
+          inference_id = "_all" if !task_type.empty? && inference_id.empty?
+          path = Utils.__pathify "_inference", task_type, inference_id
           params = Utils.__validate_and_extract_params arguments, valid_params, [:task_type, :inference_id]
           body = nil
 

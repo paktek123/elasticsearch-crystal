@@ -23,11 +23,10 @@ module Elasticsearch
         end
 
         it "Gets the preconfigured ELSER endpoint" do
-          result = subject.inference.get({:task_type => "sparse_embedding"}).as(JSON::Any)
-          ids = result["endpoints"].as_a.map { |e| e["inference_id"].as_s }
+          result = subject.inference.get({:inference_id => ".elser-2-elasticsearch"}).as(JSON::Any)
           # Skip when the cluster has no ML / no preconfigured endpoint.
-          if ids.includes?(".elser-2-elasticsearch")
-            subject.inference.get({:task_type => "sparse_embedding", :inference_id => ".elser-2-elasticsearch"}).as(JSON::Any)["endpoints"][0]["inference_id"].as_s.should eq ".elser-2-elasticsearch"
+          if result["status"]?.try(&.as_i?) != 404
+            result["endpoints"][0]["inference_id"].as_s.should eq ".elser-2-elasticsearch"
           end
         end
 

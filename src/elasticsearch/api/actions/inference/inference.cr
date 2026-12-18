@@ -40,13 +40,22 @@ module Elasticsearch
           if !value.is_a?(String) || value.blank?
             raise ArgumentError.new("Argument '#{key}' must be a non-blank String")
           end
-          URI.encode_path_segment(value)
+          __reject_dot_segment(key, value)
+          URI.encode_www_form(value, space_to_plus: false)
+        end
+
+        # `.` and `..` would be resolved by a proxy that normalizes dot segments.
+        private def __reject_dot_segment(key : Symbol, value : String) : Nil
+          if value == "." || value == ".."
+            raise ArgumentError.new("Argument '#{key}' must not be '.' or '..'")
+          end
         end
 
         private def __optional_segment(arguments, key : Symbol) : String
           value = arguments[key]?
           if value.is_a?(String) && !value.blank?
-            URI.encode_path_segment(value)
+            __reject_dot_segment(key, value)
+            URI.encode_www_form(value, space_to_plus: false)
           else
             ""
           end

@@ -63,6 +63,17 @@ describe "Inference request construction (fake transport)" do
     client.recorder.last.path.should eq "_inference/completion/my-id"
   end
 
+  it "lists the endpoints of a task type with _all, not as an inference ID" do
+    client.inference.get({:task_type => "sparse_embedding"})
+    client.recorder.last.path.should eq "_inference/sparse_embedding/_all"
+  end
+
+  it "rejects dot segments in path arguments" do
+    expect_raises(ArgumentError) { client.inference.get({:task_type => "sparse_embedding", :inference_id => ".."}) }
+    expect_raises(ArgumentError) { client.inference.put({:inference_id => ".", :body => {"service" => "elser"}}) }
+    expect_raises(ArgumentError) { client.inference.delete({:inference_id => ".."}) }
+  end
+
   it "percent-encodes path segments" do
     client.inference.get({:task_type => "a/b", :inference_id => "x?force=true#"})
     client.recorder.last.path.should eq "_inference/a%2Fb/x%3Fforce%3Dtrue%23"
