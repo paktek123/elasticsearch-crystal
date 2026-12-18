@@ -39,6 +39,7 @@ module Elasticsearch
       def record(method, path, params, body)
         normalized = {} of String => String
         params.each do |k, v|
+          next if k.to_s == "body" # the real transport sends :body as the request body only
           normalized[k.to_s] = (!!v == v) ? "" : v.to_s
         end
         @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : body.to_json)
@@ -51,6 +52,13 @@ module Elasticsearch
 
       def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
         recorder.record(method, path, params, body)
+      end
+    end
+
+    class FakeAsyncSearchClient < Elasticsearch::API::AsyncSearch::AsyncSearchClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
       end
     end
 
@@ -79,6 +87,10 @@ module Elasticsearch
       include FakeTransport
 
       def initialize(@settings = Elasticsearch::API::Common::Settings{:host => "localhost", :port => 9200})
+      end
+
+      def async_search
+        @fake_async_search ||= FakeAsyncSearchClient.new(@settings, recorder)
       end
 
       def cat
