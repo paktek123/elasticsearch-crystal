@@ -1,4 +1,4 @@
-require "../spec_helper"
+require "../spec_helper_base"
 require "http/server"
 
 # Unit specs that need no Elasticsearch: a local HTTP::Server records what the client sends.

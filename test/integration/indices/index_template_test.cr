@@ -20,7 +20,7 @@ module Elasticsearch
         it "creates, gets, checks and deletes an index template" do
           subject.indices.put_index_template({:name => "ct_test", :body => template})
           subject.indices.exists_index_template({:name => "ct_test"}).should be_true
-          got = JSON.parse(subject.indices.get_index_template({:name => "ct_test"}).to_s)
+          got = subject.indices.get_index_template({:name => "ct_test"}).as(JSON::Any)
           got["index_templates"][0]["name"].as_s.should eq "ct_test"
           subject.indices.delete_index_template({:name => "ct_test"})
           subject.indices.exists_index_template({:name => "ct_test"}).should be_false
@@ -28,9 +28,9 @@ module Elasticsearch
 
         it "simulates an index template" do
           subject.indices.put_index_template({:name => "ct_test", :body => template})
-          by_index = JSON.parse(subject.indices.simulate_index_template({:name => "ct-1"}).to_s)
+          by_index = subject.indices.simulate_index_template({:name => "ct-1"}).as(JSON::Any)
           by_index["template"]["settings"]["index"]["number_of_shards"].as_s.should eq "1"
-          by_name = JSON.parse(subject.indices.simulate_template({:name => "ct_test"}).to_s)
+          by_name = subject.indices.simulate_template({:name => "ct_test"}).as(JSON::Any)
           by_name["template"].should_not be_nil
         end
       end
