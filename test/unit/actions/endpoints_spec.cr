@@ -139,6 +139,52 @@ describe "Request construction (fake transport)" do
     end
   end
 
+  describe "indices composable index templates (#25)" do
+    it "put_index_template uses PUT with the body and query params" do
+      client.indices.put_index_template({:name => "t1", :create => "true", :body => {"index_patterns" => ["a-*"]}})
+      r = client.recorder.last
+      r.method.should eq "PUT"
+      r.path.should eq "_index_template/t1"
+      r.params["create"].should eq "true"
+      r.body.should_not be_nil
+    end
+
+    it "get_index_template uses GET, name optional" do
+      client.indices.get_index_template({:name => "t1"})
+      client.recorder.last.path.should eq "_index_template/t1"
+      client.indices.get_index_template
+      client.recorder.last.path.should eq "_index_template"
+      client.recorder.last.method.should eq "GET"
+    end
+
+    it "delete_index_template uses DELETE" do
+      client.indices.delete_index_template({:name => "t1"})
+      client.recorder.last.method.should eq "DELETE"
+      client.recorder.last.path.should eq "_index_template/t1"
+    end
+
+    it "exists_index_template uses HEAD" do
+      client.indices.exists_index_template({:name => "t1"})
+      client.recorder.last.method.should eq "HEAD"
+      client.recorder.last.path.should eq "_index_template/t1"
+    end
+
+    it "simulate_index_template and simulate_template use POST" do
+      client.indices.simulate_index_template({:name => "idx-1"})
+      client.recorder.last.method.should eq "POST"
+      client.recorder.last.path.should eq "_index_template/_simulate_index/idx-1"
+      client.indices.simulate_template({:name => "t1"})
+      client.recorder.last.method.should eq "POST"
+      client.recorder.last.path.should eq "_index_template/_simulate/t1"
+    end
+
+    it "percent-encodes the template name" do
+      client.indices.delete_index_template({:name => "../x?y#z"})
+      client.recorder.last.path.should eq "_index_template/..%2Fx%3Fy%23z"
+    end
+  end
+
+  # Path escaping of index/id values, see #30.
   describe "data streams" do
     it "percent-encodes names, keeps commas and wildcards, rejects dot segments" do
       client.indices.delete_data_stream({:name => "a/b?c#d,logs-*"})
@@ -223,32 +269,32 @@ describe "Request construction (fake transport)" do
       client.recorder.last.path.should eq "my-index_1/_all/doc-1"
     end
 
-    pending "percent-encodes a space in an index name (get)" do
+    it "percent-encodes a space in an index name (get)" do
       client.get({:index => "my index", :id => "1"})
       client.recorder.last.path.should eq "my%20index/_all/1"
     end
 
-    pending "percent-encodes a slash in a document id (get)" do
+    it "percent-encodes a slash in a document id (get)" do
       client.get({:index => "myindex", :id => "a/b"})
       client.recorder.last.path.should eq "myindex/_all/a%2Fb"
     end
 
-    pending "percent-encodes index and id on delete" do
+    it "percent-encodes index and id on delete" do
       client.delete({:index => "my index", :type => "mytype", :id => "a/b"})
       client.recorder.last.path.should eq "my%20index/mytype/a%2Fb"
     end
 
-    pending "percent-encodes index and id on index" do
+    it "percent-encodes index and id on index" do
       client.index({:index => "my index", :type => "mytype", :id => "a/b", :body => {"a" => "b"}})
       client.recorder.last.path.should eq "my%20index/mytype/a%2Fb"
     end
 
-    pending "percent-encodes the index name on indices.create" do
+    it "percent-encodes the index name on indices.create" do
       client.indices.create({:index => "my index"})
       client.recorder.last.path.should eq "my%20index"
     end
 
-    pending "percent-encodes the index name on search" do
+    it "percent-encodes the index name on search" do
       client.search({:index => "a/b", :q => ""})
       client.recorder.last.path.should eq "a%2Fb/_search"
     end
