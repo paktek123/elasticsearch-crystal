@@ -140,6 +140,17 @@ describe "Request construction (fake transport)" do
   end
 
   describe "data streams" do
+    it "percent-encodes names, keeps commas and wildcards, rejects dot segments" do
+      client.indices.delete_data_stream({:name => "a/b?c#d,logs-*"})
+      client.recorder.last.path.should eq "_data_stream/a%2Fb%3Fc%23d,logs-*"
+      client.indices.get_data_stream({:name => "x y,z"})
+      client.recorder.last.path.should eq "_data_stream/x%20y,z"
+      client.indices.promote_data_stream({:name => "a/b"})
+      client.recorder.last.path.should eq "_data_stream/_promote/a%2Fb"
+      expect_raises(ArgumentError) { client.indices.delete_data_stream({:name => ".."}) }
+      expect_raises(ArgumentError) { client.indices.create_data_stream({:name => "."}) }
+    end
+
     it "creates with PUT _data_stream/<name>" do
       client.indices.create_data_stream({:name => "logs-app"})
       r = client.recorder.last

@@ -1,4 +1,4 @@
-require "../../spec_helper"
+require "../../spec_helper_base"
 
 module TypedResponsesSpec
   record Book, title : String, pages : Int32 do

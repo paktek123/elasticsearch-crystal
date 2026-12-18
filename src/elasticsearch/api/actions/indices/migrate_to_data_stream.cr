@@ -25,7 +25,7 @@ module Elasticsearch
           ]
 
           method = "POST"
-          path = Utils.__pathify "_data_stream", "_migrate", Utils.__escape(arguments[:name])
+          path = Utils.__pathify "_data_stream", "_migrate", Utils.__encode_name_list(arguments[:name])
           params = Utils.__validate_and_extract_params arguments, valid_params, [:name]
           body = nil
 

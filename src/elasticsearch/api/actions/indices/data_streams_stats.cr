@@ -23,7 +23,7 @@ module Elasticsearch
           ]
 
           method = "GET"
-          path = Utils.__pathify "_data_stream", Utils.__listify(arguments[:name]), "_stats"
+          path = Utils.__pathify "_data_stream", Utils.__encode_name_list(arguments[:name]), "_stats"
           params = Utils.__validate_and_extract_params arguments, valid_params, [:name]
           body = nil
 

@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Actions: Info: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Show cluster info" do
           subject.info
