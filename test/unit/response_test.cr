@@ -1,5 +1,5 @@
 require "http/server"
-require "../spec_helper"
+require "../spec_helper_base"
 
 alias ESResponse = Elasticsearch::API::Common::Response
 
