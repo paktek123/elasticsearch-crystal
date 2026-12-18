@@ -14,7 +14,7 @@ module Elasticsearch
           if !arguments.has_key?(:id)
             raise ArgumentError.new("Required argument 'id' missing")
           end
-          if arguments[:id].as(String).matches?(/[\/?#]/)
+          if arguments[:id].as(String).matches?(/[\/?#]|\A\.\.?\z/)
             raise ArgumentError.new("Invalid argument 'id'")
           end
           valid_params = [
@@ -22,7 +22,7 @@ module Elasticsearch
             :wait_for_completion_timeout,
           ]
           method = "GET"
-          path = Utils.__pathify "_eql/search", Utils.__escape(arguments[:id].as(String))
+          path = Utils.__pathify "_eql/search", URI.encode_path_segment(arguments[:id].as(String))
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
