@@ -18,9 +18,9 @@ module Elasticsearch
           if supported
             subject.indices.delete({:index => "esql_test"})
             subject.indices.create({:index => "esql_test"})
-            subject.index({:index => "esql_test", :id => "1", :body => {"name" => "a", "n" => 1}})
-            subject.index({:index => "esql_test", :id => "2", :body => {"name" => "a", "n" => 2}})
-            subject.index({:index => "esql_test", :id => "3", :body => {"name" => "b", "n" => 5}})
+            subject.index({:index => "esql_test", :type => "_doc", :id => "1", :body => {"name" => "a", "n" => 1}})
+            subject.index({:index => "esql_test", :type => "_doc", :id => "2", :body => {"name" => "a", "n" => 2}})
+            subject.index({:index => "esql_test", :type => "_doc", :id => "3", :body => {"name" => "b", "n" => 5}})
             subject.indices.refresh({:index => "esql_test"})
           end
         end

@@ -11,7 +11,7 @@ module Elasticsearch
       #
       def self.to_hashes(response : JSON::Any) : Array(Hash(String, JSON::Any))
         unless response.as_h?.try(&.has_key?("columns")) && response["values"]?
-          raise ArgumentError.new("Not an ES|QL result: expected 'columns' and 'values' in the response, got #{response.to_json}")
+          raise ArgumentError.new("Not an ES|QL result: expected 'columns' and 'values' in the response, got #{response.raw.class} with keys: #{response.as_h?.try(&.keys.join(", ")) || "none"}")
         end
         names = response["columns"].as_a.map { |column| column["name"].as_s }
         response["values"].as_a.map do |row|

@@ -124,6 +124,15 @@ module Elasticsearch
       # @see http://www.elasticsearch.org/guide/reference/api/search/request-body/
       #
       def search(arguments = {} of Symbol => String)
+        __search_response(arguments).body
+      end
+
+      # Same as `search`, but returns the full `Response` (status, headers, body, warnings).
+      def search_with_meta(arguments = {} of Symbol => String) : Common::Response
+        __search_response(arguments)
+      end
+
+      private def __search_response(arguments) : Common::Response
         arguments[:index] = "_all" if !(arguments.has_key?(:index))
 
         valid_params = [
@@ -208,7 +217,7 @@ module Elasticsearch
         # FIX: Unescape the `filter_path` parameter due to __listify default behavior. Investigate.
         params[:filter_path] = HTML.unescape(params[:filter_path].as(String)) if params.has_key?(:filter_path)
 
-        perform_request(method, path, params, body).body
+        perform_request(method, path, params, body)
       end
     end
   end
