@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
+- `sql` namespace: `client.sql.query`, `clear_cursor`, `translate`, `get_async`, `get_async_status` and `delete_async`. Non-JSON formats (csv, txt, ...) return the raw response body String.
 - Data stream APIs: `indices.create_data_stream`, `get_data_stream`, `delete_data_stream`,
   `data_streams_stats`, `migrate_to_data_stream`, `promote_data_stream` and `modify_data_stream`.
 - `open_point_in_time` and `close_point_in_time` APIs (#20). `search` can now be called without an index when the body contains `pit`.

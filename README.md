@@ -131,6 +131,19 @@ The client currently speaks plain `http://` only (TLS is tracked in #15), so the
 
 For more example see under the `test` folder
 
+## Supported APIs
+
+In addition to the core, `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks` APIs:
+
+- `sql`: `query`, `clear_cursor`, `translate`, `get_async`, `get_async_status`, `delete_async`
+
+```
+client.sql.query({:body => {"query" => "SELECT * FROM my_index", "fetch_size" => 10}})
+
+# formats other than json (csv, txt, tsv) return the raw body String
+client.sql.query({:format => "csv", :body => {"query" => "SELECT * FROM my_index"}})
+```
+
 ## Authentication
 
 Credentials are sent in the `Authorization` header. Only one auth option can be set at a time, otherwise an `ArgumentError` is raised.

@@ -44,6 +44,7 @@ module Elasticsearch
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::SQL
       include Elasticsearch::API::Esql
 
       # Read-only copy of the settings with credentials redacted. The client reads
@@ -88,6 +89,10 @@ module Elasticsearch
 
       def snapshot
         @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+      end
+
+      def sql
+        @sql ||= Elasticsearch::API::SQL::SQLClient.new @settings
       end
 
       def tasks
