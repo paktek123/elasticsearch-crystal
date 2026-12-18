@@ -61,7 +61,7 @@ module Elasticsearch
         if string.strip.empty? || string == "." || string == ".."
           raise ArgumentError.new("Invalid value for '#{name}'")
         end
-        URI.encode_path_segment(string)
+        URI.encode_www_form(string, space_to_plus: false)
       end
 
       def __sort_booleans(arg_hash)

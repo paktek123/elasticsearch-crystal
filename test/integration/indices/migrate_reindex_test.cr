@@ -11,13 +11,9 @@ module Elasticsearch
       context "Indices: migrate reindex APIs (integration): " do
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
-        supported = begin
-          info = JSON.parse(subject.info.to_s)
-          parts = info["version"]["number"].as_s.split('.').map { |x| x.to_i? || 0 }
-          parts[0] > 8 || (parts[0] == 8 && parts[1] >= 18)
-        rescue
-          false
-        end
+        # A version that cannot be read raises here, so a broken setup fails loudly
+        # instead of silently skipping the examples.
+        supported = Elasticsearch::Test.es_version?(">= 8.18")
 
         cleanup = -> {
           subject.perform_request("DELETE", "_data_stream/test-migrate-ds")
