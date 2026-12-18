@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Cat: Tasks: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "help" do
           subject.cat.tasks({:help => true}).as(String).should match /transport/
