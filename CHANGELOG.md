@@ -7,7 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- `client.indices.split`, `client.indices.clone`, `client.indices.add_block` and `client.indices.resolve_index` (#43). `add_block` takes a single index name: wildcards, `_all` and lists are rejected on purpose.
+
+- Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
+- `search_with_meta`, `get_with_meta`, `index_with_meta`, `count_with_meta` and `bulk_with_meta` return a `Response` with `status`, `headers`, `body` and `warnings`; the plain actions keep their return types. `Elasticsearch::API::Common::Response` now holds JSON and non-JSON bodies, and `JsonResponse` is kept as an alias of it. Deprecation warnings are logged via `Elasticsearch::Log`.
+- `client.indices.split`, `client.indices.clone`, `client.indices.add_block` and `client.indices.resolve_index` (#43). `add_block` takes concrete index names (a comma-separated list is fine): wildcards and `_all` are rejected on purpose.
 - Opt-in typed responses (first slice): `Elasticsearch::Types::SearchResponse(T)`, `GetResponse(T)`, `IndexResponse`, `CountResponse` and `BulkResponse` (`JSON::Serializable`, unknown fields tolerated), with `search_as`, `get_as`, `index_as`, `count_as` and `bulk_as` client methods. Existing return types are unchanged.
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
 - `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.
@@ -20,7 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- PUT requests no longer send path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) as query params, so `put_alias`, `put_settings` and similar calls with a `:body` work again.
+- Responses without a `Content-Type` header no longer raise `KeyError`.
+- PUT requests no longer send path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) as query params, so query params such as `master_timeout` are sent on PUT without leaking the body or path arguments into the URL.
 - PUT requests now send their query params (they were silently dropped, e.g. `timeout` and `wait_for_active_shards` on `indices.split`).
 - Docs workflow uses the same pinned `install-crystal` and `checkout` (without persisted credentials) as CI, and pins `upload-pages-artifact` v5.0.0 and `deploy-pages` v5.0.1 by commit SHA.
 - `cat.templates` puts `:name` in the URL path.

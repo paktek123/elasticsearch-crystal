@@ -44,6 +44,15 @@ module Elasticsearch
       # @see http://elasticsearch.org/guide/reference/api/count/
       #
       def count(arguments = {} of Symbol => String)
+        __count_response(arguments).body
+      end
+
+      # Same as `count`, but returns the full `Response` (status, headers, body, warnings).
+      def count_with_meta(arguments = {} of Symbol => String) : Common::Response
+        __count_response(arguments)
+      end
+
+      private def __count_response(arguments) : Common::Response
         valid_params = [
           :ignore_unavailable,
           :allow_no_indices,
@@ -73,7 +82,7 @@ module Elasticsearch
 
         params = Utils.__validate_and_extract_params arguments, valid_params
 
-        perform_request(method, path, params, body).body
+        perform_request(method, path, params, body)
       end
     end
   end

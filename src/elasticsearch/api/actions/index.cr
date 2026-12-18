@@ -70,6 +70,15 @@ module Elasticsearch
       # @see http://elasticsearch.org/guide/reference/api/index_/
       #
       def index(arguments = {} of Symbol => String)
+        __index_response(arguments).body
+      end
+
+      # Same as `index`, but returns the full `Response` (status, headers, body, warnings).
+      def index_with_meta(arguments = {} of Symbol => String) : Common::Response
+        __index_response(arguments)
+      end
+
+      private def __index_response(arguments) : Common::Response
         if !arguments.has_key?(:type) || !arguments.has_key?(:index)
           raise ArgumentError.new("Required argument 'type' or 'index' missing")
         end
@@ -104,7 +113,7 @@ module Elasticsearch
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = arguments[:body]
 
-        perform_request(method, path, params, body).body
+        perform_request(method, path, params, body)
       end
     end
   end

@@ -1,4 +1,4 @@
-require "../spec_helper"
+require "../spec_helper_base"
 require "./support/fake_transport"
 
 describe "Indices resize and block APIs: argument validation" do
