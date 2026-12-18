@@ -100,6 +100,29 @@ The client currently speaks plain `http://` only (TLS is tracked in #15), so the
 
 For more example see under the `test` folder
 
+## Authentication
+
+Credentials are sent in the `Authorization` header. Only one auth option can be set at a time, otherwise an `ArgumentError` is raised.
+
+```crystal
+# API key (already encoded, as returned by Elasticsearch)
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :api_key => "VnVhQ2ZHY0JDZGJrUW0tZTVhT3g6dWkybHAyYXhUTm1zeWFrdzl0dk5udw=="})
+
+# API key id and key; the client base64-encodes "id:api_key"
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :api_key_id => "VuaCfGcBCdbkQm-e5aOx", :api_key => "ui2lp2axTNmsyakw9tvNnw"})
+
+# Bearer token (service account or OAuth token)
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :bearer_token => "my-token"})
+
+# Elastic Cloud ID: host and port are decoded from it and https is always used.
+# Do not combine with :host.
+client = Elasticsearch::API::Client.new({:cloud_id => "name:YmFyLmNsb3VkLmVzLmlvJGFiYzEyMyQ0NTY3ODk="})
+```
+
+A port in the Cloud ID (`host:9243$es_uuid$kibana_uuid`) is honoured, otherwise 443 is used. Combine `:cloud_id` with `:api_key` for Elastic Cloud.
+
+When credentials are set the client uses https by default (`:scheme => "https"`). Sending them over plain http raises `ArgumentError` unless you set `:scheme => "http"` and `:allow_insecure_auth => true` explicitly. `inspect`, `to_s` and `client.settings` redact `:api_key`, `:bearer_token`, `:password`, the values of `:headers` and credentials in a `:url`.
+
 ## Typed responses
 
 Existing methods keep returning `JSON::Any`. For typed access, use the opt-in `*_as` methods, which parse into `Elasticsearch::Types` structs (`JSON::Serializable`). Unknown fields are tolerated, so newer Elasticsearch versions do not break parsing.

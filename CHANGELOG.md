@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Transport: client `:headers` setting, per-request `headers` argument to `perform_request`, and per-request `:opaque_id` (sent as `X-Opaque-Id`, never in the query string) with optional `:opaque_id_prefix` setting.
 - Default `User-Agent` and `x-elastic-client-meta` headers (disable the latter with `:enable_meta_header => false`).
 - Header names and values containing CR or LF are rejected with `ArgumentError`.
+- `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. `:scheme` setting (`"http"` or `"https"`); with credentials set it defaults to https, and plain http requires `:allow_insecure_auth => true` (#16).
 
 ### Fixed
 
@@ -33,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `Client#settings` now returns a read-only copy with credentials redacted instead of the raw settings hash; settings are read once at construction, so changing them afterwards has no effect.
 - **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST, and `:body` is never sent in the query string for any method.
 - Transport: `DELETE` requests now forward a non-empty request body.
 - `clear_scroll` always sends the scroll IDs in the request body (`DELETE /_search/scroll`) and no longer puts them in the URL path; `:scroll_id` accepts a String, a comma-separated String or an Array(String).
