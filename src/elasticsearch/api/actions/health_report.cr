@@ -29,7 +29,7 @@ module Elasticsearch
         feature = args.delete(:feature) || ""
 
         method = "GET"
-        path = Utils.__pathify("_health_report", Utils.__listify(Utils.__list_argument(feature)))
+        path = Utils.__pathify("_health_report", Utils.__encode_name_list(Utils.__list_argument(feature)))
         validated = Utils.__validate_and_extract_params args, valid_params
 
         # Send explicit strings in a separate hash: perform_request serializes boolean

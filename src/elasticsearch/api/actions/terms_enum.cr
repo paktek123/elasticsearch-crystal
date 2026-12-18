@@ -22,7 +22,7 @@ module Elasticsearch
         raise ArgumentError.new("Required argument 'body' missing") unless arguments.has_key?(:body)
 
         args = arguments.dup
-        path = Utils.__pathify(Utils.__listify(Utils.__list_argument(args[:index])), "_terms_enum")
+        path = Utils.__pathify(Utils.__encode_name_list(Utils.__list_argument(args[:index])), "_terms_enum")
         body = args[:body]
 
         # No API-specific query params; only the common ones (filter_path, pretty, human, ...).

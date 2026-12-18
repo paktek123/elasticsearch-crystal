@@ -46,7 +46,7 @@ module Elasticsearch
         index_param = args[:index]? || ""
         body = args.has_key?(:body) ? args[:body] : nil
 
-        path = Utils.__pathify(Utils.__listify(Utils.__list_argument(index_param)), "_field_caps")
+        path = Utils.__pathify(Utils.__encode_name_list(Utils.__list_argument(index_param)), "_field_caps")
         validated = Utils.__validate_and_extract_params args, valid_params
         validated.delete(:body)
         validated.delete(:index)

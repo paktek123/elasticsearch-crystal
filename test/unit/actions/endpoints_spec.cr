@@ -180,6 +180,16 @@ describe "Request construction (fake transport)" do
   end
 
   describe "field_caps" do
+    it "percent-encodes index names, keeps commas and wildcards, rejects dot segments" do
+      client.field_caps({:index => "a/b?c,logs-*", :fields => "*"})
+      client.recorder.last.path.should eq "a%2Fb%3Fc,logs-*/_field_caps"
+      client.terms_enum({:index => "x y", :body => {"field" => "f"}})
+      client.recorder.last.path.should eq "x%20y/_terms_enum"
+      client.health_report({:feature => "a/b"})
+      client.recorder.last.path.should eq "_health_report/a%2Fb"
+      expect_raises(ArgumentError) { client.field_caps({:index => "..", :fields => "*"}) }
+    end
+
     it "GETs <index>/_field_caps with fields as a param" do
       client.field_caps({:index => "i", :fields => "*"})
       r = client.recorder.last
