@@ -1,5 +1,5 @@
 require "http/server"
-require "../spec_helper"
+require "../spec_helper_base"
 
 # Unit specs: a local HTTP::Server records the headers it receives. No Elasticsearch needed.
 module HeadersTestHelper
