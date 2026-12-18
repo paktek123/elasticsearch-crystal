@@ -1,14 +1,6 @@
-require "../src/elasticsearch/api"
-require "spec"
-require "json"
-require "yaml"
+# Integration specs: shared helpers plus cluster hooks (wait before the suite, wipe after
+# each spec). Offline specs must require spec_helper_base instead, so they never touch a cluster.
+require "./spec_helper_base"
 
-module Elasticsearch
-  module Test
-    class Client < Elasticsearch::API::Client
-      def initialize(@settings : Hash(Symbol, Int32 | String))
-        super
-      end
-    end
-  end
-end
+Spec.before_suite { Elasticsearch::Test.wait_for_cluster }
+Spec.after_each { Elasticsearch::Test.wipe_cluster }

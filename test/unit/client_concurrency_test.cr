@@ -1,4 +1,4 @@
-require "../spec_helper"
+require "../spec_helper_base"
 require "http/server"
 
 # Unit specs: no Elasticsearch needed. A local HTTP::Server on an ephemeral
@@ -19,14 +19,17 @@ private def with_stub_server(&)
 end
 
 describe "Elasticsearch::API::Client sharing" do
-  it "builds namespace clients eagerly and returns the same instance" do
+  it "builds namespace clients eagerly in initialize" do
     client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+    # Read the instance variables before any accessor could memoize them.
+    client.@cat.should_not be_nil
+    client.@cluster.should_not be_nil
+    client.@indices.should_not be_nil
+    client.@ingest.should_not be_nil
+    client.@nodes.should_not be_nil
+    client.@snapshot.should_not be_nil
+    client.@tasks.should_not be_nil
     client.cat.should be(client.cat)
-    client.cluster.should be(client.cluster)
-    client.indices.should be(client.indices)
-    client.ingest.should be(client.ingest)
-    client.nodes.should be(client.nodes)
-    client.snapshot.should be(client.snapshot)
     client.tasks.should be(client.tasks)
   end
 
@@ -38,20 +41,27 @@ describe "Elasticsearch::API::Client sharing" do
     client.settings[:host].should eq("localhost")
     client.settings[:port].should eq(9200)
     client.cat.@settings[:host].should eq("localhost")
-    client.settings.should_not be(settings)
+  end
+
+  it "returns a copy from #settings, so mutating it changes neither the client nor its namespaces" do
+    client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+    client.settings[:host] = "mutated"
+    client.settings[:host].should eq("localhost")
+    client.cat.@settings[:host].should eq("localhost")
+    client.settings.same?(client.settings).should be_false
   end
 
   it "serves concurrent requests from many fibers sharing one client" do
     with_stub_server do |port|
       client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
       n = 20
-      done = Channel(Int32).new(n)
+      done = Channel(Bool).new(n)
       n.times do
         spawn do
-          done.send client.cat.indices.to_s.includes?("ok") ? 200 : 500
+          done.send client.cat.indices.as(JSON::Any)["ok"].as_bool
         end
       end
-      n.times { done.receive.should eq(200) }
+      n.times { done.receive.should be_true }
     end
   end
 
@@ -61,13 +71,13 @@ describe "Elasticsearch::API::Client sharing" do
         client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
         n = 20
         context = Fiber::ExecutionContext::Parallel.new("es-spec", 4)
-        done = Channel(Int32).new(n)
+        done = Channel(Bool).new(n)
         n.times do
           context.spawn do
-            done.send client.cat.indices.to_s.includes?("ok") ? 200 : 500
+            done.send client.cat.indices.as(JSON::Any)["ok"].as_bool
           end
         end
-        n.times { done.receive.should eq(200) }
+        n.times { done.receive.should be_true }
       end
     end
   {% end %}

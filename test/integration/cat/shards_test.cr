@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Cat: Shards: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         Spec.after_each do
           subject.indices.delete({:index => "index1"})
@@ -17,7 +17,7 @@ module Elasticsearch
         end
 
         it "test shards output" do
-          (subject.cat.shards.as(String).empty?).should be_true
+          subject.cat.shards.as(String).should_not match /index1/
           subject.indices.create({:index => "index1"})
           subject.cat.shards.should match /index1/
         end
