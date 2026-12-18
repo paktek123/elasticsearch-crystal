@@ -1,4 +1,4 @@
-require "../spec_helper"
+require "../spec_helper_base"
 
 module Elasticsearch
   module Test
@@ -8,8 +8,8 @@ module Elasticsearch
       property last_path : String = ""
       property last_params = {} of String => String
 
-      def initialize(@settings : Hash(Symbol, Int32 | String))
-        super
+      def initialize(settings : Hash)
+        super(settings)
       end
 
       def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
@@ -32,6 +32,15 @@ module Elasticsearch
           subject.last_method.should eq("GET")
           subject.last_path.should eq("_reindex/node1%3A42")
           subject.last_params.should eq({"wait_for_completion" => "true", "timeout" => "10s"})
+        end
+
+        it "rejects a blank or dot task_id instead of calling another endpoint" do
+          ["", "  ", ".", ".."].each do |bad|
+            expect_raises(ArgumentError) { subject.get_reindex({:task_id => bad}) }
+            expect_raises(ArgumentError) { subject.cancel_reindex({:task_id => bad}) }
+          end
+          expect_raises(ArgumentError) { subject.get_reindex }
+          expect_raises(ArgumentError) { subject.cancel_reindex }
         end
 
         it "get_reindex URL-escapes task_id" do
