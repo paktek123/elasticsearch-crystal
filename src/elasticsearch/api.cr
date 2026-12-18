@@ -40,11 +40,17 @@ module Elasticsearch
       include Elasticsearch::API::Nodes
       include Elasticsearch::API::Indices
       include Elasticsearch::API::Ingest
+      include Elasticsearch::API::Security
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::Esql
 
-      property :settings
+      # Read-only copy of the settings with credentials redacted. The client reads
+      # its settings once at construction, so changing them afterwards has no effect.
+      def settings
+        Elasticsearch::API::Auth.redact(@settings)
+      end
 
       # The serializer class
       #
@@ -60,6 +66,10 @@ module Elasticsearch
         @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
       end
 
+      def esql
+        @esql ||= Elasticsearch::API::Esql::EsqlClient.new @settings
+      end
+
       def indices
         @indices ||= Elasticsearch::API::Indices::IndicesClient.new @settings
       end
@@ -70,6 +80,10 @@ module Elasticsearch
 
       def nodes
         @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings
+      end
+
+      def security
+        @security ||= Elasticsearch::API::Security::SecurityClient.new @settings
       end
 
       def snapshot
