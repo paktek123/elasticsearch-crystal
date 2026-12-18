@@ -186,27 +186,21 @@ module Elasticsearch
             post_data = nil
           end
 
-          if method == "GET"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
-          elsif method == "POST"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            endpoint += "?#{final_params}" if !final_params.empty?
-            response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
-          elsif method == "PUT"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
-          elsif method == "DELETE"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
+          # Work out the request target and body; the request itself runs on a pooled connection.
+          target = "/#{path}"
+          case method.to_s
+          when "GET"
+            target += "?#{final_params}" if !final_params.empty?
+          when "POST"
+            target += "?#{final_params}" if !final_params.empty?
+          when "DELETE"
+            target += "?#{final_params}" if !final_params.empty?
             # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
             # so existing DELETE actions keep sending body-less requests).
-            delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
-            response = HTTP::Client.delete(url: endpoint, body: delete_body, headers: request_headers)
-          elsif method == "HEAD"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
-            response = HTTP::Client.head(url: endpoint, headers: request_headers)
+            post_data = nil if post_data == "{}"
+          when "HEAD"
+            post_data = nil
           end
-          post_data = nil if method == "DELETE" || method == "HEAD"
 
           result = exchange(method.to_s, target, request_headers, post_data, request_timeout)
 
