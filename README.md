@@ -62,6 +62,18 @@ page = client.search({:body => body}).as(JSON::Any)
 client.close_point_in_time({:body => {"id" => pit_id}})
 ```
 
+### Index templates
+
+Composable index templates (Elasticsearch 7.8+) are the replacement for the legacy `indices.put_template` family (`/_template`), which is deprecated.
+
+```
+client.indices.put_index_template({:name => "logs", :body => {"index_patterns" => ["logs-*"], "template" => {"settings" => {"number_of_shards" => 1}}}})
+client.indices.get_index_template({:name => "logs"})
+client.indices.exists_index_template({:name => "logs"})
+client.indices.simulate_index_template({:name => "logs-2024"})
+client.indices.delete_index_template({:name => "logs"})
+```
+
 ### Response metadata
 
 By default actions return only the response body. The `search`, `get`, `index`, `count`

@@ -1,4 +1,4 @@
-require "html"
+require "uri"
 
 module Elasticsearch
   module API
@@ -14,7 +14,7 @@ module Elasticsearch
       # @api private
       def __escape(string)
         return string if string == '*'
-        HTML.escape(string.to_s)
+        URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
       # Percent-encode a data stream name or a comma-separated list of names for use in a
