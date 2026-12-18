@@ -299,4 +299,101 @@ describe "Request construction (fake transport)" do
       client.recorder.last.path.should eq "a%2Fb/_search"
     end
   end
+
+  describe "field_caps" do
+    it "percent-encodes index names, keeps commas and wildcards, rejects dot segments" do
+      client.field_caps({:index => "a/b?c,logs-*", :fields => "*"})
+      client.recorder.last.path.should eq "a%2Fb%3Fc,logs-*/_field_caps"
+      client.terms_enum({:index => "x y", :body => {"field" => "f"}})
+      client.recorder.last.path.should eq "x%20y/_terms_enum"
+      client.health_report({:feature => "a/b"})
+      client.recorder.last.path.should eq "_health_report/a%2Fb"
+      expect_raises(ArgumentError) { client.field_caps({:index => "..", :fields => "*"}) }
+    end
+
+    it "GETs <index>/_field_caps with fields as a param" do
+      client.field_caps({:index => "i", :fields => "*"})
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "i/_field_caps"
+      r.params["fields"].should eq "*"
+    end
+
+    it "compiles and joins a lone Array(String) value" do
+      args = {:fields => ["a", "b"]}
+      client.field_caps(args)
+      client.recorder.last.path.should eq "_field_caps"
+      client.recorder.last.params["fields"].should eq "a,b"
+      args.should eq({:fields => ["a", "b"]})
+    end
+
+    it "sends a body with GET" do
+      client.field_caps({:index => "i", :body => {"index_filter" => {"match_all" => {} of String => String}}})
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.body.should eq %({"index_filter":{"match_all":{}}})
+    end
+
+    it "accepts a list of indices and does not mutate the caller's hash" do
+      args = {:index => ["a", "b"], :fields => "*"}
+      client.field_caps(args)
+      client.recorder.last.path.should eq "a,b/_field_caps"
+      client.recorder.last.params.has_key?("index").should be_false
+      args.has_key?(:index).should be_true
+    end
+  end
+
+  describe "terms_enum" do
+    it "GETs <index>/_terms_enum with the body" do
+      client.terms_enum({:index => "i", :body => {"field" => "tags", "string" => "ki"}})
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "i/_terms_enum"
+      r.body.should eq %({"field":"tags","string":"ki"})
+    end
+
+    it "accepts an Array(String) index" do
+      client.terms_enum({:index => ["a", "b"], :body => {"field" => "tags"}})
+      client.recorder.last.path.should eq "a,b/_terms_enum"
+    end
+
+    it "passes common params through" do
+      client.terms_enum({:index => "i", :pretty => true, :filter_path => "terms", :body => {"field" => "tags"}})
+      client.recorder.last.params["filter_path"].should eq "terms"
+      client.recorder.last.params.has_key?("pretty").should be_true
+    end
+
+    it "requires index and body" do
+      expect_raises(ArgumentError) { client.terms_enum({:body => {"field" => "tags"}}) }
+      expect_raises(ArgumentError) { client.terms_enum({:index => "i"}) }
+    end
+  end
+
+  describe "health_report" do
+    it "GETs _health_report" do
+      client.health_report
+      client.recorder.last.method.should eq "GET"
+      client.recorder.last.path.should eq "_health_report"
+    end
+
+    it "sends verbose=false explicitly (Hash(Symbol, Bool) compiles)" do
+      client.health_report({:verbose => false})
+      client.recorder.last.params["verbose"].should eq "false"
+    end
+
+    it "accepts an Int value (Hash(Symbol, Int32) compiles)" do
+      client.health_report({:size => 10})
+      client.recorder.last.params["size"].should eq "10"
+    end
+
+    it "puts the feature in the path and accepts a list" do
+      client.health_report({:feature => "disk", :verbose => false, :size => 10})
+      r = client.recorder.last
+      r.path.should eq "_health_report/disk"
+      r.params["verbose"].should eq "false"
+      r.params["size"].should eq "10"
+      client.health_report({:feature => ["disk", "ilm"]})
+      client.recorder.last.path.should eq "_health_report/disk,ilm"
+    end
+  end
 end

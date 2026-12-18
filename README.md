@@ -159,6 +159,19 @@ The client currently speaks plain `http://` only (TLS is tracked in #15), so the
 
 For more example see under the `test` folder
 
+## Additional root-level APIs
+
+```crystal
+# Field capabilities (ES 7.x, 8.x, 9.x)
+client.field_caps({:index => "myindex", :fields => "*"})
+
+# Terms enumeration / autocomplete (ES 7.14+)
+client.terms_enum({:index => "myindex", :body => {"field" => "tags", "string" => "ki"}})
+
+# Cluster health report (ES 8.7+)
+client.health_report({:feature => "disk", :verbose => false})
+```
+
 ## Authentication
 
 Credentials are sent in the `Authorization` header. Only one auth option can be set at a time, otherwise an `ArgumentError` is raised.

@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
+- `field_caps` action (`GET /{index}/_field_caps`).
+- `terms_enum` action (`GET /{index}/_terms_enum`, Elasticsearch 7.14+).
+- `health_report` action (`GET /_health_report/{feature}`, Elasticsearch 8.7+).
 - Composable index template APIs: `indices.put_index_template`, `get_index_template`, `delete_index_template`, `exists_index_template`, `simulate_index_template`, `simulate_template` (#25).
 - Data stream APIs: `indices.create_data_stream`, `get_data_stream`, `delete_data_stream`,
   `data_streams_stats`, `migrate_to_data_stream`, `promote_data_stream` and `modify_data_stream`.

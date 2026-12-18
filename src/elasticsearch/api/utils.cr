@@ -100,6 +100,18 @@ module Elasticsearch
           .squeeze('/')
       end
 
+      # Turn a list-like argument (a String, or an Array of Strings) into a
+      # comma-separated String; anything else (e.g. a missing value) is "".
+      #
+      # @api private
+      def __list_argument(value) : String
+        case value
+        when String then value
+        when Array  then value.join(",")
+        else             ""
+        end
+      end
+
       # Convert an array of payloads into Elasticsearch `header\ndata` format
       #
       # Supports various different formats of the payload: Array of Strings, Header/Data pairs,
