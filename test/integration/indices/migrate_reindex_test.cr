@@ -26,7 +26,7 @@ module Elasticsearch
           cleanup.call
           begin
             subject.indices.create({:index => "test-create-from-src"})
-            res = JSON.parse(subject.indices.create_from({:source => "test-create-from-src", :dest => "test-create-from-dest"}).to_s)
+            res = subject.indices.create_from({:source => "test-create-from-src", :dest => "test-create-from-dest"}).as(JSON::Any)
             res["acknowledged"].as_bool.should be_true
           ensure
             cleanup.call
@@ -39,15 +39,15 @@ module Elasticsearch
           begin
             subject.perform_request("PUT", "_index_template/test-migrate-template", {} of String => String, {"index_patterns" => ["test-migrate-ds"], "data_stream" => {} of String => String, "priority" => 500})
             subject.perform_request("PUT", "_data_stream/test-migrate-ds")
-            subject.index({:index => "test-migrate-ds", :body => {"@timestamp" => "2026-01-01T00:00:00Z", "message" => "hi"}, :op_type => "create", :refresh => true})
+            subject.index({:index => "test-migrate-ds", :type => "_doc", :body => {"@timestamp" => "2026-01-01T00:00:00Z", "message" => "hi"}, :op_type => "create", :refresh => true})
 
-            started = JSON.parse(subject.indices.migrate_reindex({:body => {"source" => {"index" => "test-migrate-ds"}, "mode" => "upgrade"}}).to_s)
+            started = subject.indices.migrate_reindex({:body => {"source" => {"index" => "test-migrate-ds"}, "mode" => "upgrade"}}).as(JSON::Any)
             started["acknowledged"].as_bool.should be_true
 
-            status = JSON.parse(subject.indices.get_migrate_reindex_status({:index => "test-migrate-ds"}).to_s)
+            status = subject.indices.get_migrate_reindex_status({:index => "test-migrate-ds"}).as(JSON::Any)
             status["complete"].as_bool?.should_not be_nil
 
-            cancelled = JSON.parse(subject.indices.cancel_migrate_reindex({:index => "test-migrate-ds"}).to_s)
+            cancelled = subject.indices.cancel_migrate_reindex({:index => "test-migrate-ds"}).as(JSON::Any)
             cancelled["acknowledged"].as_bool.should be_true
           ensure
             cleanup.call
