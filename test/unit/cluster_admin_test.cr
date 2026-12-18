@@ -2,6 +2,8 @@ require "http/server"
 require "../spec_helper"
 
 # Unit specs: a local HTTP::Server records the request. No Elasticsearch needed.
+# This uses a real HTTP::Server instead of support/fake_transport.cr on purpose: the
+# specs exercise the real transport (`perform_request`), including the final URL.
 module ClusterAdminTestHelper
   LAST = [] of {String, String, String}
 
@@ -32,6 +34,16 @@ describe "Cluster and nodes admin APIs (request shape)" do
       resource.should start_with "/_cluster/voting_config_exclusions?"
       resource.should contain "node_names=node-1"
       resource.should contain "timeout=5s"
+    end
+  end
+
+  it "reload_secure_settings sends :body only as the request body, never in the URL" do
+    ClusterAdminTestHelper.with_client do |client|
+      client.nodes.reload_secure_settings({:node_id => "n1", :body => {"secure_settings_password" => "x"}})
+      method, resource, body = ClusterAdminTestHelper::LAST.first
+      method.should eq "POST"
+      resource.should eq "/_nodes/n1/reload_secure_settings"
+      body.should eq %({"secure_settings_password":"x"})
     end
   end
 
