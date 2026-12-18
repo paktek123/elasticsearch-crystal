@@ -1,4 +1,4 @@
-require "../spec_helper"
+require "../spec_helper_base"
 
 # Stubs the helper's network boundary (send_bulk) and records NDJSON bodies.
 class FakeBulkIndexer < Elasticsearch::Helpers::BulkIndexer

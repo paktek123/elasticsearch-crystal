@@ -239,7 +239,7 @@ module Elasticsearch
         settings = @client.settings
         scheme = settings[:scheme]?.try(&.to_s) || "http"
         path = if index = @index
-                 "/#{URI.encode_path_segment(index)}/_bulk"
+                 "/#{URI.encode_www_form(index, space_to_plus: false)}/_bulk"
                else
                  "/_bulk"
                end
