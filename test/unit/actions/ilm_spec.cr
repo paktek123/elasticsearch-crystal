@@ -88,10 +88,15 @@ describe "ILM (fake transport)" do
     expect_raises(ArgumentError) { client.ilm.retry({:index => "a", :timeout => "1s"}) }
   end
 
-  it "migrate_to_data_tiers refuses :dry_run until the transport sends POST query params" do
-    expect_raises(ArgumentError) { client.ilm.migrate_to_data_tiers({:dry_run => true}) }
+  it "migrate_to_data_tiers sends :dry_run and :master_timeout as query params" do
+    client.ilm.migrate_to_data_tiers({:dry_run => "true", :master_timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ilm/migrate_to_data_tiers"
+    r.params["dry_run"].should eq "true"
+    r.params["master_timeout"].should eq "5s"
+    expect_raises(ArgumentError) { client.ilm.migrate_to_data_tiers({:bogus => true}) }
     client.ilm.migrate_to_data_tiers
-    client.recorder.last.method.should eq "POST"
-    client.recorder.last.path.should eq "_ilm/migrate_to_data_tiers"
+    client.recorder.last.params.empty?.should be_true
   end
 end

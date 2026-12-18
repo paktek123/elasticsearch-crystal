@@ -26,7 +26,7 @@ module Elasticsearch
       #
       # @api private
       def __encode_segment(string)
-        URI.encode_path_segment(string.to_s).gsub("%2A", "*")
+        URI.encode_www_form(string.to_s, space_to_plus: false).gsub("%2A", "*")
       end
 
       # Like `__encode_segment` for a name or an array of names; returns a comma-separated list.
