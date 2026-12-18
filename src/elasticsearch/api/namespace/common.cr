@@ -4,6 +4,8 @@ require "../../transport/pool"
 require "../version"
 
 module Elasticsearch
+  Log = ::Log.for("elasticsearch")
+
   module API
     module Common
       module Actions; end
@@ -30,6 +32,9 @@ module Elasticsearch
           :filter_path, # Filter the JSON response
         ]
 
+        # Arguments that only build the URL path; never forwarded as query params on POST
+        POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
+
         HTTP_GET          = "GET"
         HTTP_HEAD         = "HEAD"
         HTTP_POST         = "POST"
@@ -39,19 +44,55 @@ module Elasticsearch
         UNDERSCORE_ALL    = "_all"
       end
 
+      # Raised when a JSON accessor is used on a response whose body is not JSON.
+      class NotJsonError < Exception; end
+
+      # Full response of an API call, returned by the `*_with_meta` actions.
       class Response
-        getter :status, :body, :headers
+        getter status : Int32
+        getter body : JSON::Any | String
+        getter headers : HTTP::Headers
+        getter warnings : Array(String)
 
-        def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
+        def initialize(@status : Int32, @body : JSON::Any | String, @headers : HTTP::Headers)
+          @warnings = Response.parse_warnings(@headers.get?("Warning"))
+        end
+
+        # Extracts the message of each warning in the `Warning` headers
+        # (`299 Elasticsearch-7.10.0-abc "message" "date"`). A header value
+        # folded by a proxy into one comma-separated value yields one entry per warning.
+        def self.parse_warnings(values : Array(String)?) : Array(String)
+          return [] of String if values.nil?
+          warnings = [] of String
+          values.each do |value|
+            found = false
+            value.scan(/\d{3}\s+\S+\s+"((?:[^"\\]|\\.)*)"(?:\s+"(?:[^"\\]|\\.)*")?/) do |m|
+              found = true
+              warnings << m[1].gsub(/\\(.)/, "\\1")
+            end
+            warnings << value unless found
+          end
+          warnings
+        end
+
+        def [](key)
+          json[key]
+        end
+
+        def []?(key)
+          json[key]?
+        end
+
+        private def json : JSON::Any
+          case b = @body
+          when JSON::Any then b
+          else
+            raise NotJsonError.new("Response body is not JSON (status #{@status}, content type #{@headers["Content-Type"]?.inspect})")
+          end
         end
       end
 
-      class JsonResponse
-        getter :status, :body, :headers
-
-        def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
-        end
-      end
+      alias JsonResponse = Response
 
       alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
@@ -125,6 +166,10 @@ module Elasticsearch
               opaque_id ||= v.to_s
               next
             end
+            # :body is sent as the request body, never in the query string
+            next if k.to_s == "body"
+            # On POST, query params are now sent; keep path-only arguments out of them
+            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             if !!v == v
               new_params[k.to_s] = ""
             else
@@ -141,20 +186,38 @@ module Elasticsearch
             post_data = nil
           end
 
-          target = "/#{path}"
-          case method
-          when "GET", "DELETE"
-            target = "#{target}?#{final_params}"
+          if method == "GET"
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
+            response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
+          elsif method == "POST"
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint += "?#{final_params}" if !final_params.empty?
+            response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
+          elsif method == "PUT"
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
+          elsif method == "DELETE"
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
+            # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
+            # so existing DELETE actions keep sending body-less requests).
+            delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
+            response = HTTP::Client.delete(url: endpoint, body: delete_body, headers: request_headers)
+          elsif method == "HEAD"
+            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            response = HTTP::Client.head(url: endpoint, headers: request_headers)
           end
           post_data = nil if method == "DELETE" || method == "HEAD"
 
           result = exchange(method.to_s, target, request_headers, post_data, request_timeout)
 
-          if result.headers["Content-Type"].includes?("application/json") && method != "HEAD"
-            final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
+          content_type = result.headers["Content-Type"]?
+          if content_type && content_type.includes?("application/json") && method != "HEAD"
+            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
+
+          final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response
         end
