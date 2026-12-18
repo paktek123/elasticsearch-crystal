@@ -17,7 +17,7 @@ module Elasticsearch
           end
           valid_params = [:delimiter, :format, :keep_alive, :wait_for_completion_timeout]
           method = "GET"
-          path = Utils.__pathify "_sql/async", URI.encode_path_segment(arguments[:id].as(String))
+          path = Utils.__pathify "_sql/async", URI.encode_www_form(arguments[:id].as(String), space_to_plus: false)
           params = Utils.__validate_and_extract_params arguments, valid_params, [:id]
           body = nil
 
