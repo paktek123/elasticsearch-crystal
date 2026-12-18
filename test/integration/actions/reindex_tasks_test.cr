@@ -32,7 +32,10 @@ module Elasticsearch
               status["completed"].as_bool.should be_false
 
               cancelled = subject.cancel_reindex({:task_id => task_id}).as(JSON::Any)
-              cancelled["error"]?.should be_nil
+              # With wait_for_completion (the default) the response is the cancelled task's
+              # own result, which reports the cancellation as its failure.
+              error = cancelled["error"]?
+              (error.nil? || error.to_json.includes?("task_cancelled_exception")).should be_true
             ensure
               subject.indices.delete({:index => "reindex_src"})
               subject.indices.delete({:index => "reindex_dst"})
