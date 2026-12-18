@@ -100,6 +100,27 @@ The client currently speaks plain `http://` only (TLS is tracked in #15), so the
 
 For more example see under the `test` folder
 
+## API namespaces
+
+Besides the top-level document and search actions, the following namespaces are available on the client:
+`cat`, `cluster`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+
+### EQL (Event Query Language)
+
+Supported on Elasticsearch 8.19.x and 9.x.
+
+```
+# synchronous search (GET /{index}/_eql/search)
+client.eql.search({:index => "events", :body => {"query" => "process where process.name == \"cmd.exe\""}})
+
+# async search: ask for an id, then get / get_status / delete it
+resp = JSON.parse(client.eql.search({:index => "events", :wait_for_completion_timeout => "0s", :keep_on_completion => "true", :body => {"query" => "any where true"}}).to_s)
+id = resp["id"].as_s
+client.eql.get({:id => id})          # GET    /_eql/search/{id}
+client.eql.get_status({:id => id})   # GET    /_eql/search/status/{id}
+client.eql.delete({:id => id})       # DELETE /_eql/search/{id}
+```
+
 ## Typed responses
 
 Existing methods keep returning `JSON::Any`. For typed access, use the opt-in `*_as` methods, which parse into `Elasticsearch::Types` structs (`JSON::Serializable`). Unknown fields are tolerated, so newer Elasticsearch versions do not break parsing.
