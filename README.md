@@ -29,6 +29,37 @@ client.cat.indices
 # For getting back JSON 
 
 client.cat.indices({:format => "json"}).as(JSON::Any)
+
+# data streams (requires a matching index template with `data_stream: {}`)
+client.indices.create_data_stream({:name => "logs-app"})
+client.indices.get_data_stream({:name => "logs-*"})
+client.indices.data_streams_stats({:name => "logs-app"})
+client.indices.delete_data_stream({:name => "logs-app"})
+```
+
+### Point in time (PIT) pagination
+
+Open a PIT, page through results with `search_after`, then close it. When the body
+contains `pit`, `search` is called without an index.
+
+```
+pit = client.open_point_in_time({:index => "my_index", :keep_alive => "1m"}).as(JSON::Any)
+pit_id = pit["id"].as_s
+
+body = {
+  "size"  => 100,
+  "query" => {"match_all" => {} of String => String},
+  "pit"   => {"id" => pit_id, "keep_alive" => "1m"},
+  "sort"  => [{"created_at" => "asc"}, {"_shard_doc" => "asc"}],
+}
+page = client.search({:body => body}).as(JSON::Any)
+
+# next page: pass the sort values of the last hit as `search_after`
+last_sort = page["hits"]["hits"].as_a.last["sort"]
+body["search_after"] = last_sort
+page = client.search({:body => body}).as(JSON::Any)
+
+client.close_point_in_time({:body => {"id" => pit_id}})
 ```
 
 ### Index templates

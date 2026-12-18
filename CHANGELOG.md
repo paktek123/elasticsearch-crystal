@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
 - Composable index template APIs: `indices.put_index_template`, `get_index_template`, `delete_index_template`, `exists_index_template`, `simulate_index_template`, `simulate_template` (#25).
+- Data stream APIs: `indices.create_data_stream`, `get_data_stream`, `delete_data_stream`,
+  `data_streams_stats`, `migrate_to_data_stream`, `promote_data_stream` and `modify_data_stream`.
+- `open_point_in_time` and `close_point_in_time` APIs (#20). `search` can now be called without an index when the body contains `pit`.
 - `search_with_meta`, `get_with_meta`, `index_with_meta`, `count_with_meta` and `bulk_with_meta` return a `Response` with `status`, `headers`, `body` and `warnings`; the plain actions keep their return types. `Elasticsearch::API::Common::Response` now holds JSON and non-JSON bodies, and `JsonResponse` is kept as an alias of it. Deprecation warnings are logged via `Elasticsearch::Log`.
 - Opt-in typed responses (first slice): `Elasticsearch::Types::SearchResponse(T)`, `GetResponse(T)`, `IndexResponse`, `CountResponse` and `BulkResponse` (`JSON::Serializable`, unknown fields tolerated), with `search_as`, `get_as`, `index_as`, `count_as` and `bulk_as` client methods. Existing return types are unchanged.
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
@@ -39,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `PUT` requests now send URL query parameters too (e.g. `create`, `cause`, `master_timeout`); `:body` and the path-only arguments are filtered out as on POST.
 - Path segments are now percent-encoded (`URI.encode_www_form`, spaces as `%20`) instead of HTML-escaped.
 - **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST or PUT, and `:body` is never sent in the query string for any method.
+- `search`: `fields` and `fielddata_fields` are no longer always sent as (possibly empty) query params; they are only sent when given.
 - `Client#settings` now returns a read-only copy with credentials redacted instead of the raw settings hash; settings are read once at construction, so changing them afterwards has no effect.
 - **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST, and `:body` is never sent in the query string for any method.
 - Transport: `DELETE` requests now forward a non-empty request body.

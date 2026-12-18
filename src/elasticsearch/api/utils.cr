@@ -17,6 +17,21 @@ module Elasticsearch
         URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
+      # Percent-encode a data stream name or a comma-separated list of names for use in a
+      # URL path. Commas separate names and `*` stays literal (wildcards), but `/`, `?`, `#`
+      # and `%` are encoded, and `.` and `..` are rejected.
+      #
+      # @api private
+      def __encode_name_list(value)
+        names = value.is_a?(Array) ? value.map(&.to_s) : value.to_s.split(',')
+        names.map do |name|
+          if name == "." || name == ".."
+            raise ArgumentError.new("Invalid name: '.' and '..' are not allowed")
+          end
+          URI.encode_www_form(name, space_to_plus: false).gsub("%2A", "*")
+        end.join(",")
+      end
+
       # Create a "list" of values from arguments, ignoring nil values and encoding special characters.
       #
       # @example Create a list from array
