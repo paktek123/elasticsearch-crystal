@@ -4,6 +4,8 @@ require "../version"
 require "../errors"
 
 module Elasticsearch
+  Log = ::Log.for("elasticsearch")
+
   module API
     module Common
       module Actions; end
@@ -41,19 +43,55 @@ module Elasticsearch
         UNDERSCORE_ALL    = "_all"
       end
 
+      # Raised when a JSON accessor is used on a response whose body is not JSON.
+      class NotJsonError < Exception; end
+
+      # Full response of an API call, returned by the `*_with_meta` actions.
       class Response
-        getter :status, :body, :headers
+        getter status : Int32
+        getter body : JSON::Any | String
+        getter headers : HTTP::Headers
+        getter warnings : Array(String)
 
-        def initialize(@status : Int32, @body : String, @headers : HTTP::Headers)
+        def initialize(@status : Int32, @body : JSON::Any | String, @headers : HTTP::Headers)
+          @warnings = Response.parse_warnings(@headers.get?("Warning"))
+        end
+
+        # Extracts the message of each warning in the `Warning` headers
+        # (`299 Elasticsearch-7.10.0-abc "message" "date"`). A header value
+        # folded by a proxy into one comma-separated value yields one entry per warning.
+        def self.parse_warnings(values : Array(String)?) : Array(String)
+          return [] of String if values.nil?
+          warnings = [] of String
+          values.each do |value|
+            found = false
+            value.scan(/\d{3}\s+\S+\s+"((?:[^"\\]|\\.)*)"(?:\s+"(?:[^"\\]|\\.)*")?/) do |m|
+              found = true
+              warnings << m[1].gsub(/\\(.)/, "\\1")
+            end
+            warnings << value unless found
+          end
+          warnings
+        end
+
+        def [](key)
+          json[key]
+        end
+
+        def []?(key)
+          json[key]?
+        end
+
+        private def json : JSON::Any
+          case b = @body
+          when JSON::Any then b
+          else
+            raise NotJsonError.new("Response body is not JSON (status #{@status}, content type #{@headers["Content-Type"]?.inspect})")
+          end
         end
       end
 
-      class JsonResponse
-        getter :status, :body, :headers
-
-        def initialize(@status : Int32, @body : JSON::Any, @headers : HTTP::Headers)
-        end
-      end
+      alias JsonResponse = Response
 
       alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
@@ -71,15 +109,15 @@ module Elasticsearch
         # Raises ArgumentError when a header name or value contains CR or LF.
         #
         # With the `:compatibility_version` setting, `Accept` is the versioned JSON vendor
-        # media type and `Content-Type` (only when there is a body on GET, POST or PUT) is
-        # the versioned JSON, or NDJSON for `ndjson` requests, vendor media type.
-        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil, has_body : Bool = true, method : String = "POST", ndjson : Bool = false) : HTTP::Headers
+        # media type and `Content-Type` (only when a body is actually sent, on any method)
+        # is the versioned JSON, or NDJSON for `ndjson` requests, vendor media type.
+        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, has_body : Bool = true, ndjson : Bool = false) : HTTP::Headers
           result = HTTP::Headers.new
           compat_version = @settings[:compatibility_version]?
           if compat_version
             kind = ndjson ? "x-ndjson" : "json"
             result["Accept"] = "application/vnd.elasticsearch+json; compatible-with=#{compat_version}"
-            result["Content-Type"] = "application/vnd.elasticsearch+#{kind}; compatible-with=#{compat_version}" if has_body && {"GET", "POST", "PUT"}.includes?(method)
+            result["Content-Type"] = "application/vnd.elasticsearch+#{kind}; compatible-with=#{compat_version}" if has_body
           else
             result["Content-Type"] = "application/json"
           end
@@ -133,7 +171,14 @@ module Elasticsearch
             post_data = nil
           end
 
-          request_headers = build_headers(headers, opaque_id, !post_data.nil?, method, ndjson)
+          # Whether a body is actually sent: never on HEAD; on DELETE only a non-empty one
+          # (an empty `{}` is dropped, so body-less DELETE actions stay body-less).
+          has_body = case method
+                     when "HEAD"   then false
+                     when "DELETE" then !(post_data.nil? || post_data == "{}")
+                     else               !post_data.nil?
+                     end
+          request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
 
           if method == "GET"
             endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
@@ -162,10 +207,12 @@ module Elasticsearch
 
           content_type = result.headers["Content-Type"]? || ""
           if (content_type.includes?("application/json") || content_type.includes?("application/vnd.elasticsearch+json")) && method != "HEAD"
-            final_response = JsonResponse.new result.status_code, JSON.parse(result.body), result.headers
+            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
           end
+
+          final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response
         end

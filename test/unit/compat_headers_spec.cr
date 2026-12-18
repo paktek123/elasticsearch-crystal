@@ -1,4 +1,4 @@
-require "../spec_helper"
+require "../spec_helper_base"
 require "http/server"
 
 COMPAT_JSON   = "application/vnd.elasticsearch+json; compatible-with=8"
@@ -46,6 +46,18 @@ describe "compatibility media types and product check" do
     end
   end
 
+  it "sends the compat Content-Type on a DELETE that has a body (clear_scroll)" do
+    headers = {"Content-Type" => COMPAT_JSON, "X-Elastic-Product" => "Elasticsearch"}
+    with_stub_server(headers) do |port, requests|
+      client = build_client(port, {:compatibility_version => 8})
+      client.perform_request("DELETE", "_search/scroll", {} of String => String, {"scroll_id" => ["abc"]})
+
+      requests.size.should eq 1
+      requests.first["Accept"].should eq COMPAT_JSON
+      requests.first["Content-Type"].should eq COMPAT_JSON
+    end
+  end
+
   it "sends only Accept on bodiless methods (DELETE, HEAD)" do
     headers = {"Content-Type" => COMPAT_JSON, "X-Elastic-Product" => "Elasticsearch"}
     with_stub_server(headers) do |port, requests|
@@ -90,7 +102,7 @@ describe "compatibility media types and product check" do
       client = build_client(port, {:compatibility_version => 8})
       response = client.perform_request("GET", "")
       response.should be_a(Elasticsearch::API::Common::JsonResponse)
-      response.as(Elasticsearch::API::Common::JsonResponse).body["ok"].as_bool.should be_true
+      response["ok"].as_bool.should be_true
     end
   end
 

@@ -31,6 +31,24 @@ client.cat.indices
 client.cat.indices({:format => "json"}).as(JSON::Any)
 ```
 
+### Response metadata
+
+By default actions return only the response body. The `search`, `get`, `index`, `count`
+and `bulk` actions also have a `_with_meta` variant (`search_with_meta`, ...) that returns
+the full `Response`, which exposes `status`, `headers`, `body` and `warnings` (parsed from
+the `Warning` header). `[]` and `[]?` delegate to the JSON body.
+
+```
+response = client.search_with_meta({:index => "test_index"})
+
+response.status    # => 200
+response.headers   # => HTTP::Headers
+response.warnings  # => ["[types removal] ... is deprecated"]
+response["hits"]["total"]
+```
+
+Server deprecation warnings are also logged at `warn` level via `Elasticsearch::Log`
+(source `elasticsearch`). Other actions only return the body for now.
 ### Scrolling
 
 ```
@@ -62,7 +80,7 @@ For more example see under the `test` folder
 
 Set `:compatibility_version` to the major version of your server to send versioned media types
 (`application/vnd.elasticsearch+json; compatible-with=8`) in the `Accept` header, and in `Content-Type` for requests with
-a body (GET, POST, PUT). `Accept` is always the JSON type; `bulk` sends `Content-Type: application/vnd.elasticsearch+x-ndjson; compatible-with=N`. Responses with
+a body (on any method, including a DELETE that carries one). `Accept` is always the JSON type; `bulk` sends `Content-Type: application/vnd.elasticsearch+x-ndjson; compatible-with=N`. Responses with
 `application/vnd.elasticsearch+json` are parsed as JSON.
 
 ```
@@ -148,7 +166,11 @@ Contributions are welcome!
 
 - Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
 
-- Run the test suite interested in `crystal spec test/integration/cat/*`
+- Point the tests at a different cluster with `ES_CRYSTAL_TEST_URL` (default `http://localhost:9250`), e.g. `ES_CRYSTAL_TEST_URL=http://es.internal:9200 make run-test`. Use `http://`: the client does not support https yet. The specs wait for the cluster to reach yellow status before starting, and delete all non-system indices, templates and snapshot repositories after every spec, so **never point it at a cluster holding data you care about**. The wipe refuses to run against a non-local host unless `ES_TEST_ALLOW_REMOTE=1` is set. The cluster must not require authentication.
+
+- Run the test suite interested in `crystal spec test/integration/cat/*` (or everything with `make run-test`)
+
+- Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 
 - Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 

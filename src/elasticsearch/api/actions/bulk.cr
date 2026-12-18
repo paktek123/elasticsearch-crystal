@@ -55,6 +55,15 @@ module Elasticsearch
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-bulk.html
       #
       def bulk(arguments = {} of Symbol => String)
+        __bulk_response(arguments).body
+      end
+
+      # Same as `bulk`, but returns the full `Response` (status, headers, body, warnings).
+      def bulk_with_meta(arguments = {} of Symbol => String) : Common::Response
+        __bulk_response(arguments)
+      end
+
+      private def __bulk_response(arguments) : Common::Response
         arguments = arguments.clone
 
         type = arguments.delete(:type) || ""
@@ -79,7 +88,7 @@ module Elasticsearch
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = arguments[:body]
 
-        perform_request(method, path, params, body, ndjson: true).body
+        perform_request(method, path, params, body, ndjson: true)
       end
     end
   end
