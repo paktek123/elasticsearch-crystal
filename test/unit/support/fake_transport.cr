@@ -39,6 +39,7 @@ module Elasticsearch
       def record(method, path, params, body)
         normalized = {} of String => String
         params.each do |k, v|
+          next if k.to_s == "body" # the real transport sends :body as the request body only
           normalized[k.to_s] = (!!v == v) ? "" : v.to_s
         end
         @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : body.to_json)

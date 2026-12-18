@@ -14,6 +14,7 @@ describe "AsyncSearch request construction (fake transport)" do
     r.method.should eq "POST"
     r.path.should eq "i/_async_search"
     r.params.has_key?("keep_on_completion").should be_true
+    r.params.has_key?("body").should be_false
     r.body.should eq %({"query":{"match_all":{}}})
   end
 
