@@ -27,8 +27,9 @@ module Elasticsearch
 
           method = "PUT"
           path = "_license"
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:body]
+          # Read the body first: extracting params removes :body from arguments.
           body = arguments[:body]
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:body]
 
           perform_request(method, path, params, body).body
         end

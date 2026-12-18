@@ -6,7 +6,7 @@ module Elasticsearch
         #
         # @example
         #
-        #     client.license.post_start_trial
+        #     client.license.post_start_trial({:acknowledge => "true"})
         #
         # @option arguments [String] :type See the Elasticsearch documentation
         # @option arguments [String] :acknowledge See the Elasticsearch documentation
