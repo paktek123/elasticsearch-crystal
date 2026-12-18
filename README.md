@@ -105,6 +105,22 @@ client.clear_scroll({:scroll_id => "_all"})
 
 `client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
 
+### Inference and semantic search
+
+```
+# list inference endpoints, then run inference against a built-in endpoint
+client.inference.get
+client.inference.sparse_embedding({:inference_id => ".elser-2-elasticsearch", :body => {"input" => "hello"}})
+
+# create an index with a semantic_text field and run a semantic query
+client.indices.create({:index => "semantic_index", :body => {"mappings" => {"properties" => {
+  "content" => {"type" => "semantic_text", "inference_id" => ".elser-2-elasticsearch"}}}}})
+client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {"field" => "content", "query" => "hello"}}}})
+```
+
+Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`.
+`put` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
+Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
 ### Security API keys
 
 ```

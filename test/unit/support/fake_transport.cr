@@ -82,6 +82,13 @@ module Elasticsearch
       end
     end
 
+    class FakeInferenceClient < Elasticsearch::API::Inference::InferenceClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeClient < Elasticsearch::API::Client
       include FakeTransport
 
@@ -102,6 +109,10 @@ module Elasticsearch
 
       def indices
         @fake_indices ||= FakeIndicesClient.new(@settings, recorder)
+      end
+
+      def inference
+        @fake_inference ||= FakeInferenceClient.new(@settings, recorder)
       end
     end
   end
