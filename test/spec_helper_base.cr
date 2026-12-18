@@ -125,6 +125,10 @@ module Elasticsearch
           checked("DELETE", "_snapshot/#{URI.encode_path_segment(name)}") unless system_name?(name) || name == "found-snapshots"
         end
       end
+
+      # Deletions are queued cluster-state updates; wait for them to finish so the
+      # next spec does not see pending tasks (same as the Java/Python REST harnesses).
+      checked("GET", "_cluster/health?wait_for_events=languid&timeout=30s")
     end
 
     # Request that raises unless the status is one of `ok` (DELETE also accepts 404).
