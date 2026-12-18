@@ -14,6 +14,7 @@ module Elasticsearch
 
         it "shrink an index into another one" do
           subject.indices.create({:index => "test"})
+          subject.indices.put_settings({:index => "test", :body => {"settings" => {"index.blocks.write" => true}}})
           subject.indices.shrink({:index => "test", :target => "test2"})
         end
       end

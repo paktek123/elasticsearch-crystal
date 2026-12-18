@@ -9,8 +9,13 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete_template({:name => "test", :ignore => 404})
-          subject.indices.delete_template({:name => "test_2", :ignore => 404})
+          # :ignore is not forwarded by delete_template, so tolerate a missing template here
+          ["test", "test_2"].each do |name|
+            begin
+              subject.indices.delete_template({:name => name})
+            rescue Elasticsearch::NotFoundError
+            end
+          end
         end
 
         it "help" do

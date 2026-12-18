@@ -13,8 +13,8 @@ module Elasticsearch
         end
 
         it "delete a mapping" do
-          subject.indices.create({:index => "test", :body => {"mappings" => {"type_1" => {} of String => String}}})
-          subject.indices.get_mapping({:index => "test", :type => "type_1"})
+          subject.indices.create({:index => "test"})
+          subject.indices.get_mapping({:index => "test"})
         end
       end
     end

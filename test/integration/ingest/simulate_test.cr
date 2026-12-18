@@ -13,8 +13,9 @@ module Elasticsearch
         end
 
         it "Delete a pipeline" do
-          subject.ingest.simulate({:id => "test", :body => {"description" => "describe pipeline",
-                                                            "processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}})
+          subject.ingest.put_pipeline({:id => "test", :body => {"description" => "describe pipeline",
+                                                                "processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}})
+          subject.ingest.simulate({:id => "test", :body => {"docs" => [{"_source" => {"a" => "b"}}]}})
         end
       end
     end

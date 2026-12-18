@@ -14,13 +14,11 @@ module Elasticsearch
 
         it "get a field mapping" do
           subject.indices.create({:index => "test", :body => {"mappings" => {
-            "document" => {
-              "properties" => {
-                "title" => {
-                  "type"   => "text",
-                  "fields" => {
-                    "title" => {"type" => "text"},
-                  },
+            "properties" => {
+              "title" => {
+                "type"   => "text",
+                "fields" => {
+                  "title" => {"type" => "text"},
                 },
               },
             },

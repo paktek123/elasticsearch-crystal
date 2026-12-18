@@ -13,9 +13,9 @@ module Elasticsearch
         end
 
         it "should create an index document" do
-          subject.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
+          subject.indices.create({:index => "test_index"})
           subject.index({:index => "test_index",
-                         :type  => "type_1",
+                         :type  => "_doc",
                          :id    => "1",
                          :body  => {
                            "title" => "Test 1",
