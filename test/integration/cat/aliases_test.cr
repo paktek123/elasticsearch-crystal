@@ -9,11 +9,11 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete_alias({:index => "test", :name => "test_alias"})
-          subject.indices.delete_alias({:index => "test", :name => "test_1"})
-          subject.indices.delete_alias({:index => "test", :name => "test_2"})
-          subject.indices.delete({:index => "test"})
-          subject.indices.delete({:index => "test_index"})
+          subject.indices.delete_alias({:index => "test", :name => "test_alias", :ignore => 404})
+          subject.indices.delete_alias({:index => "test", :name => "test_1", :ignore => 404})
+          subject.indices.delete_alias({:index => "test", :name => "test_2", :ignore => 404})
+          subject.indices.delete({:index => "test", :ignore => 404})
+          subject.indices.delete({:index => "test_index", :ignore => 404})
         end
 
         it "should return help page" do

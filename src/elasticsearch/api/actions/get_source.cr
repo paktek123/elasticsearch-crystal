@@ -34,7 +34,6 @@ module Elasticsearch
         if !arguments.has_key?(:id) || !arguments.has_key?(:index) || !arguments.has_key?(:id)
           raise ArgumentError.new("Required argument 'id' or 'index' or 'id' missing")
         end
-        arguments[:type] ||= "_all"
 
         valid_params = [
           :fields,
@@ -49,10 +48,10 @@ module Elasticsearch
         ]
 
         method = "GET"
+        # ES 8+ has no mapping types: GET <index>/_source/<id>
         path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          Utils.__escape(arguments[:type].as(String)),
-          Utils.__escape(arguments[:id].as(String)),
-          "_source"
+          "_source",
+          Utils.__escape(arguments[:id].as(String))
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = nil

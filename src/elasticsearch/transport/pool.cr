@@ -14,6 +14,7 @@ module Elasticsearch
       getter port : Int32
       getter connect_timeout : Float64?
       getter request_timeout : Float64?
+      getter tls : OpenSSL::SSL::Context::Client?
 
       # A checked out connection. `fresh` is true when it has not served a request yet.
       record Lease, client : HTTP::Client, fresh : Bool
@@ -32,7 +33,8 @@ module Elasticsearch
       # The pool assumes Crystal's default single-threaded fiber scheduler: `@closed`
       # is a plain flag, only `@created` is guarded by the lock.
       def initialize(@host : String, @port : Int32, @size : Int32 = 10,
-                     @connect_timeout : Float64? = nil, @request_timeout : Float64? = nil)
+                     @connect_timeout : Float64? = nil, @request_timeout : Float64? = nil,
+                     @tls : OpenSSL::SSL::Context::Client? = nil)
         raise ArgumentError.new("pool_size must be at least 1") if @size < 1
         @idle = Channel(HTTP::Client?).new(@size)
         @created = 0
@@ -90,18 +92,25 @@ module Elasticsearch
         end
       end
 
+      # A client that is not part of the pool, for one request. `request_timeout`
+      # (default: the pool's) is applied before the socket opens, so it is honoured.
+      # The caller closes it.
+      def new_client(request_timeout : Float64? = @request_timeout) : HTTP::Client
+        client = HTTP::Client.new(@host, @port, tls: @tls)
+        @connect_timeout.try { |t| client.connect_timeout = t.seconds }
+        request_timeout.try do |t|
+          client.read_timeout = t.seconds
+          client.write_timeout = t.seconds
+        end
+        client
+      end
+
       private def lease_for(slot : HTTP::Client?) : Lease
         slot ? Lease.new(slot, false) : Lease.new(build_client, true)
       end
 
       private def build_client : HTTP::Client
-        client = HTTP::Client.new(@host, @port)
-        @connect_timeout.try { |t| client.connect_timeout = t.seconds }
-        @request_timeout.try do |t|
-          client.read_timeout = t.seconds
-          client.write_timeout = t.seconds
-        end
-        client
+        new_client
       end
     end
   end

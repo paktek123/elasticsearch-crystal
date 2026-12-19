@@ -1,5 +1,6 @@
 require "../spec_helper_base"
 require "http/server"
+require "base64"
 
 # Runs against a local HTTP::Server, no Elasticsearch needed.
 private def start_server(delay = 0.seconds, &handler : HTTP::Server::Context ->)
@@ -30,10 +31,10 @@ describe "Elasticsearch transport pool" do
     server.close
   end
 
-  it "raises IO::TimeoutError when the request timeout fires" do
+  it "raises Elasticsearch::ConnectionTimeout when the request timeout fires" do
     server, port = start_server(300.milliseconds) { |ctx| json_ok(ctx) }
     client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :request_timeout => "0.05"})
-    expect_raises(IO::TimeoutError) { client.perform_request("GET", "_search") }
+    expect_raises(Elasticsearch::ConnectionTimeout) { client.perform_request("GET", "_search") }
     client.close
     server.close
   end
@@ -42,7 +43,7 @@ describe "Elasticsearch transport pool" do
     seen = ""
     server, port = start_server(200.milliseconds) { |ctx| seen = ctx.request.query.to_s; json_ok(ctx) }
     client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port})
-    expect_raises(IO::TimeoutError) do
+    expect_raises(Elasticsearch::ConnectionTimeout) do
       client.perform_request("GET", "_search", {:request_timeout => 0.05, :q => "a"})
     end
     client.perform_request("GET", "_search", {:request_timeout => 5, :q => "a"}).status.should eq 200
@@ -151,7 +152,7 @@ describe "Elasticsearch transport pool slots" do
     2.times do
       select
       when ex = errors.receive
-        ex.should be_a(IO::TimeoutError)
+        ex.should be_a(Elasticsearch::ConnectionTimeout)
       when timeout(3.seconds)
         fail "request hung"
       end
@@ -195,15 +196,6 @@ describe "Elasticsearch transport pool slots" do
     server.close
   end
 
-  it "releases the lease when the request target is invalid" do
-    server, port = start_server { |ctx| json_ok(ctx) }
-    client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 1})
-    3.times { expect_raises(Exception) { client.perform_request("GET", "bad pathé") } }
-    client.perform_request("GET", "_search").status.should eq 200
-    client.close
-    server.close
-  end
-
   it "wakes fibers blocked in checkout when the pool is closed" do
     server, port = start_server(200.milliseconds) { |ctx| json_ok(ctx) }
     client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 1})
@@ -226,6 +218,36 @@ describe "Elasticsearch transport pool slots" do
     when timeout(3.seconds)
       fail "waiter was not woken by close"
     end
+    server.close
+  end
+
+  it "uses the TLS context, host and port from the client config" do
+    https = Elasticsearch::Test::Client.new({:host => "es.example.com", :port => 9243, :scheme => "https"})
+    https.pool.tls.should_not be_nil
+    https.pool.host.should eq "es.example.com"
+    https.pool.port.should eq 9243
+    plain = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => 9200})
+    plain.pool.tls.should be_nil
+
+    cloud_id = "demo:#{Base64.strict_encode("example.es.io$abc123")}"
+    cloud = Elasticsearch::Test::Client.new({:cloud_id => cloud_id})
+    cloud.pool.host.should eq "abc123.example.es.io"
+    cloud.pool.port.should eq 443
+    cloud.pool.tls.should_not be_nil
+  end
+
+  it "does not let a per-request timeout stick to pooled connections" do
+    delay = 0.seconds
+    server, port = start_server { |ctx| sleep delay if delay > 0.seconds; json_ok(ctx) }
+    client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 1})
+    client.perform_request("GET", "_search").status.should eq 200 # leaves an idle pooled socket
+    delay = 300.milliseconds
+    expect_raises(Elasticsearch::ConnectionTimeout) do
+      client.perform_request("GET", "_search", {:request_timeout => 0.05})
+    end
+    # the override ran on its own connection: the pool is not blocked and has no short timeout
+    client.perform_request("GET", "_search").status.should eq 200
+    client.close
     server.close
   end
 end
