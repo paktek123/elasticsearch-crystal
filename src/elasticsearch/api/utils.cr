@@ -110,11 +110,7 @@ module Elasticsearch
       def __sort_booleans(arg_hash)
         new_hash = {} of Symbol => String | Bool | Array(String)
         arg_hash.each do |k, v|
-          if !!v == v
-            new_hash[k] = ""
-          else
-            new_hash[k] = v
-          end
+          new_hash[k] = v
         end
         # puts "THIS IS THE NEW HASH #{new_hash}"
         new_hash
@@ -264,6 +260,7 @@ module Elasticsearch
       private def __extract_params(arguments, params = [] of Symbol, exclude = [] of Symbol) # : Hash(Symbol, String | Bool)
         # result = {} of Symbol | Char => Char | String | Bool | Array(String)
 
+        action_params = params - exclude
         params += Elasticsearch::API::Common::Constants::COMMON_QUERY_PARAMS + Elasticsearch::API::Common::Constants::COMMON_PARAMS
         params -= exclude
         # puts "extract_params: args are #{arguments}, checking against #{params}"
@@ -283,7 +280,13 @@ module Elasticsearch
         # result = result.map { |k,v| v.is_a?(Array) ? Hash.new(k, __listify(v, options)) : Hash.new(k,v)  }] # Listify Arrays
         # result
         # puts "THIS IS WHAT EXTRACT PARAMS LEFT ME #{arguments}, removing #{exclude}"
-        arguments
+        # COMMON_PARAMS (path parts, :body, ...) and the client-only :ignore are only
+        # validated; they must not be sent as query parameters. :opaque_id stays so
+        # that the transport can turn it into the X-Opaque-Id header.
+        arguments.reject do |k, _v|
+          k != :opaque_id && !action_params.includes?(k) &&
+            (k == :ignore || Elasticsearch::API::Common::Constants::COMMON_PARAMS.includes?(k))
+        end
         # result
       end
 
