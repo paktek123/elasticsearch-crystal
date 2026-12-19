@@ -115,6 +115,26 @@ describe "Client#with_options" do
       end
     end
 
+    it "refuses an Authorization header over plain http unless :allow_insecure_auth is set" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1})
+      expect_raises(ArgumentError, /allow_insecure_auth/) { client.with_options(headers: {"authorization" => "Basic zzz"}) }
+    end
+
+    it "allows an Authorization header over https" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1, :scheme => "https"})
+      client.with_options(headers: {"Authorization" => "Basic zzz"}).should be_a(Elasticsearch::API::Client)
+    end
+
+    it "replaces client-level credentials and reaches every namespace" do
+      WithOptionsSpec.with_server do |port, seen|
+        client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :scheme => "http", :allow_insecure_auth => true, :bearer_token => "old"})
+        child = client.with_options(api_key: "abc123")
+        child.indices.exists({:index => "x"})
+        child.security.authenticate
+        seen.headers.each { |h| h["Authorization"].should eq "ApiKey abc123" }
+      end
+    end
+
     it "never appears in inspect or to_s output" do
       client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 9200, :allow_insecure_auth => true})
       child = client.with_options(api_key: "abc123", headers: {"Authorization" => "Basic zzz"})

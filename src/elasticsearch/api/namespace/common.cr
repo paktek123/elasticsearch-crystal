@@ -1,5 +1,6 @@
 require "http/client"
 require "json"
+require "../auth"
 require "../version"
 
 module Elasticsearch
@@ -30,7 +31,7 @@ module Elasticsearch
           :filter_path, # Filter the JSON response
         ]
 
-        # Arguments that only build the URL path; never forwarded as query params on POST
+        # Arguments that only build the URL path; never forwarded as query params on POST or PUT
         POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
 
         HTTP_GET          = "GET"
@@ -99,6 +100,18 @@ module Elasticsearch
         def initialize(settings : Hash)
           @settings = Settings.new
           settings.each { |k, v| @settings[k] = v }
+          Elasticsearch::API::Auth.validate!(@settings)
+          @base_url = Elasticsearch::API::Auth.base_url(@settings)
+          @authorization = Elasticsearch::API::Auth.authorization_header(@settings)
+        end
+
+        # Never prints credentials (:api_key, :bearer_token).
+        def inspect(io : IO) : Nil
+          io << "#<" << self.class.name << " settings=" << Elasticsearch::API::Auth.redact(@settings).inspect << ">"
+        end
+
+        def to_s(io : IO) : Nil
+          inspect(io)
         end
 
         # Returns a lightweight child client of the same class that shares this client's
@@ -111,24 +124,37 @@ module Elasticsearch
         #
         # `request_timeout` (seconds or a `Time::Span`, rounded up to whole seconds) applies to
         # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request. `api_key` is
-        # sent as `Authorization: ApiKey ...`; the client speaks plain `http` only, so it is
-        # refused unless the client was built with `:allow_insecure_auth => true`.
+        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials. Over
+        # plain `http`, `api_key` and an `Authorization` entry in `headers` are refused unless the
+        # client was built with `:allow_insecure_auth => true`.
         def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil)
           child_settings = Settings.new
           @settings.each { |k, v| child_settings[k] = v }
 
-          if headers || api_key
+          if headers
+            if headers.keys.any? { |name| name.downcase == "authorization" } && Elasticsearch::API::Auth.scheme(@settings) == "http" && @settings[:allow_insecure_auth]? != true
+              raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
+            end
             merged = {} of String => String
             existing = @settings[:headers]?
             existing.as(Hash(String, String)).each { |k, v| merged[k] = v } if existing
-            headers.each { |k, v| merged[k] = v } if headers
-            if api_key
-              unless @settings[:allow_insecure_auth]? == true
-                raise ArgumentError.new("api_key is sent over plain http; pass :allow_insecure_auth => true to the client to allow it")
-              end
-              merged["Authorization"] = "ApiKey #{api_key}"
-            end
+            headers.each { |k, v| merged[k] = v }
             child_settings[:headers] = merged
+          elsif existing = @settings[:headers]?
+            # Never share the parent's headers Hash with the child.
+            copy = {} of String => String
+            existing.as(Hash(String, String)).each { |k, v| copy[k] = v }
+            child_settings[:headers] = copy
+          end
+
+          if api_key
+            # Replaces any client-level credentials; the https/allow_insecure_auth
+            # policy is enforced by Auth.validate! when the child is built.
+            # Keep the parent's effective scheme: adding a credential must not silently switch to https.
+            child_settings[:scheme] = Elasticsearch::API::Auth.scheme(@settings) unless child_settings[:scheme]? || child_settings[:cloud_id]?
+            child_settings.delete(:api_key_id)
+            child_settings.delete(:bearer_token)
+            child_settings[:api_key] = api_key
           end
 
           case request_timeout
@@ -142,17 +168,11 @@ module Elasticsearch
           child
         end
 
-        # Never prints the settings, which may hold credentials.
-        def inspect(io : IO) : Nil
-          io << "#<" << self.class.name << " host=" << @settings[:host]? << " port=" << @settings[:port]? << ">"
-        end
-
-        def to_s(io : IO) : Nil
-          inspect(io)
-        end
-
         protected def apply_child_settings(settings : Settings) : Nil
+          Elasticsearch::API::Auth.validate!(settings)
           @settings = settings
+          @base_url = Elasticsearch::API::Auth.base_url(settings)
+          @authorization = Elasticsearch::API::Auth.authorization_header(settings)
           reset_namespaces
         end
 
@@ -181,6 +201,9 @@ module Elasticsearch
         def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil) : HTTP::Headers
           result = HTTP::Headers.new
           result["Content-Type"] = "application/json"
+          if authorization = @authorization
+            result["Authorization"] = authorization
+          end
           result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
           if @settings[:enable_meta_header]? != false
             result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
@@ -214,8 +237,8 @@ module Elasticsearch
             end
             # :body is sent as the request body, never in the query string
             next if k.to_s == "body"
-            # On POST, query params are now sent; keep path-only arguments out of them
-            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
+            # On POST and PUT, query params are sent; keep path-only arguments out of them
+            next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             if !!v == v
               new_params[k.to_s] = ""
             else
@@ -234,23 +257,23 @@ module Elasticsearch
           end
 
           if method == "GET"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
+            endpoint = "#{@base_url}/#{path}?#{final_params}"
             response = execute("GET", endpoint, request_headers, post_data)
           elsif method == "POST"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint = "#{@base_url}/#{path}"
             endpoint += "?#{final_params}" if !final_params.empty?
             response = execute("POST", endpoint, request_headers, post_data)
           elsif method == "PUT"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint = "#{@base_url}/#{path}#{final_params.empty? ? "" : "?" + final_params}"
             response = execute("PUT", endpoint, request_headers, post_data)
           elsif method == "DELETE"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}?#{final_params}"
+            endpoint = "#{@base_url}/#{path}?#{final_params}"
             # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
             # so existing DELETE actions keep sending body-less requests).
             delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
             response = execute("DELETE", endpoint, request_headers, delete_body)
           elsif method == "HEAD"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}"
+            endpoint = "#{@base_url}/#{path}"
             response = execute("HEAD", endpoint, request_headers, nil)
           end
 
