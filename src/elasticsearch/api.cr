@@ -47,6 +47,8 @@ module Elasticsearch
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::License
+      include Elasticsearch::API::Xpack
       include Elasticsearch::API::AsyncSearch
       include Elasticsearch::API::SQL
       include Elasticsearch::API::Migration
@@ -115,6 +117,10 @@ module Elasticsearch
         @inference ||= Elasticsearch::API::Inference::InferenceClient.new @settings
       end
 
+      def license
+        @license ||= Elasticsearch::API::License::LicenseClient.new @settings
+      end
+
       def nodes
         @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings
       end
@@ -125,6 +131,10 @@ module Elasticsearch
 
       def snapshot
         @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+      end
+
+      def xpack
+        @xpack ||= Elasticsearch::API::Xpack::XpackClient.new @settings
       end
 
       def sql

@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Added bulk helper (`Elasticsearch::Helpers::BulkIndexer`) with chunking by count and bytes, per-item error reporting and 429 retry with exponential backoff.
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
-
+- `license` namespace: `get`, `post`, `delete`, `get_basic_status`, `get_trial_status`, `post_start_basic`, `post_start_trial`.
+- `xpack` namespace: `info`, `usage`.
 - `eql` namespace with `eql.search`, `eql.get`, `eql.get_status` and `eql.delete` (Elasticsearch 8.19.x and 9.x). (#55)
 - Persistent, fiber-safe `HTTP::Client` connection pool (`Elasticsearch::Transport::Pool`), size set with the `:pool_size` setting (default 10). A closed pool raises `Elasticsearch::Transport::Pool::PoolClosedError`.
 - `:connect_timeout` and `:request_timeout` settings, plus a per-request `:request_timeout` option that is not sent to Elasticsearch. Timeouts raise `IO::TimeoutError`.

@@ -63,6 +63,17 @@ client.bulk({:index => "test_index", :body => [
 client.bulk({:index => "test_index", :body => %({"index":{"_id":"1"}}\n{"title":"foo"}\n)})
 ```
 
+Feature detection (e.g. before calling ML or security APIs):
+
+```
+info = client.xpack.info({:categories => "features"}).as(JSON::Any)
+if info["features"]["ml"]["available"].as_bool
+  # safe to call ML APIs
+end
+
+client.license.get.as(JSON::Any)["license"]["type"]
+```
+
 ### Point in time (PIT) pagination
 
 Open a PIT, page through results with `search_after`, then close it. When the body
