@@ -92,6 +92,8 @@ describe "Elasticsearch::API::Common::Config" do
     Config.new(Settings{:url => "https://elastic:s3cret@h"}).https?.should be_true
     Config.new(Settings{:user => "elastic", :password => "s3cret", :allow_insecure_auth => true}).allow_insecure_auth?.should be_true
     Config.new(Settings{:host => "h"}).allow_insecure_auth?.should be_false
+    Config.new(Settings{:user => "elastic", :password => "s3cret", :allow_insecure_auth => "yes"}).allow_insecure_auth?.should be_true
+    Config.new(Settings{:user => "elastic", :password => "s3cret", :scheme => "https", :allow_insecure_auth => "off"}).allow_insecure_auth?.should be_false
   end
 
   it "does not expose the settings hash on the client" do

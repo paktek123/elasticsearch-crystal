@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Transport: `DELETE` requests now forward a non-empty request body.
 - `clear_scroll` always sends the scroll IDs in the request body (`DELETE /_search/scroll`) and no longer puts them in the URL path; `:scroll_id` accepts a String, a comma-separated String or an Array(String).
 - Client `inspect`/`to_s` no longer print the settings, so credentials are not leaked.
+- `Client.new` now raises `ArgumentError` for an invalid `:scheme` or `:port`, or for credentials over `http` without `:allow_insecure_auth`; a warning is logged when `:verify` is false on `https`.
 - `Elasticsearch::API::Common::Settings` now also allows `Bool` and `Hash(String, String)` values.
 - DELETE and HEAD requests also send `Content-Type: application/json`.
 - API coverage report (`scripts/api_coverage_lib.cr`) now includes query params inherited through `inherits` and those of `attachedBehaviors` (such as `CommonQueryParameters`), removing false "Query in client, not in spec" entries (e.g. `help` and `v` on cat endpoints); `API_COVERAGE.md` regenerated.
@@ -50,6 +51,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 **BREAKING:** removes public methods (list below). The next release must be a minor version bump.
+
+- `Client#settings` / `Client#settings=`: settings are fixed at construction because the hash can hold credentials. Use `client.config` for connection details.
 
 APIs that no longer exist in Elasticsearch 8/9 have been removed:
 

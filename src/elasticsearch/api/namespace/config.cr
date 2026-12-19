@@ -82,7 +82,11 @@ module Elasticsearch
           @password = settings[:password]?.try(&.to_s) || password
           @ca_file = settings[:ca_file]?.try(&.to_s)
           @verify = bool_from(settings[:verify]?)
-          @allow_insecure_auth = settings[:allow_insecure_auth]? == true || settings[:allow_insecure_auth]? == "true"
+          @allow_insecure_auth = flag_from(settings[:allow_insecure_auth]?)
+
+          if @scheme == "https" && !@verify
+            Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
+          end
 
           if @user && @scheme == "http" && !@allow_insecure_auth
             raise ArgumentError.new("Refusing to send credentials over plain http: use :scheme => \"https\" " \
@@ -135,6 +139,15 @@ module Elasticsearch
           when Int32  then value
           when String then value.to_i? || raise ArgumentError.new("Invalid port #{value.inspect}")
           else             nil
+          end
+        end
+
+        # Opt-in flag: false unless explicitly enabled (same spellings as `bool_from`).
+        private def flag_from(value) : Bool
+          case value
+          when Bool   then value
+          when String then !{"", "false", "0", "no", "off"}.includes?(value.downcase)
+          else             false
           end
         end
 
