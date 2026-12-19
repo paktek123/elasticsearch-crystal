@@ -61,12 +61,16 @@ module Elasticsearch
 
       # Percent-encode a single path segment (a script or template id), so that
       # characters such as `/`, `?`, `#` and spaces cannot change the request path.
+      # `.` and `..` are rejected because they would be resolved as path traversal.
       #
       # @example
       #     __path_segment('foo/bar') # => 'foo%2Fbar'
       #
       # @api private
       def __path_segment(string)
+        if string.to_s == "." || string.to_s == ".."
+          raise ArgumentError.new("Invalid id: '.' and '..' are not allowed")
+        end
         URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 

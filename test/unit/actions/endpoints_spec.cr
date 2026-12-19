@@ -342,6 +342,12 @@ describe "Request construction (fake transport)" do
       client.get_script({:id => "a/b?c#d e"})
       client.recorder.last.path.should eq "_scripts/a%2Fb%3Fc%23d%20e"
     end
+
+    it "rejects '.' and '..' as script ids" do
+      expect_raises(ArgumentError) { client.get_script({:id => ".."}) }
+      expect_raises(ArgumentError) { client.delete_script({:id => "."}) }
+      expect_raises(ArgumentError) { client.put_script({:id => "..", :body => {"script" => {"lang" => "mustache", "source" => "x"}}}) }
+    end
   end
 
   describe "migration.deprecations" do

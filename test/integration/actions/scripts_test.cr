@@ -6,10 +6,9 @@ module Elasticsearch
       include Spec
 
       context "Actions: Stored Scripts: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "test_index"})
           subject.delete_script({:id => "test_script"})
         end
 
