@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Migration: Get Feature Upgrade Status: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "returns the upgrade status" do
           subject.migration.get_feature_upgrade_status.to_json.should contain("migration_status")

@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Features: Get Features: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "lists features" do
           subject.features.get_features.to_json.should contain("features")
