@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Data stream lifecycle APIs: `indices.put_data_lifecycle`, `indices.get_data_lifecycle`,
   `indices.delete_data_lifecycle`, `indices.explain_data_lifecycle` and
   `indices.get_data_lifecycle_stats`.
+- `cluster.remote_info`, `cluster.info`, `cluster.post_voting_config_exclusions`,
+  `cluster.delete_voting_config_exclusions`, `nodes.reload_secure_settings` and `nodes.usage` (#56).
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
 - `field_caps` action (`GET /{index}/_field_caps`).
 - `terms_enum` action (`GET /{index}/_terms_enum`, Elasticsearch 7.14+).
@@ -25,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
 - `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.
 - Unit specs (`test/unit/scroll_test.cr`) that verify the request sent, using a local `HTTP::Server`.
+- `migration` namespace: `deprecations`, `get_feature_upgrade_status`, `post_feature_upgrade` (ES 8.x, 9.x).
+- `features` namespace: `get_features`, `reset_features` (experimental, test-only) (ES 8.x, 9.x).
 - Inference APIs under `client.inference`: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank` and `completion` (#47).
 - `esql.query` (`POST /_query`, ES 8.11+) with `format`, `delimiter`, `drop_null_columns` and `allow_partial_results` URL params, plus an `esql.to_hashes` helper. Transport: POST requests now send query params in the URL, and a response without a Content-Type header no longer crashes.
 - `client.security` namespace with `create_api_key`, `get_api_key`, `invalidate_api_key`, `query_api_keys`, `update_api_key` and `authenticate`. `create_api_key` supports `refresh`; `update_api_key` takes no query parameters.

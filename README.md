@@ -117,6 +117,23 @@ client.clear_scroll({:scroll_id => "_all"})
 
 `client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
 
+### Preparing for an upgrade
+
+```
+# Check the cluster (or specific indices) for deprecated settings and features
+client.migration.deprecations
+client.migration.deprecations({:index => "test_index"})
+
+# Check whether system features need to be upgraded, then start the upgrade
+client.migration.get_feature_upgrade_status
+client.migration.post_feature_upgrade
+
+# List features that can be included in snapshots
+client.features.get_features
+```
+
+`client.features.reset_features` is experimental and deletes system data; use it only on test clusters.
+
 ### Inference and semantic search
 
 ```
@@ -324,4 +341,15 @@ Contributions are welcome!
 make api-coverage                          # branch 9.6
 make api-coverage ARGS="--branch 8.19"     # another branch (writes API_COVERAGE.md; add --out FILE to write elsewhere)
 make unit-test                             # offline unit spec for the diffing logic
+```
+
+## Cluster and nodes admin APIs
+
+```crystal
+client.cluster.remote_info
+client.cluster.info({:target => "http"})
+client.cluster.post_voting_config_exclusions({:node_names => "node-1", :timeout => "5s"})
+client.cluster.delete_voting_config_exclusions({:wait_for_removal => "false"})
+client.nodes.reload_secure_settings
+client.nodes.usage({:metric => "rest_actions"})
 ```

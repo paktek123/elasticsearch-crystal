@@ -82,6 +82,20 @@ module Elasticsearch
       end
     end
 
+    class FakeMigrationClient < Elasticsearch::API::Migration::MigrationClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeFeaturesClient < Elasticsearch::API::Features::FeaturesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeInferenceClient < Elasticsearch::API::Inference::InferenceClient
       include FakeTransport
 
@@ -109,6 +123,14 @@ module Elasticsearch
 
       def indices
         @fake_indices ||= FakeIndicesClient.new(@settings, recorder)
+      end
+
+      def migration
+        @fake_migration ||= FakeMigrationClient.new(@settings, recorder)
+      end
+
+      def features
+        @fake_features ||= FakeFeaturesClient.new(@settings, recorder)
       end
 
       def inference
