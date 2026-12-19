@@ -15,7 +15,48 @@ module Elasticsearch
       # @api private
       def __escape(string)
         return string if string == '*'
-        HTML.escape(string.to_s)
+        URI.encode_www_form(string.to_s, space_to_plus: false)
+      end
+
+      # Percent-encode a data stream name or a comma-separated list of names for use in a
+      # URL path. Commas separate names and `*` stays literal (wildcards), but `/`, `?`, `#`
+      # and `%` are encoded, and `.` and `..` are rejected.
+      #
+      # @api private
+      def __encode_name_list(value)
+        names = value.is_a?(Array) ? value.map(&.to_s) : value.to_s.split(',')
+        names.map do |name|
+          if name == "." || name == ".."
+            raise ArgumentError.new("Invalid name: '.' and '..' are not allowed")
+          end
+          URI.encode_www_form(name, space_to_plus: false).gsub("%2A", "*")
+        end.join(",")
+      end
+
+      # Validate and join a required URL path list (a String, a comma-separated
+      # String or an Array of Strings). Raises ArgumentError when the value is
+      # missing, blank, or contains characters that would change the request
+      # target (`/ ? # %`) or a `.`/`..` segment, so a request can never fall
+      # through to a different endpoint.
+      #
+      # @api private
+      def __required_path_list(value, name : String)
+        items = [] of String
+        case value
+        when Array
+          value.each { |e| items.concat(e.to_s.split(',')) }
+        when Nil
+        else
+          items.concat(value.to_s.split(','))
+        end
+        items = items.map(&.strip)
+        if items.empty? || items.any?(&.empty?)
+          raise ArgumentError.new("Required argument '#{name}' missing")
+        end
+        if items.any? { |e| e == "." || e == ".." || e.each_char.any? { |c| "/?#%".includes?(c) } }
+          raise ArgumentError.new("Invalid value for '#{name}': must not contain / ? # % or be . or ..")
+        end
+        items.map { |e| __escape(e) }.join(',')
       end
 
       # Percent-encode a single path segment (a script or template id), so that
@@ -95,6 +136,18 @@ module Elasticsearch
           .reject { |s| s.to_s =~ /^\s*$/ }
           .join('/')
           .squeeze('/')
+      end
+
+      # Turn a list-like argument (a String, or an Array of Strings) into a
+      # comma-separated String; anything else (e.g. a missing value) is "".
+      #
+      # @api private
+      def __list_argument(value) : String
+        case value
+        when String then value
+        when Array  then value.join(",")
+        else             ""
+        end
       end
 
       # Convert an array of payloads into Elasticsearch `header\ndata` format
