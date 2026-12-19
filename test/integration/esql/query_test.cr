@@ -72,7 +72,7 @@ module Elasticsearch
           end
 
           it "reports an invalid query as an error" do
-            response = subject.esql.query({:body => {"query" => "FROM esql_test | NOT_A_COMMAND"}}).as(JSON::Any)
+            response = subject.esql.query({:ignore => 400, :body => {"query" => "FROM esql_test | NOT_A_COMMAND"}}).as(JSON::Any)
             response["error"]["type"].as_s.should eq "parsing_exception"
             response["status"].as_i.should eq 400
           end
