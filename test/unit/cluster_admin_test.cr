@@ -1,5 +1,5 @@
 require "http/server"
-require "../spec_helper"
+require "../spec_helper_base"
 
 # Unit specs: a local HTTP::Server records the request. No Elasticsearch needed.
 # This uses a real HTTP::Server instead of support/fake_transport.cr on purpose: the
@@ -77,6 +77,13 @@ describe "Cluster and nodes admin APIs (request shape)" do
   it "cluster.info reports the trimmed invalid target" do
     ClusterAdminTestHelper.with_client do |client|
       expect_raises(ArgumentError, "'foo'") { client.cluster.info({:target => "http, foo"}) }
+    end
+  end
+
+  it "cluster.info builds the path from the trimmed targets" do
+    ClusterAdminTestHelper.with_client do |client|
+      client.cluster.info({:target => "http, ingest"})
+      ClusterAdminTestHelper::LAST.first[1].should eq "/_info/http,ingest"
     end
   end
 end

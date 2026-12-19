@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Nodes: ReloadSecureSettings: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Reload secure settings" do
           subject.nodes.reload_secure_settings

@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Nodes: Usage: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Get nodes usage" do
           subject.nodes.usage

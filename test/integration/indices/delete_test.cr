@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Indices: Delete Index: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "delete an index" do
           subject.indices.create({:index => "test"})

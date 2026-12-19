@@ -12,9 +12,6 @@ module Elasticsearch
         #                                   leave empty for all nodes
         # @option arguments [Time] :timeout Explicit operation timeout
         # @option arguments [Hash] :body Optional, e.g. `{"secure_settings_password": "..."}`.
-        #                                Note: the client currently speaks plain HTTP only, so the
-        #                                password is not encrypted in transit; use a trusted network
-        #                                or a TLS-terminating proxy until HTTPS is supported.
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/secure-settings.html#reloadable-secure-settings
         #

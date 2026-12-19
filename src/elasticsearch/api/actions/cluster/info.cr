@@ -19,17 +19,17 @@ module Elasticsearch
           end
 
           valid_targets = ["_all", "http", "ingest", "thread_pool", "script"]
-          target = arguments.delete(:target).to_s # a String; Array values are not supported
-          target.split(',').each do |t|
-            unless valid_targets.includes?(t.strip)
-              raise ArgumentError.new("Invalid target '#{t.strip}', expected one of: #{valid_targets.join(", ")}")
+          targets = arguments.delete(:target).to_s.split(',').map(&.strip) # a String; Array values are not supported
+          targets.each do |t|
+            unless valid_targets.includes?(t)
+              raise ArgumentError.new("Invalid target '#{t}', expected one of: #{valid_targets.join(", ")}")
             end
           end
 
           valid_params = [] of Symbol
 
           method = "GET"
-          path = Utils.__pathify "_info", Utils.__listify(target)
+          path = Utils.__pathify "_info", Utils.__listify(targets.join(","))
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

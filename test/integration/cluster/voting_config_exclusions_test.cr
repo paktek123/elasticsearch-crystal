@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Cluster: VotingConfigExclusions: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Post then delete voting config exclusions" do
           # ES accepts node names that are not in the cluster (recorded as `_absent_`).
