@@ -166,9 +166,37 @@ module Elasticsearch
           result
         end
 
-        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
-          # normalize params to string
+        # Normalizes params to a URL-encoded query string. Booleans become
+        # "true"/"false"; nil becomes an empty value.
+        def self.build_query(params) : String
           new_params = {} of String => String
+          params.each do |k, v|
+            new_params[k.to_s] = v.to_s
+          end
+
+          HTTP::Params.encode(new_params)
+        end
+
+        # Builds "path" or "path?query" (no trailing "?" when params are empty).
+        def self.build_url(path, params) : String
+          query = build_query(params)
+          query.empty? ? path.to_s : "#{path}?#{query}"
+        end
+
+        # Wraps an HTTP response; a missing Content-Type is treated as non-JSON,
+        # and an empty body is never passed to the JSON parser.
+        def self.parse_response(result : HTTP::Client::Response, method = "GET")
+          content_type = result.headers["Content-Type"]?
+          body = result.body.to_s
+          if content_type && (content_type.includes?("application/json") || content_type.includes?("+json")) && method != "HEAD" && !body.strip.empty?
+            Response.new result.status_code, JSON.parse(body), result.headers
+          else
+            Response.new result.status_code, body, result.headers
+          end
+        end
+
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
+          query_params = {} of String => String
           params.each do |k, v|
             # :opaque_id is a header, never a query parameter
             if k.to_s == "opaque_id"
@@ -177,16 +205,10 @@ module Elasticsearch
             end
             # :body is sent as the request body, never in the query string
             next if k.to_s == "body"
-            # On POST and PUT, query params are sent; keep path-only arguments out of them
+            # Path-only arguments (index, type, id, ...) are never query params on POST or PUT
             next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
-            if !!v == v
-              new_params[k.to_s] = ""
-            else
-              new_params[k.to_s] = v.to_s
-            end
+            query_params[k.to_s] = v.to_s
           end
-
-          final_params = HTTP::Params.encode(new_params)
 
           # msearch passes its NDJSON as a String with `Content-Type: application/x-ndjson`,
           # so the header counts as well as the `ndjson` flag.
@@ -208,10 +230,7 @@ module Elasticsearch
                      else               !post_data.nil?
                      end
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
-
-          # GET, DELETE and POST carry the params in the query string (no trailing "?" when there are none)
-          target = "/#{path}"
-          target += "?#{final_params}" if (method == "GET" || method == "DELETE" || method == "POST" || method == "PUT") && !final_params.empty?
+          target = "/#{Client.build_url(path, query_params)}"
 
           if auth = config.authorization_header
             request_headers["Authorization"] = auth
@@ -219,28 +238,22 @@ module Elasticsearch
 
           # HEAD never sends a body; DELETE only sends one when there is one (an empty
           # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
-          request_body = case method
-                         when "GET", "POST", "PUT" then post_data
-                         when "DELETE"             then (post_data.nil? || post_data == "{}") ? nil : post_data
-                         else                           nil
-                         end
+          send_body = case method
+                      when "HEAD"   then nil
+                      when "DELETE" then (post_data.nil? || post_data == "{}") ? nil : post_data
+                      else               post_data
+                      end
 
           http = HTTP::Client.new(config.host, config.port, tls: config.tls_context)
           begin
-            result = http.exec(method, target, headers: request_headers, body: request_body)
+            response = http.exec(method, target, headers: request_headers, body: send_body)
           ensure
             http.close
           end
 
-          verify_product(result)
+          verify_product(response)
 
-          content_type = result.headers["Content-Type"]? || ""
-          if (content_type.includes?("application/json") || content_type.includes?("application/vnd.elasticsearch+json")) && method != "HEAD"
-            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
-          else
-            final_response = Response.new result.status_code, result.body.as(String), result.headers
-          end
-
+          final_response = Client.parse_response(response, method)
           final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response

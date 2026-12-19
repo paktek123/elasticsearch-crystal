@@ -49,7 +49,7 @@ describe "Request construction (fake transport)" do
       r = client.recorder.last
       r.method.should eq "PUT"
       r.path.should eq "myindex/mytype/1"
-      r.params["refresh"].should eq ""
+      r.params["refresh"].should eq "true"
       r.body.should eq %({"title":"Test"})
     end
 
@@ -96,7 +96,7 @@ describe "Request construction (fake transport)" do
       r = client.recorder.last
       r.method.should eq "DELETE"
       r.path.should eq "myindex/mytype/1"
-      r.params["refresh"].should eq ""
+      r.params["refresh"].should eq "true"
       r.body.should be_nil
     end
   end
@@ -113,12 +113,12 @@ describe "Request construction (fake transport)" do
   end
 
   describe "cat.indices" do
-    it "uses GET on _cat/indices with boolean params as empty flags" do
+    it "uses GET on _cat/indices with boolean params as true/false" do
       client.cat.indices({:v => true, :h => "index,health"})
       r = client.recorder.last
       r.method.should eq "GET"
       r.path.should eq "_cat/indices"
-      r.params.should eq({"v" => "", "h" => "index,health"})
+      r.params.should eq({"v" => "true", "h" => "index,health"})
       r.body.should be_nil
     end
 

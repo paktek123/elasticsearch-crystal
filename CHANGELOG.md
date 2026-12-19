@@ -54,6 +54,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Responses without a `Content-Type` header no longer raise `KeyError`.
 - `bulk` now sends its body as NDJSON (one JSON document per line, terminated by a newline) with `Content-Type: application/x-ndjson`, instead of a JSON array that Elasticsearch rejected. It accepts an array of action/source items, the combined format with a `data` key, or a pre-serialised string (sent unchanged). ([#31](https://github.com/paktek123/elasticsearch-crystal/issues/31))
+- Query parameters are now sent for every HTTP method (previously POST, PUT and HEAD dropped them). Path parts (`:index`, `:type`, `:id`, ...), `:body` and the client-only `:ignore` are never sent as query parameters.
+- A response without a `Content-Type` header no longer raises `KeyError`; `application/vnd.elasticsearch+json` responses are parsed as JSON, and an empty body no longer reaches the JSON parser.
+- Boolean query parameters are sent as `true`/`false` (previously both were sent as an empty value).
+- No trailing `?` is appended to the URL when there are no query parameters.
 - Docs workflow uses the same pinned `install-crystal` and `checkout` (without persisted credentials) as CI, and pins `upload-pages-artifact` v5.0.0 and `deploy-pages` v5.0.1 by commit SHA.
 - `cat.templates` puts `:name` in the URL path.
 - `indices.get_mapping` no longer sends an empty `type` URL parameter.
