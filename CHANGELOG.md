@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Data stream APIs: `indices.create_data_stream`, `get_data_stream`, `delete_data_stream`,
   `data_streams_stats`, `migrate_to_data_stream`, `promote_data_stream` and `modify_data_stream`.
 - `open_point_in_time` and `close_point_in_time` APIs (#20). `search` can now be called without an index when the body contains `pit`.
+- `ilm` namespace for index lifecycle management (Elasticsearch 7.x, 8.x, 9.x): `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `explain_lifecycle`, `remove_policy`, `retry`, `move_to_step`, `get_status`, `start`, `stop` and `migrate_to_data_tiers`.
 - `search_with_meta`, `get_with_meta`, `index_with_meta`, `count_with_meta` and `bulk_with_meta` return a `Response` with `status`, `headers`, `body` and `warnings`; the plain actions keep their return types. `Elasticsearch::API::Common::Response` now holds JSON and non-JSON bodies, and `JsonResponse` is kept as an alias of it. Deprecation warnings are logged via `Elasticsearch::Log`.
 - `Elasticsearch::Error` and `Elasticsearch::ApiError` (with `status`, `body`, `error_type`, `reason`).
 - The `ignore` option now works on every action that forwards its arguments as params, and is no longer sent to Elasticsearch as a query parameter.

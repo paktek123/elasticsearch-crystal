@@ -87,6 +87,13 @@ module Elasticsearch
       end
     end
 
+    class FakeILMClient < Elasticsearch::API::ILM::ILMClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeIndicesClient < Elasticsearch::API::Indices::IndicesClient
       include FakeTransport
 
@@ -131,6 +138,10 @@ module Elasticsearch
 
       def esql
         @fake_esql ||= FakeEsqlClient.new(@settings, recorder)
+      end
+
+      def ilm
+        @fake_ilm ||= FakeILMClient.new(@settings, recorder)
       end
 
       def indices

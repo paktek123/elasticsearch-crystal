@@ -33,6 +33,30 @@ module Elasticsearch
         end.join(",")
       end
 
+      # Percent-encode a single URL path segment (`/`, `?`, `#`, `%` and spaces included).
+      # `*` is kept literal so index patterns still work.
+      #
+      # @example
+      #     __encode_segment("a/b?c") # => "a%2Fb%3Fc"
+      #
+      # @api private
+      def __encode_segment(string)
+        if string.to_s == "." || string.to_s == ".."
+          raise ArgumentError.new("Invalid name: '.' and '..' are not allowed")
+        end
+        URI.encode_www_form(string.to_s, space_to_plus: false).gsub("%2A", "*")
+      end
+
+      # Like `__encode_segment` for a name or an array of names; returns a comma-separated list.
+      #
+      # @api private
+      def __encode_segment_list(value)
+        case value
+        when Array then value.map { |v| __encode_segment(v) }.join(",")
+        else            __encode_segment(value)
+        end
+      end
+
       # Encode a single index or target name for use in the URL path. Raises
       # ArgumentError for empty names, lists and wildcards (`,`, `*`, `_all`).
       #
