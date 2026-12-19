@@ -36,6 +36,13 @@ end
 
 describe "Bulk NDJSON" do
   describe "Utils.__bulkify" do
+    it "rejects a null source in the combined format instead of shifting the next action into it" do
+      body = [{"index" => {"_id" => "1", "data" => nil}}, {"index" => {"_id" => "2", "data" => {"a" => 1}}}]
+      expect_raises(ArgumentError, /must not be null/) do
+        Elasticsearch::API::Utils.__bulkify(body)
+      end
+    end
+
     it "serialises an array of action/source hashes, one JSON document per line" do
       body = [
         {"index" => {"_index" => "test", "_id" => "1"}},
