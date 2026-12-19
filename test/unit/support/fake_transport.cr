@@ -87,6 +87,13 @@ module Elasticsearch
       end
     end
 
+    class FakeEqlClient < Elasticsearch::API::Eql::EqlClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeILMClient < Elasticsearch::API::ILM::ILMClient
       include FakeTransport
 
@@ -141,6 +148,10 @@ module Elasticsearch
 
       def cluster
         @fake_cluster ||= FakeClusterClient.new(@settings, recorder)
+      end
+
+      def eql
+        @fake_eql ||= FakeEqlClient.new(@settings, recorder)
       end
 
       def esql
