@@ -44,10 +44,11 @@ module Elasticsearch
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
 
-      # Settings are copied on construction. The getter returns a copy, so changing it
-      # cannot affect (or race with) a client that is shared across fibers/threads.
+      # Settings are deep-copied on construction. The getter returns a deep copy (nested
+      # hashes such as `:headers` included), so changing it cannot affect (or race with)
+      # a client that is shared across fibers/threads.
       def settings : Elasticsearch::API::Common::Settings
-        @settings.dup
+        @settings.clone
       end
 
       # Namespace clients are built eagerly so that a single client can be

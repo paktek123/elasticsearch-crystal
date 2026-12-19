@@ -98,7 +98,8 @@ module Elasticsearch
         # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
         def initialize(settings : Hash)
           @settings = Settings.new
-          settings.each { |k, v| @settings[k] = v }
+          # Deep copy: nested values such as the `:headers` hash must not be shared with the caller.
+          settings.each { |k, v| @settings[k] = v.clone }
         end
 
         # Builds the headers for one request: defaults, then the client `:headers`

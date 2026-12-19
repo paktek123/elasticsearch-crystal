@@ -51,6 +51,18 @@ describe "Elasticsearch::API::Client sharing" do
     client.settings.same?(client.settings).should be_false
   end
 
+  it "deep-copies the :headers setting, so neither the caller nor #settings can change what is sent" do
+    headers = {"X-A" => "1"}
+    client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :headers => headers})
+    headers["X-Caller"] = "late"
+    client.settings[:headers].as(Hash(String, String))["X-Getter"] = "late"
+    [client.build_headers, client.cat.build_headers].each do |built|
+      built["X-A"].should eq("1")
+      built["X-Caller"]?.should be_nil
+      built["X-Getter"]?.should be_nil
+    end
+  end
+
   it "serves concurrent requests from many fibers sharing one client" do
     with_stub_server do |port|
       client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})

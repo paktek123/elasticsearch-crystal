@@ -33,7 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - `Elasticsearch::API::Client` now builds its namespace clients (`cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`) eagerly in `initialize` instead of lazily memoizing them.
-- `Client#settings` returns a copy and the `settings=` setter was removed, so the settings a shared client uses cannot be mutated from outside.
+- `Client#settings` returns a deep copy, settings (including `:headers`) are deep-copied on construction, and the `settings=` setter was removed, so the settings a shared client uses cannot be mutated from outside.
 
 - **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST, and `:body` is never sent in the query string for any method.
 - Transport: `DELETE` requests now forward a non-empty request body.
