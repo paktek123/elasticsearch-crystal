@@ -43,15 +43,30 @@ module Elasticsearch
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Security
       include Elasticsearch::API::Snapshot
+      include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::SQL
+      include Elasticsearch::API::Migration
+      include Elasticsearch::API::Features
+      include Elasticsearch::API::Esql
 
-      property :settings
+      # Read-only copy of the settings with credentials redacted. The client reads
+      # its settings once at construction, so changing them afterwards has no effect.
+      def settings
+        Elasticsearch::API::Auth.redact(@settings)
+      end
 
       # The serializer class
       #
       def serializer
         @settings[:serializer] || Elasticsearch::API::Common::Constants::DEFAULT_SERIALIZER
+      end
+
+      # Closes the pooled connections of this client and its namespace clients.
+      def close : Nil
+        super
+        {@cat, @cluster, @indices, @ingest, @nodes, @snapshot, @tasks}.each &.try(&.close)
       end
 
       def cat
@@ -66,12 +81,32 @@ module Elasticsearch
         @eql ||= Elasticsearch::API::Eql::EqlClient.new @settings
       end
 
+      def esql
+        @esql ||= Elasticsearch::API::Esql::EsqlClient.new @settings
+      end
+
+      def ilm
+        @ilm ||= Elasticsearch::API::ILM::ILMClient.new @settings
+      end
+
       def indices
         @indices ||= Elasticsearch::API::Indices::IndicesClient.new @settings
       end
 
       def ingest
         @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
+      end
+
+      def features
+        @features ||= Elasticsearch::API::Features::FeaturesClient.new @settings
+      end
+
+      def migration
+        @migration ||= Elasticsearch::API::Migration::MigrationClient.new @settings
+      end
+
+      def inference
+        @inference ||= Elasticsearch::API::Inference::InferenceClient.new @settings
       end
 
       def nodes
@@ -84,6 +119,10 @@ module Elasticsearch
 
       def snapshot
         @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+      end
+
+      def sql
+        @sql ||= Elasticsearch::API::SQL::SQLClient.new @settings
       end
 
       def tasks

@@ -38,8 +38,7 @@ module Elasticsearch
             :keep_on_completion,
             :wait_for_completion_timeout,
           ]
-          # GET (also allowed by the spec) is used because the transport sends query params
-          # and a Content-Type header, together with the body, only for GET.
+          # GET with a body is allowed by the spec; POST is equally valid.
           method = "GET"
           path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_eql/search"
           params = Utils.__validate_and_extract_params arguments, valid_params

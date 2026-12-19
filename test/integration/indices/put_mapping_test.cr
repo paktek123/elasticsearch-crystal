@@ -9,12 +9,12 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "test"})
+          subject.indices.delete({:index => "test", :ignore => 404})
         end
 
         it "put a mapping" do
           subject.indices.create({:index => "test"})
-          subject.indices.put_mapping({:index => "test", :type => "type_1", :body => {"type_1" => {} of String => String}})
+          subject.indices.put_mapping({:index => "test", :body => {"properties" => {"title" => {"type" => "text"}}}})
         end
       end
     end

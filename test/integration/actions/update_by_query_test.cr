@@ -9,13 +9,13 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "test_index"})
+          subject.indices.delete({:index => "test_index", :ignore => 404})
         end
 
         it "should update a document by query" do
-          subject.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
+          subject.indices.create({:index => "test_index"})
           subject.create({:index => "test_index",
-                          :type  => "type_1",
+                          :type  => "_doc",
                           :id    => "1",
                           :body  => {
                             "title" => "Test 1",

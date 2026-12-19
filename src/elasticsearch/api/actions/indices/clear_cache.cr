@@ -64,7 +64,9 @@ module Elasticsearch
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
-          params[:fields] = Utils.__listify(params[:fields].as(String)) if params.has_key?(:fields)
+          # `:fields => true` is a bare flag (kept as Bool); only a String can be listified.
+          fields = params[:fields]?
+          params[:fields] = Utils.__listify(fields) if fields.is_a?(String)
 
           perform_request(method, path, params, body).body
         end
