@@ -57,6 +57,13 @@ describe "ILM (fake transport)" do
     client.recorder.last.path.should eq "a%2Fb,logs-*/_ilm/remove"
   end
 
+  it "rejects '.' and '..' as policy or index names" do
+    expect_raises(ArgumentError) { client.ilm.get_lifecycle({:policy => ".."}) }
+    expect_raises(ArgumentError) { client.ilm.delete_lifecycle({:policy => "."}) }
+    expect_raises(ArgumentError) { client.ilm.remove_policy({:index => [".."]}) }
+    expect_raises(ArgumentError) { client.ilm.explain_lifecycle({:index => ".."}) }
+  end
+
   it "move_to_step rejects a list of indices with ArgumentError" do
     expect_raises(ArgumentError) do
       client.ilm.move_to_step({:index => ["a", "b"], :body => {"current_step" => {"phase" => "new"}}})
