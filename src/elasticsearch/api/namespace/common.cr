@@ -3,6 +3,7 @@ require "json"
 require "../auth"
 require "../version"
 require "../errors"
+require "./config"
 
 module Elasticsearch
   Log = ::Log.for("elasticsearch")
@@ -32,7 +33,7 @@ module Elasticsearch
           :filter_path, # Filter the JSON response
         ]
 
-        # Arguments that only build the URL path; never forwarded as query params on POST
+        # Arguments that only build the URL path; never forwarded as query params on POST or PUT
         POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
 
         HTTP_GET          = "GET"
@@ -98,17 +99,21 @@ module Elasticsearch
 
       class Client
         @product_verified = false
+        @settings : Settings
+        @config : Config
 
         # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
-        def initialize(settings : Hash)
-          @settings = Settings.new
-          settings.each { |k, v| @settings[k] = v }
-          Elasticsearch::API::Auth.validate!(@settings)
-          @base_url = Elasticsearch::API::Auth.base_url(@settings)
+        def initialize(settings : Hash(Symbol, _))
+          @settings = Config.normalize(settings)
+          # Built eagerly so invalid settings fail at construction time
+          @config = Config.new(@settings)
           @authorization = Elasticsearch::API::Auth.authorization_header(@settings)
         end
 
-        # Never prints credentials (:api_key, :bearer_token).
+        # Connection configuration derived from the settings
+        getter config : Config
+
+        # Never print the settings hash, it may contain credentials
         def inspect(io : IO) : Nil
           io << "#<" << self.class.name << " settings=" << Elasticsearch::API::Auth.redact(@settings).inspect << ">"
         end
@@ -139,6 +144,10 @@ module Elasticsearch
             result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
           end
 
+          if authorization = @authorization
+            result["Authorization"] = authorization
+          end
+
           if opaque_id
             prefix = @settings[:opaque_id_prefix]?
             result["X-Opaque-Id"] = prefix ? "#{prefix}#{opaque_id}" : opaque_id
@@ -167,8 +176,8 @@ module Elasticsearch
             end
             # :body is sent as the request body, never in the query string
             next if k.to_s == "body"
-            # On POST, query params are now sent; keep path-only arguments out of them
-            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
+            # On POST and PUT, query params are sent; keep path-only arguments out of them
+            next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             if !!v == v
               new_params[k.to_s] = ""
             else
@@ -178,7 +187,10 @@ module Elasticsearch
 
           final_params = HTTP::Params.encode(new_params)
 
-          if !body.nil?
+          if body.is_a?(String) && ndjson
+            # NDJSON bodies are already serialized; encoding them again would send a JSON string literal
+            post_data = body
+          elsif !body.nil?
             post_data = body.to_json
           else
             post_data = nil
@@ -193,28 +205,28 @@ module Elasticsearch
                      end
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
 
-          if method == "GET"
-            endpoint = "#{@base_url}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
-          elsif method == "POST"
-            endpoint = "#{@base_url}/#{path}"
-            endpoint += "?#{final_params}" if !final_params.empty?
-            response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
-          elsif method == "PUT"
-            endpoint = "#{@base_url}/#{path}"
-            response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
-          elsif method == "DELETE"
-            endpoint = "#{@base_url}/#{path}?#{final_params}"
-            # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
-            # so existing DELETE actions keep sending body-less requests).
-            delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
-            response = HTTP::Client.delete(url: endpoint, body: delete_body, headers: request_headers)
-          elsif method == "HEAD"
-            endpoint = "#{@base_url}/#{path}"
-            response = HTTP::Client.head(url: endpoint, headers: request_headers)
+          # GET, DELETE and POST carry the params in the query string (no trailing "?" when there are none)
+          target = "/#{path}"
+          target += "?#{final_params}" if (method == "GET" || method == "DELETE" || method == "POST" || method == "PUT") && !final_params.empty?
+
+          if auth = config.authorization_header
+            request_headers["Authorization"] = auth
           end
 
-          result = response.as(HTTP::Client::Response)
+          # HEAD never sends a body; DELETE only sends one when there is one (an empty
+          # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
+          request_body = case method
+                         when "GET", "POST", "PUT" then post_data
+                         when "DELETE"             then (post_data.nil? || post_data == "{}") ? nil : post_data
+                         else                           nil
+                         end
+
+          http = HTTP::Client.new(config.host, config.port, tls: config.tls_context)
+          begin
+            result = http.exec(method, target, headers: request_headers, body: request_body)
+          ensure
+            http.close
+          end
 
           verify_product(result)
 

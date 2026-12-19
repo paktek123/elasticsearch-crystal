@@ -1,5 +1,5 @@
 # Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
-.PHONY: install format build unit-test run-test
+.PHONY: install format build unit-test run-secure-test run-test
 
 install:
 	shards install
@@ -16,10 +16,14 @@ build:
 unit-test:
 	crystal spec $$(find test/unit -type f \( -name '*_test.cr' -o -name '*_spec.cr' \) | sort)
 
+# Requires a secured cluster; runs when ELASTIC_PASSWORD is set.
+run-secure-test:
+	crystal spec test/integration/secured/*
+
 # Requires Elasticsearch listening on localhost:9250 (see README "Contribute").
 # Explicit file globs are needed: `crystal spec <dir>` only picks up *_spec.cr
 # files, and these specs are named *_test.cr.
 run-test:
-	@status=0; for dir in actions cat cluster indices ingest nodes security snapshot tasks esql; do \
+	@status=0; for dir in actions cat cluster esql features indices ingest inference migration nodes security snapshot tasks sql; do \
 		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
 	done; exit $$status

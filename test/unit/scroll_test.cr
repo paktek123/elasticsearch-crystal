@@ -129,5 +129,23 @@ module Elasticsearch
         end
       end
     end
+
+    describe "PUT query params (transport)" do
+      it "put_index_template sends create/master_timeout but not name or body in the URL" do
+        with_recording_server do |client, req|
+          client.indices.put_index_template({:name => "t1", :create => "true", :master_timeout => "5s", :body => {"index_patterns" => ["a-*"]}})
+          req.method.should eq "PUT"
+          req.resource.should eq "/_index_template/t1?create=true&master_timeout=5s"
+          JSON.parse(req.body)["index_patterns"].as_a.map(&.as_s).should eq ["a-*"]
+        end
+      end
+
+      it "put_index_template without params sends a bare URL" do
+        with_recording_server do |client, req|
+          client.indices.put_index_template({:name => "my index/x", :body => {"index_patterns" => ["a-*"]}})
+          req.resource.should eq "/_index_template/my%20index%2Fx"
+        end
+      end
+    end
   end
 end
