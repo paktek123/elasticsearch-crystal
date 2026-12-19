@@ -2,6 +2,7 @@ require "http/client"
 require "json"
 require "../auth"
 require "../version"
+require "../errors"
 require "./config"
 
 module Elasticsearch
@@ -97,6 +98,7 @@ module Elasticsearch
       alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
       class Client
+        @product_verified = false
         @settings : Settings
         @config : Config
 
@@ -124,9 +126,20 @@ module Elasticsearch
         # setting, then the per-request `headers` (later ones win, case-insensitively).
         # `ndjson: true` makes the default Content-Type `application/x-ndjson`.
         # Raises ArgumentError when a header name or value contains CR or LF.
-        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil, ndjson : Bool = false) : HTTP::Headers
+        #
+        # With the `:compatibility_version` setting, `Accept` is the versioned JSON vendor
+        # media type and `Content-Type` (only when a body is actually sent, on any method)
+        # is the versioned JSON, or NDJSON for `ndjson` requests, vendor media type.
+        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, has_body : Bool = true, ndjson : Bool = false) : HTTP::Headers
           result = HTTP::Headers.new
-          result["Content-Type"] = ndjson ? "application/x-ndjson" : "application/json"
+          compat_version = @settings[:compatibility_version]?
+          if compat_version
+            kind = ndjson ? "x-ndjson" : "json"
+            result["Accept"] = "application/vnd.elasticsearch+json; compatible-with=#{compat_version}"
+            result["Content-Type"] = "application/vnd.elasticsearch+#{kind}; compatible-with=#{compat_version}" if has_body
+          else
+            result["Content-Type"] = ndjson ? "application/x-ndjson" : "application/json"
+          end
           result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
           if @settings[:enable_meta_header]? != false
             result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
@@ -153,9 +166,7 @@ module Elasticsearch
           result
         end
 
-        # `ndjson: true` sends `body` (a String) unchanged, as `application/x-ndjson`,
-        # instead of serialising it with `to_json`.
-        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, ndjson : Bool = false)
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
           # normalize params to string
           new_params = {} of String => String
           params.each do |k, v|
@@ -176,18 +187,27 @@ module Elasticsearch
           end
 
           final_params = HTTP::Params.encode(new_params)
-          request_headers = build_headers(headers, opaque_id, ndjson)
 
           # msearch passes its NDJSON as a String with `Content-Type: application/x-ndjson`,
           # so the header counts as well as the `ndjson` flag.
           ndjson_body = ndjson || (headers.try { |h| h["Content-Type"]? } == "application/x-ndjson")
-          if ndjson_body
-            post_data = body.to_s
+          if body.is_a?(String) && ndjson_body
+            # NDJSON bodies are already serialized; encoding them again would send a JSON string literal
+            post_data = body
           elsif !body.nil?
             post_data = body.to_json
           else
             post_data = nil
           end
+
+          # Whether a body is actually sent: never on HEAD; on DELETE only a non-empty one
+          # (an empty `{}` is dropped, so body-less DELETE actions stay body-less).
+          has_body = case method
+                     when "HEAD"   then false
+                     when "DELETE" then !(post_data.nil? || post_data == "{}")
+                     else               !post_data.nil?
+                     end
+          request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
 
           # GET, DELETE and POST carry the params in the query string (no trailing "?" when there are none)
           target = "/#{path}"
@@ -212,8 +232,10 @@ module Elasticsearch
             http.close
           end
 
-          content_type = result.headers["Content-Type"]?
-          if content_type && content_type.includes?("application/json") && method != "HEAD"
+          verify_product(result)
+
+          content_type = result.headers["Content-Type"]? || ""
+          if (content_type.includes?("application/json") || content_type.includes?("application/vnd.elasticsearch+json")) && method != "HEAD"
             final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
           else
             final_response = Response.new result.status_code, result.body.as(String), result.headers
@@ -222,6 +244,22 @@ module Elasticsearch
           final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response
+        end
+
+        # Checks `X-Elastic-Product` on the first successful response. Enabled when
+        # `:compatibility_version` is set, or with `:verify_product => 1`; disable
+        # with `:verify_product => 0`.
+        private def verify_product(result : HTTP::Client::Response)
+          return if @product_verified || !(200..299).includes?(result.status_code)
+
+          setting = @settings[:verify_product]?
+          enabled = setting.nil? ? !@settings[:compatibility_version]?.nil? : !{0, "0", "false"}.includes?(setting)
+
+          if enabled && result.headers["X-Elastic-Product"]? != "Elasticsearch"
+            raise Elasticsearch::UnsupportedProductError.new
+          end
+
+          @product_verified = true
         end
       end
     end

@@ -18,7 +18,7 @@ module TypedResponsesSpec
   class StubClient < Elasticsearch::API::Client
     property canned : JSON::Any | String = JSON::Any.new({} of String => JSON::Any)
 
-    def perform_request(method, path, params = {} of String => String, body = nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, ndjson : Bool = false)
+    def perform_request(method, path, params = {} of String => String, body = nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
       if (c = canned).is_a?(String)
         Elasticsearch::API::Common::Response.new(200, c, HTTP::Headers.new)
       else
