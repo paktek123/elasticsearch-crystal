@@ -69,7 +69,7 @@ describe "Request construction (fake transport)" do
       r.params["refresh"].should eq "true"
     end
 
-    pending "sends the body as newline-delimited JSON, not a JSON array (#31)" do
+    it "sends the body as newline-delimited JSON, not a JSON array (#31)" do
       client.bulk({:index => "myindex", :body => ["{\"index\":{}}", "{\"title\":\"Test\"}"]})
       client.recorder.last.body.should eq "{\"index\":{}}\n{\"title\":\"Test\"}\n"
     end

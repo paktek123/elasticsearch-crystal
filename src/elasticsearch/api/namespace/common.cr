@@ -124,6 +124,7 @@ module Elasticsearch
 
         # Builds the headers for one request: defaults, then the client `:headers`
         # setting, then the per-request `headers` (later ones win, case-insensitively).
+        # `ndjson: true` makes the default Content-Type `application/x-ndjson`.
         # Raises ArgumentError when a header name or value contains CR or LF.
         #
         # With the `:compatibility_version` setting, `Accept` is the versioned JSON vendor
@@ -137,7 +138,7 @@ module Elasticsearch
             result["Accept"] = "application/vnd.elasticsearch+json; compatible-with=#{compat_version}"
             result["Content-Type"] = "application/vnd.elasticsearch+#{kind}; compatible-with=#{compat_version}" if has_body
           else
-            result["Content-Type"] = "application/json"
+            result["Content-Type"] = ndjson ? "application/x-ndjson" : "application/json"
           end
           result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
           if @settings[:enable_meta_header]? != false

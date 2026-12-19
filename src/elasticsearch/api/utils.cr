@@ -151,50 +151,80 @@ module Elasticsearch
       end
 
       # Convert an array of payloads into Elasticsearch `header\ndata` format
+      BULK_OPERATIONS = %w(index create delete update)
+
+      # Convert a bulk payload into the newline-delimited JSON (NDJSON) format
+      # expected by the `_bulk` endpoint: one JSON document per line, terminated by "\n".
       #
-      # Supports various different formats of the payload: Array of Strings, Header/Data pairs,
-      # or the conveniency "combined" format where data is passed along with the header
-      # in a single item.
+      # Supports three input shapes:
+      #
+      # * a pre-serialised `String`, sent unchanged (a trailing newline is appended if missing)
+      # * an `Array` of action and source items; each item is JSON-encoded onto its own line
+      #   (items that are `String`s must be single-line JSON; they are re-serialised, and embedded
+      #   newlines raise `ArgumentError`, so pretty-printed JSON must be compacted first; number formatting may change,
+      #   e.g. `1e2` becomes `100.0`).
+      #   The item following an action line is always treated as its source document.
+      # * the "combined" format, where the source is passed along with the action
+      #   in a `data` key, and is split onto its own line
       #
       #     Elasticsearch::API::Utils.__bulkify [
-      #       { :index =>  { :_index => 'myindexA', :_type => 'mytype', :_id => '1', :data => { :title => 'Test' } } },
-      #       { :update => { :_index => 'myindexB', :_type => 'mytype', :_id => '2', :data => { :doc => { :title => 'Update' } } } }
+      #       { "index" =>  { "_index" => "myindexA", "_id" => "1", "data" => { "title" => "Test" } } },
+      #       { "update" => { "_index" => "myindexB", "_id" => "2", "data" => { "doc" => { "title" => "Update" } } } },
       #     ]
       #
-      #     # => {"index":{"_index":"myindexA","_type":"mytype","_id":"1"}}
+      #     # => {"index":{"_index":"myindexA","_id":"1"}}
       #     # => {"title":"Test"}
-      #     # => {"update":{"_index":"myindexB","_type":"mytype","_id":"2"}}
+      #     # => {"update":{"_index":"myindexB","_id":"2"}}
       #     # => {"doc":{"title":"Update"}}
       #
-      def __bulkify(payload)
-        operations = %w[index create delete update]
+      def __bulkify(payload : String) : String
+        return payload if payload.empty? || payload.ends_with?('\n')
+        payload + "\n"
+      end
 
-        case
-        # Hashes with `:data`
-        when payload.any? { |d| d.is_a?(Hash) && d.values.first.is_a?(Hash) && operations.includes?(d.keys.first.to_s) && (d.values.first[:data] || d.values.first["data"]) }
-          payload = payload
-            .inject([] of String) do |sum, item|
-              operation, meta = item.to_a.first
-              meta = meta.clone
-              data = meta.delete(:data) || meta.delete("data")
+      def __bulkify(payload : Array) : String
+        lines = [] of String
+        # Position tracking: the item that follows a plain action line is always
+        # a source document and is never interpreted as an action.
+        expect_source = false
 
-              sum << {operation => meta}
-              sum << data if data
-              sum
+        payload.each do |item|
+          any = if item.is_a?(String)
+                  line = item.chomp
+                  if line.includes?('\n') || line.includes?('\r')
+                    raise ArgumentError.new("bulk items given as Strings must be single-line JSON (no embedded newlines)")
+                  end
+                  JSON.parse(line)
+                else
+                  JSON.parse(item.to_json)
+                end
+
+          if expect_source
+            lines << any.to_json
+            expect_source = false
+            next
+          end
+
+          operation = any.as_h?.try(&.first?)
+
+          if operation && BULK_OPERATIONS.includes?(operation[0]) &&
+             (meta = operation[1].as_h?) && meta.has_key?("data")
+            meta = meta.dup
+            data = meta.delete("data")
+            lines << {operation[0] => JSON::Any.new(meta)}.to_json
+            # A null source would leave the action line without a document, so the next
+            # action would be read as its source (bulk injection). Reject it instead.
+            if data.nil? || data.raw.nil?
+              raise ArgumentError.new("bulk source for #{operation[0]} must not be null")
             end
-            .map { |item| Elasticsearch::API.serializer.dump(item) }
-          payload << "" unless payload.empty?
-
-          # Array of strings
-        when payload.all? { |d| d.is_a? String }
-          payload << ""
-          # Header/Data pairs
-        else
-          payload = payload.map { |item| Elasticsearch::API.serializer.dump(item) }
-          payload << ""
+            lines << data.to_json
+          else
+            lines << any.to_json
+            expect_source = !!(operation && BULK_OPERATIONS.includes?(operation[0]) && operation[0] != "delete")
+          end
         end
 
-        payload = payload.join("\n")
+        lines.empty? ? "" : lines.join("\n") + "\n"
       end
 
       # Serialise a list of header/body items into an NDJSON string (one JSON document

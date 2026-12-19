@@ -35,6 +35,23 @@ client.indices.create_data_stream({:name => "logs-app"})
 client.indices.get_data_stream({:name => "logs-*"})
 client.indices.data_streams_stats({:name => "logs-app"})
 client.indices.delete_data_stream({:name => "logs-app"})
+
+# Bulk requests are sent as NDJSON (one JSON document per line).
+# Pass action and source lines as an array...
+client.bulk({:index => "test_index", :body => [
+  {"index" => {"_id" => "1"}},
+  {"title" => "foo"},
+  {"delete" => {"_id" => "2"}},
+]})
+
+# ...or put the source in a `data` key of the action...
+client.bulk({:index => "test_index", :body => [
+  {"index" => {"_id" => "1", "data" => {"title" => "foo"}}},
+  {"delete" => {"_id" => "2"}},
+]})
+
+# ...or pass a pre-built NDJSON string, which is sent unchanged.
+client.bulk({:index => "test_index", :body => %({"index":{"_id":"1"}}\n{"title":"foo"}\n)})
 ```
 
 ### Point in time (PIT) pagination

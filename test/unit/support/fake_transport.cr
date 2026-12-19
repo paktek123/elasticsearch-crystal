@@ -47,13 +47,13 @@ module Elasticsearch
       end
 
       # Mirrors how the real transport turns arguments into a query string and body.
-      def record(method, path, params, body, headers = nil)
+      def record(method, path, params, body, headers = nil, ndjson = false)
         normalized = {} of String => String
         params.each do |k, v|
           next if k.to_s == "opaque_id" # sent as a header, never in the query string
           normalized[k.to_s] = v.to_s
         end
-        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, serialized_body(body, headers), headers)
+        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : (ndjson ? body.to_s : serialized_body(body, headers)), headers)
         @response
       end
     end
@@ -62,7 +62,7 @@ module Elasticsearch
       getter recorder : Recorder = Recorder.new
 
       def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
-        recorder.record(method, path, params, body, headers)
+        recorder.record(method, path, params, body, headers, ndjson)
       end
     end
 
