@@ -197,7 +197,11 @@ module Elasticsearch
 
           request_headers = build_headers(headers, opaque_id)
           post_data = body.nil? ? nil : body.to_json
-          url = "#{@base_url}/#{Client.build_url(path, query_params)}"
+          target = "/#{Client.build_url(path, query_params)}"
+
+          if auth = config.authorization_header
+            request_headers["Authorization"] = auth
+          end
 
           # HEAD never sends a body; DELETE only sends one when there is one (an empty
           # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
@@ -206,49 +210,15 @@ module Elasticsearch
                       when "DELETE" then (post_data.nil? || post_data == "{}") ? nil : post_data
                       else               post_data
                       end
-          response = HTTP::Client.exec(method, url, headers: request_headers, body: send_body)
-
-          final_response = Client.parse_response(response, method)
-
-          if body.is_a?(String) && request_headers["Content-Type"]? == "application/x-ndjson"
-            # NDJSON bodies are already serialized; encoding them again would send a JSON string literal
-            post_data = body
-          elsif !body.nil?
-            post_data = body.to_json
-          else
-            post_data = nil
-          end
-
-          # GET, DELETE and POST carry the params in the query string (no trailing "?" when there are none)
-          target = "/#{path}"
-          target += "?#{final_params}" if (method == "GET" || method == "DELETE" || method == "POST" || method == "PUT") && !final_params.empty?
-
-          if auth = config.authorization_header
-            request_headers["Authorization"] = auth
-          end
-
-          # HEAD never sends a body; DELETE only sends one when there is one (an empty
-          # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
-          request_body = case method
-                         when "GET", "POST", "PUT" then post_data
-                         when "DELETE"             then (post_data.nil? || post_data == "{}") ? nil : post_data
-                         else                           nil
-                         end
 
           http = HTTP::Client.new(config.host, config.port, tls: config.tls_context)
           begin
-            result = http.exec(method, target, headers: request_headers, body: request_body)
+            response = http.exec(method, target, headers: request_headers, body: send_body)
           ensure
             http.close
           end
 
-          content_type = result.headers["Content-Type"]?
-          if content_type && content_type.includes?("application/json") && method != "HEAD"
-            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
-          else
-            final_response = Response.new result.status_code, result.body.as(String), result.headers
-          end
-
+          final_response = Client.parse_response(response, method)
           final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response
