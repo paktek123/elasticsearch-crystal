@@ -100,6 +100,13 @@ client.indices.simulate_index_template({:name => "logs-2024"})
 client.indices.delete_index_template({:name => "logs"})
 ```
 
+Supported namespaces: `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks` and `ilm` (index lifecycle management: `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `explain_lifecycle`, `remove_policy`, `retry`, `move_to_step`, `get_status`, `start`, `stop`, `migrate_to_data_tiers`).
+
+```
+client.ilm.put_lifecycle({:policy => "my_policy", :body => {"policy" => {"phases" => {"hot" => {"actions" => {} of String => String}}}}})
+client.ilm.explain_lifecycle({:index => "my_index"})
+```
+
 ### Response metadata
 
 By default actions return only the response body. The `search`, `get`, `index`, `count`

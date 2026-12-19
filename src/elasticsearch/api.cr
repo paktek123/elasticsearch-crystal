@@ -42,6 +42,7 @@ module Elasticsearch
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Security
       include Elasticsearch::API::Snapshot
+      include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
       include Elasticsearch::API::Migration
@@ -76,6 +77,10 @@ module Elasticsearch
 
       def esql
         @esql ||= Elasticsearch::API::Esql::EsqlClient.new @settings
+      end
+
+      def ilm
+        @ilm ||= Elasticsearch::API::ILM::ILMClient.new @settings
       end
 
       def indices
