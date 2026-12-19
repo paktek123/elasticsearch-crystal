@@ -175,30 +175,23 @@ module Elasticsearch
         end
 
         def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
-          # :opaque_id is a header, never a query parameter
           query_params = {} of String => String
           params.each do |k, v|
+            # :opaque_id is a header, never a query parameter
             if k.to_s == "opaque_id"
               opaque_id ||= v.to_s
               next
             end
             # :body is sent as the request body, never in the query string
             next if k.to_s == "body"
-            # Keep path-only arguments out of POST query params
-            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
-            query_params[k.to_s] = v.to_s
-            # On POST and PUT, query params are sent; keep path-only arguments out of them
+            # Path-only arguments (index, type, id, ...) are never query params on POST or PUT
             next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
-            if !!v == v
-              new_params[k.to_s] = ""
-            else
-              new_params[k.to_s] = v.to_s
-            end
+            query_params[k.to_s] = v.to_s
           end
 
           request_headers = build_headers(headers, opaque_id)
           post_data = body.nil? ? nil : body.to_json
-          url = "http://#{@settings[:host]}:#{@settings[:port]}/#{Client.build_url(path, query_params)}"
+          url = "#{@base_url}/#{Client.build_url(path, query_params)}"
 
           # HEAD never sends a body; DELETE only sends one when there is one (an empty
           # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
@@ -210,43 +203,6 @@ module Elasticsearch
           response = HTTP::Client.exec(method, url, headers: request_headers, body: send_body)
 
           final_response = Client.parse_response(response, method)
-
-          if !body.nil?
-            post_data = body.to_json
-          else
-            post_data = nil
-          end
-
-          if method == "GET"
-            endpoint = "#{@base_url}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
-          elsif method == "POST"
-            endpoint = "#{@base_url}/#{path}"
-            endpoint += "?#{final_params}" if !final_params.empty?
-            response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
-          elsif method == "PUT"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}#{final_params.empty? ? "" : "?" + final_params}"
-            response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
-          elsif method == "DELETE"
-            endpoint = "#{@base_url}/#{path}?#{final_params}"
-            # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
-            # so existing DELETE actions keep sending body-less requests).
-            delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
-            response = HTTP::Client.delete(url: endpoint, body: delete_body, headers: request_headers)
-          elsif method == "HEAD"
-            endpoint = "#{@base_url}/#{path}"
-            response = HTTP::Client.head(url: endpoint, headers: request_headers)
-          end
-
-          result = response.as(HTTP::Client::Response)
-
-          content_type = result.headers["Content-Type"]?
-          if content_type && content_type.includes?("application/json") && method != "HEAD"
-            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
-          else
-            final_response = Response.new result.status_code, result.body.as(String), result.headers
-          end
-
           final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response
