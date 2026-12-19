@@ -59,6 +59,7 @@ module ResponseMetaHelper
 
   def self.with_server(content_type : String?, warning : String? = nil, &)
     server = HTTP::Server.new do |ctx|
+      ctx.request.body.try &.gets_to_end # like Elasticsearch, consume the request body
       REQUESTS << "#{ctx.request.method} #{ctx.request.resource}"
       ctx.response.content_type = content_type if content_type
       ctx.response.headers["Warning"] = warning if warning

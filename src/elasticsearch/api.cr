@@ -45,6 +45,8 @@ module Elasticsearch
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::Migration
+      include Elasticsearch::API::Features
       include Elasticsearch::API::Esql
 
       # Read-only copy of the settings with credentials redacted. The client reads
@@ -57,6 +59,12 @@ module Elasticsearch
       #
       def serializer
         @settings[:serializer] || Elasticsearch::API::Common::Constants::DEFAULT_SERIALIZER
+      end
+
+      # Closes the pooled connections of this client and its namespace clients.
+      def close : Nil
+        super
+        {@cat, @cluster, @indices, @ingest, @nodes, @snapshot, @tasks}.each &.try(&.close)
       end
 
       def cat
@@ -81,6 +89,14 @@ module Elasticsearch
 
       def ingest
         @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
+      end
+
+      def features
+        @features ||= Elasticsearch::API::Features::FeaturesClient.new @settings
+      end
+
+      def migration
+        @migration ||= Elasticsearch::API::Migration::MigrationClient.new @settings
       end
 
       def inference

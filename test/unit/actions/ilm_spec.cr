@@ -37,7 +37,7 @@ describe "ILM (fake transport)" do
     r = client.recorder.last
     r.method.should eq "GET"
     r.path.should eq "a,b/_ilm/explain"
-    r.params["only_errors"].should eq ""
+    r.params["only_errors"].should eq "true"
   end
 
   it "remove_policy and retry accept a list of indices" do

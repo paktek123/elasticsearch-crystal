@@ -28,7 +28,6 @@ module Elasticsearch
 
           repository = arguments.delete(:repository)
           snapshot = arguments.delete(:snapshot)
-          ignore = arguments.delete(:ignore) || ""
 
           method = "GET"
 

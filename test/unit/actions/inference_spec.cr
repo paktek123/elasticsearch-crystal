@@ -46,7 +46,7 @@ describe "Inference request construction (fake transport)" do
     r = client.recorder.last
     r.method.should eq "DELETE"
     r.path.should eq "_inference/my-id"
-    r.params.should eq({"force" => ""})
+    r.params.should eq({"force" => "true"})
   end
 
   it "performs inference and the task-type wrappers" do

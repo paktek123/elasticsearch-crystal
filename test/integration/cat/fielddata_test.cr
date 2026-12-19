@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "index"})
+          subject.indices.delete({:index => "index", :ignore => 404})
         end
 
         it "help" do
@@ -19,12 +19,10 @@ module Elasticsearch
         it "test field data output" do
           (subject.cat.fielddata.as(String).empty?).should be_true
           subject.indices.create({:index => "index", :body => {"mappings" => {
-            "type" => {
-              "properties" => {
-                "foo" => {
-                  "type"      => "text",
-                  "fielddata" => true,
-                },
+            "properties" => {
+              "foo" => {
+                "type"      => "text",
+                "fielddata" => true,
               },
             },
           },

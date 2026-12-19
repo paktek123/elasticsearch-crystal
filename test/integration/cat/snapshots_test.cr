@@ -9,11 +9,11 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "index1"})
-          subject.indices.delete({:index => "index2"})
-          subject.snapshot.delete({:repository => "test_cat_repo_1", :snapshot => "snap1"})
+          subject.indices.delete({:index => "index1", :ignore => 404})
+          subject.indices.delete({:index => "index2", :ignore => 404})
+          subject.snapshot.delete({:repository => "test_cat_repo_1", :snapshot => "snap1", :ignore => 404})
           # subject.snapshot.delete({:repository => "test_cat_repo_1", :snapshot => "snap2"})
-          subject.snapshot.delete_repository({:repository => "test_cat_repo_1"})
+          subject.snapshot.delete_repository({:repository => "test_cat_repo_1", :ignore => 404})
         end
 
         it "help" do
@@ -30,9 +30,10 @@ module Elasticsearch
           subject.indices.create({:index => "index2", :body => {"settings" => {"number_of_shards" => "1",
                                                                                "number_of_replicas" => "0"}}})
           subject.cluster.health({:wait_for_status => "green"})
+          subject.snapshot.delete({:repository => "test_cat_repo_1", :snapshot => "snap1", :ignore => 404})
           subject.snapshot.create({:repository => "test_cat_repo_1", :snapshot => "snap1", :wait_for_completion => true})
           # subject.snapshot.create({:repository => "test_cat_repo_1", :snapshot => "snap2", :wait_for_completion => true})
-          subject.cat.snapshots({:repository => "test_cat_repo_1"}).as(JSON::Any)
+          subject.cat.snapshots({:repository => "test_cat_repo_1"}).as(String).should match /snap1/
           # subject.cat.snapshots({:repository => "test_cat_repo_1"}).as(String).should match /snap2/
         end
       end

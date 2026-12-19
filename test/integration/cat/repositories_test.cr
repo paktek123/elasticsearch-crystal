@@ -9,8 +9,8 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.snapshot.delete_repository({:repository => "test_cat_repo_1"})
-          subject.snapshot.delete_repository({:repository => "test_cat_repo_2"})
+          subject.snapshot.delete_repository({:repository => "test_cat_repo_1", :ignore => 404})
+          subject.snapshot.delete_repository({:repository => "test_cat_repo_2", :ignore => 404})
         end
 
         it "help" do

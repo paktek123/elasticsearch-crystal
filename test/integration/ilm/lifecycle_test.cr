@@ -6,11 +6,11 @@ module Elasticsearch
       include Spec
 
       context "ILM: Lifecycle: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "test_ilm_index_1"})
-          subject.ilm.delete_lifecycle({:policy => "test_ilm_policy_1"})
+          subject.indices.delete({:index => "test_ilm_index_1", :ignore => 404})
+          subject.ilm.delete_lifecycle({:policy => "test_ilm_policy_1", :ignore => 404})
         end
 
         it "Put, get, explain, remove and delete a policy" do
