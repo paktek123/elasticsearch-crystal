@@ -9,11 +9,11 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.cluster.put_settings({:body => {"transient" => {"cluster.routing.allocation.disable_allocation" => "false"}}})
+          subject.cluster.put_settings({:body => {"transient" => {"cluster.routing.allocation.enable" => "all"}}})
         end
 
         it "Put settings" do
-          subject.cluster.put_settings({:body => {"transient" => {"cluster.routing.allocation.disable_allocation" => "true"}}})
+          subject.cluster.put_settings({:body => {"transient" => {"cluster.routing.allocation.enable" => "none"}}})
         end
       end
     end

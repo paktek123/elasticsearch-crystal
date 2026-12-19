@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "SQL: Translate: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         Spec.before_each do
           subject.indices.delete({:index => "sql_test"}) rescue nil
@@ -15,10 +15,6 @@ module Elasticsearch
           subject.index({:index => "sql_test", :type => "_doc", :id => "2", :body => {"name" => "b", "n" => 2}})
           subject.index({:index => "sql_test", :type => "_doc", :id => "3", :body => {"name" => "c", "n" => 3}})
           subject.indices.refresh({:index => "sql_test"})
-        end
-
-        Spec.after_each do
-          subject.indices.delete({:index => "sql_test"}) rescue nil
         end
 
         it "translates SQL into Query DSL" do

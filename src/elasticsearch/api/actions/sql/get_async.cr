@@ -12,12 +12,12 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/get-async-sql-search-api.html
         #
         def get_async(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:id)
+          if !arguments.has_key?(:id) || arguments[:id].to_s.empty?
             raise ArgumentError.new("Required argument 'id' missing")
           end
           valid_params = [:delimiter, :format, :keep_alive, :wait_for_completion_timeout]
           method = "GET"
-          path = Utils.__pathify "_sql/async", URI.encode_www_form(arguments[:id].as(String), space_to_plus: false)
+          path = Utils.__pathify "_sql/async", Utils.__path_segment(arguments[:id].to_s)
           params = Utils.__validate_and_extract_params arguments, valid_params, [:id]
           body = nil
 

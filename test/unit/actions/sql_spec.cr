@@ -18,6 +18,14 @@ describe "SQL (fake transport)" do
     r.body.should eq %({"query":"SELECT 1"})
   end
 
+  it "rejects an empty id, . and .. on the async actions" do
+    ["", ".", ".."].each do |id|
+      expect_raises(ArgumentError) { client.sql.get_async({:id => id}) }
+      expect_raises(ArgumentError) { client.sql.get_async_status({:id => id}) }
+      expect_raises(ArgumentError) { client.sql.delete_async({:id => id}) }
+    end
+  end
+
   it "get_async accepts format and rejects keep_on_completion" do
     client.sql.get_async({:id => "abc", :format => "csv", :delimiter => ";", :keep_alive => "1d", :wait_for_completion_timeout => "1s"})
     r = client.recorder.last

@@ -11,7 +11,8 @@ module Elasticsearch
       method : String,
       path : String,
       params : Hash(String, String),
-      body : String?
+      body : String?,
+      headers : Hash(String, String)? = nil
 
     # Shared by the root client and its namespace clients so that a call such as
     # `client.indices.create` ends up in the same list as `client.search`.
@@ -35,13 +36,24 @@ module Elasticsearch
         @response = Elasticsearch::API::Common::Response.new(status, body, headers)
       end
 
+      # NDJSON String bodies are sent as-is, everything else is JSON encoded, like the real transport.
+      private def serialized_body(body, headers)
+        return nil if body.nil?
+        if body.is_a?(String) && headers && headers["Content-Type"]? == "application/x-ndjson"
+          body
+        else
+          body.to_json
+        end
+      end
+
       # Mirrors how the real transport turns arguments into a query string and body.
-      def record(method, path, params, body)
+      def record(method, path, params, body, headers = nil, ndjson = false)
         normalized = {} of String => String
         params.each do |k, v|
-          normalized[k.to_s] = (!!v == v) ? "" : v.to_s
+          next if k.to_s == "opaque_id" # sent as a header, never in the query string
+          normalized[k.to_s] = v.to_s
         end
-        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : body.to_json)
+        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : (ndjson ? body.to_s : serialized_body(body, headers)), headers)
         @response
       end
     end
@@ -49,8 +61,8 @@ module Elasticsearch
     module FakeTransport
       getter recorder : Recorder = Recorder.new
 
-      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
-        recorder.record(method, path, params, body)
+      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
+        recorder.record(method, path, params, body, headers, ndjson)
       end
     end
 
@@ -75,6 +87,13 @@ module Elasticsearch
       end
     end
 
+    class FakeILMClient < Elasticsearch::API::ILM::ILMClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeIndicesClient < Elasticsearch::API::Indices::IndicesClient
       include FakeTransport
 
@@ -82,7 +101,28 @@ module Elasticsearch
       end
     end
 
+    class FakeMigrationClient < Elasticsearch::API::Migration::MigrationClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeFeaturesClient < Elasticsearch::API::Features::FeaturesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeSQLClient < Elasticsearch::API::SQL::SQLClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeInferenceClient < Elasticsearch::API::Inference::InferenceClient
       include FakeTransport
 
       def initialize(@settings, @recorder)
@@ -107,12 +147,28 @@ module Elasticsearch
         @fake_esql ||= FakeEsqlClient.new(@settings, recorder)
       end
 
+      def ilm
+        @fake_ilm ||= FakeILMClient.new(@settings, recorder)
+      end
+
       def indices
         @fake_indices ||= FakeIndicesClient.new(@settings, recorder)
       end
 
       def sql
         @fake_sql ||= FakeSQLClient.new(@settings, recorder)
+      end
+
+      def migration
+        @fake_migration ||= FakeMigrationClient.new(@settings, recorder)
+      end
+
+      def features
+        @fake_features ||= FakeFeaturesClient.new(@settings, recorder)
+      end
+
+      def inference
+        @fake_inference ||= FakeInferenceClient.new(@settings, recorder)
       end
     end
   end
