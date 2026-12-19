@@ -6,11 +6,7 @@ module Elasticsearch
       include Spec
 
       context "AsyncSearch: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
-
-        Spec.after_each do
-          subject.indices.delete({:index => "async_search_test"})
-        end
+        subject = Elasticsearch::Test.client
 
         it "submits, polls status, gets results and deletes" do
           subject.indices.create({:index => "async_search_test"})
