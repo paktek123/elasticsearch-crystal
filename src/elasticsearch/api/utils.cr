@@ -1,3 +1,4 @@
+require "html"
 require "uri"
 
 module Elasticsearch
@@ -56,6 +57,21 @@ module Elasticsearch
           raise ArgumentError.new("Invalid value for '#{name}': must not contain / ? # % or be . or ..")
         end
         items.map { |e| __escape(e) }.join(',')
+      end
+
+      # Percent-encode a single path segment (a script or template id), so that
+      # characters such as `/`, `?`, `#` and spaces cannot change the request path.
+      # `.` and `..` are rejected because they would be resolved as path traversal.
+      #
+      # @example
+      #     __path_segment('foo/bar') # => 'foo%2Fbar'
+      #
+      # @api private
+      def __path_segment(string)
+        if string.to_s == "." || string.to_s == ".."
+          raise ArgumentError.new("Invalid id: '.' and '..' are not allowed")
+        end
+        URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
       # Create a "list" of values from arguments, ignoring nil values and encoding special characters.
@@ -183,6 +199,23 @@ module Elasticsearch
         end
 
         payload = payload.join("\n")
+      end
+
+      # Serialise a list of header/body items into an NDJSON string (one JSON document
+      # per line, terminated by a trailing newline), as required by `_msearch`.
+      # Items that are already Strings are assumed to be serialised and used as is.
+      #
+      # @api private
+      def __ndjson(payload)
+        return (payload.ends_with?("\n") ? payload : payload + "\n") if payload.is_a?(String)
+        lines = payload.map do |item|
+          next item.to_json unless item.is_a?(String)
+          # A String item is one NDJSON line: an embedded newline would inject extra lines.
+          line = item.chomp
+          raise ArgumentError.new("NDJSON String items must not contain newlines") if line.includes?('\n')
+          line
+        end
+        lines.join("\n") + "\n"
       end
 
       # Validates the argument Hash against common and valid API parameters

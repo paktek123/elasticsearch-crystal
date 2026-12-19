@@ -168,7 +168,10 @@ module Elasticsearch
           final_params = HTTP::Params.encode(new_params)
           request_headers = build_headers(headers, opaque_id)
 
-          if !body.nil?
+          if body.is_a?(String) && request_headers["Content-Type"]? == "application/x-ndjson"
+            # NDJSON bodies are already serialized; encoding them again would send a JSON string literal
+            post_data = body
+          elsif !body.nil?
             post_data = body.to_json
           else
             post_data = nil

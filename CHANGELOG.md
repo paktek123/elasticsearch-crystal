@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
 - `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.
 - Unit specs (`test/unit/scroll_test.cr`) that verify the request sent, using a local `HTTP::Server`.
+- `msearch`, `msearch_template`, `search_template`, `render_search_template`, `put_script`, `get_script` and `delete_script`. NDJSON bodies are sent with `Content-Type: application/x-ndjson`; String items containing a newline are rejected, and script ids are percent-encoded in the path.
 - `migration` namespace: `deprecations`, `get_feature_upgrade_status`, `post_feature_upgrade` (ES 8.x, 9.x).
 - `features` namespace: `get_features`, `reset_features` (experimental, test-only) (ES 8.x, 9.x).
 - Inference APIs under `client.inference`: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank` and `completion` (#47).

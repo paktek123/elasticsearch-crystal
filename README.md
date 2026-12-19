@@ -117,6 +117,34 @@ client.clear_scroll({:scroll_id => "_all"})
 
 `client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
 
+### Multi search, search templates and stored scripts
+
+```
+# msearch: header/body pairs, sent as NDJSON (Content-Type: application/x-ndjson)
+client.msearch({:index => "test_index", :body => [
+  {} of String => String, {"query" => {"match" => {"title" => "foo"}}},
+  {} of String => String, {"query" => {"match" => {"title" => "bar"}}},
+]})
+
+# stored mustache template: put, render, execute, delete
+client.put_script({:id => "my_template", :body => {"script" => {
+  "lang"   => "mustache",
+  "source" => {"query" => {"match" => {"title" => "{{q}}"}}},
+}}})
+client.get_script({:id => "my_template"})
+client.render_search_template({:id => "my_template", :body => {"params" => {"q" => "foo"}}})
+client.search_template({:index => "test_index", :body => {"id" => "my_template", "params" => {"q" => "foo"}}})
+client.delete_script({:id => "my_template"})
+
+# inline template, and multi search with templates (NDJSON)
+client.search_template({:index => "test_index", :body => {
+  "source" => {"query" => {"match" => {"title" => "{{q}}"}}}, "params" => {"q" => "foo"},
+}})
+client.msearch_template({:index => "test_index", :body => [
+  {} of String => String, {"id" => "my_template", "params" => {"q" => "foo"}},
+]})
+```
+
 ### Preparing for an upgrade
 
 ```

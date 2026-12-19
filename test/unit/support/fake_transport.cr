@@ -11,7 +11,8 @@ module Elasticsearch
       method : String,
       path : String,
       params : Hash(String, String),
-      body : String?
+      body : String?,
+      headers : Hash(String, String)? = nil
 
     # Shared by the root client and its namespace clients so that a call such as
     # `client.indices.create` ends up in the same list as `client.search`.
@@ -35,13 +36,23 @@ module Elasticsearch
         @response = Elasticsearch::API::Common::Response.new(status, body, headers)
       end
 
+      # NDJSON String bodies are sent as-is, everything else is JSON encoded, like the real transport.
+      private def serialized_body(body, headers)
+        return nil if body.nil?
+        if body.is_a?(String) && headers && headers["Content-Type"]? == "application/x-ndjson"
+          body
+        else
+          body.to_json
+        end
+      end
+
       # Mirrors how the real transport turns arguments into a query string and body.
-      def record(method, path, params, body)
+      def record(method, path, params, body, headers = nil)
         normalized = {} of String => String
         params.each do |k, v|
           normalized[k.to_s] = (!!v == v) ? "" : v.to_s
         end
-        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : body.to_json)
+        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, serialized_body(body, headers), headers)
         @response
       end
     end
@@ -49,8 +60,8 @@ module Elasticsearch
     module FakeTransport
       getter recorder : Recorder = Recorder.new
 
-      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
-        recorder.record(method, path, params, body)
+      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
+        recorder.record(method, path, params, body, headers)
       end
     end
 

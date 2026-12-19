@@ -300,6 +300,56 @@ describe "Request construction (fake transport)" do
     end
   end
 
+  describe "msearch, search templates and stored scripts" do
+    it "sends msearch as NDJSON with a trailing newline and the ndjson content type" do
+      client.msearch({:index => "i", :ignore_unavailable => "true", :routing => "r", :body => [{} of String => String, {"query" => {"match_all" => {} of String => String}}]})
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "i/_msearch"
+      r.params["routing"].should eq "r"
+      r.headers.should eq({"Content-Type" => "application/x-ndjson"})
+      r.body.should eq %({}\n{"query":{"match_all":{}}}\n)
+    end
+
+    it "sends msearch_template as raw NDJSON" do
+      client.msearch_template({:index => "i", :body => [{} of String => String, {"id" => "t", "params" => {"q" => "x"}}]})
+      r = client.recorder.last
+      r.path.should eq "i/_msearch/template"
+      r.body.should eq %({}\n{"id":"t","params":{"q":"x"}}\n)
+    end
+
+    it "rejects newlines inside String items of an NDJSON body" do
+      expect_raises(ArgumentError) do
+        client.msearch({:body => [%({"index":"a"}\n{"index":"b"}), "{}"]})
+      end
+    end
+
+    it "rejects shard request params on msearch_template" do
+      expect_raises(ArgumentError) do
+        client.msearch_template({:body => [{} of String => String, {"id" => "t"}], :max_concurrent_shard_requests => "3"})
+      end
+    end
+
+    it "puts the script context in the path of put_script" do
+      client.put_script({:id => "s", :context => "ingest", :body => {"script" => {} of String => String}})
+      r = client.recorder.last
+      r.method.should eq "PUT"
+      r.path.should eq "_scripts/s/ingest"
+      r.params.has_key?("context").should be_false
+    end
+
+    it "percent-encodes script ids in the path" do
+      client.get_script({:id => "a/b?c#d e"})
+      client.recorder.last.path.should eq "_scripts/a%2Fb%3Fc%23d%20e"
+    end
+
+    it "rejects '.' and '..' as script ids" do
+      expect_raises(ArgumentError) { client.get_script({:id => ".."}) }
+      expect_raises(ArgumentError) { client.delete_script({:id => "."}) }
+      expect_raises(ArgumentError) { client.put_script({:id => "..", :body => {"script" => {"lang" => "mustache", "source" => "x"}}}) }
+    end
+  end
+
   describe "migration.deprecations" do
     it "uses GET on _migration/deprecations without an index" do
       client.migration.deprecations
