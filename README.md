@@ -332,3 +332,14 @@ make api-coverage                          # branch 9.6
 make api-coverage ARGS="--branch 8.19"     # another branch (writes API_COVERAGE.md; add --out FILE to write elsewhere)
 make unit-test                             # offline unit spec for the diffing logic
 ```
+
+## Cluster and nodes admin APIs
+
+```crystal
+client.cluster.remote_info
+client.cluster.info({:target => "http"})
+client.cluster.post_voting_config_exclusions({:node_names => "node-1", :timeout => "5s"})
+client.cluster.delete_voting_config_exclusions({:wait_for_removal => "false"})
+client.nodes.reload_secure_settings
+client.nodes.usage({:metric => "rest_actions"})
+```
