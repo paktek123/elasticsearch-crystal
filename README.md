@@ -40,6 +40,23 @@ client.indices.create_data_stream({:name => "logs-app"})
 client.indices.get_data_stream({:name => "logs-*"})
 client.indices.data_streams_stats({:name => "logs-app"})
 client.indices.delete_data_stream({:name => "logs-app"})
+
+# Bulk requests are sent as NDJSON (one JSON document per line).
+# Pass action and source lines as an array...
+client.bulk({:index => "test_index", :body => [
+  {"index" => {"_id" => "1"}},
+  {"title" => "foo"},
+  {"delete" => {"_id" => "2"}},
+]})
+
+# ...or put the source in a `data` key of the action...
+client.bulk({:index => "test_index", :body => [
+  {"index" => {"_id" => "1", "data" => {"title" => "foo"}}},
+  {"delete" => {"_id" => "2"}},
+]})
+
+# ...or pass a pre-built NDJSON string, which is sent unchanged.
+client.bulk({:index => "test_index", :body => %({"index":{"_id":"1"}}\n{"title":"foo"}\n)})
 ```
 
 ### Point in time (PIT) pagination
@@ -65,6 +82,18 @@ body["search_after"] = last_sort
 page = client.search({:body => body}).as(JSON::Any)
 
 client.close_point_in_time({:body => {"id" => pit_id}})
+```
+
+### Index templates
+
+Composable index templates (Elasticsearch 7.8+) are the replacement for the legacy `indices.put_template` family (`/_template`), which is deprecated.
+
+```
+client.indices.put_index_template({:name => "logs", :body => {"index_patterns" => ["logs-*"], "template" => {"settings" => {"number_of_shards" => 1}}}})
+client.indices.get_index_template({:name => "logs"})
+client.indices.exists_index_template({:name => "logs"})
+client.indices.simulate_index_template({:name => "logs-2024"})
+client.indices.delete_index_template({:name => "logs"})
 ```
 
 ### Response metadata
@@ -110,6 +139,67 @@ client.clear_scroll({:scroll_id => "_all"})
 
 `client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
 
+### Multi search, search templates and stored scripts
+
+```
+# msearch: header/body pairs, sent as NDJSON (Content-Type: application/x-ndjson)
+client.msearch({:index => "test_index", :body => [
+  {} of String => String, {"query" => {"match" => {"title" => "foo"}}},
+  {} of String => String, {"query" => {"match" => {"title" => "bar"}}},
+]})
+
+# stored mustache template: put, render, execute, delete
+client.put_script({:id => "my_template", :body => {"script" => {
+  "lang"   => "mustache",
+  "source" => {"query" => {"match" => {"title" => "{{q}}"}}},
+}}})
+client.get_script({:id => "my_template"})
+client.render_search_template({:id => "my_template", :body => {"params" => {"q" => "foo"}}})
+client.search_template({:index => "test_index", :body => {"id" => "my_template", "params" => {"q" => "foo"}}})
+client.delete_script({:id => "my_template"})
+
+# inline template, and multi search with templates (NDJSON)
+client.search_template({:index => "test_index", :body => {
+  "source" => {"query" => {"match" => {"title" => "{{q}}"}}}, "params" => {"q" => "foo"},
+}})
+client.msearch_template({:index => "test_index", :body => [
+  {} of String => String, {"id" => "my_template", "params" => {"q" => "foo"}},
+]})
+```
+
+### Preparing for an upgrade
+
+```
+# Check the cluster (or specific indices) for deprecated settings and features
+client.migration.deprecations
+client.migration.deprecations({:index => "test_index"})
+
+# Check whether system features need to be upgraded, then start the upgrade
+client.migration.get_feature_upgrade_status
+client.migration.post_feature_upgrade
+
+# List features that can be included in snapshots
+client.features.get_features
+```
+
+`client.features.reset_features` is experimental and deletes system data; use it only on test clusters.
+
+### Inference and semantic search
+
+```
+# list inference endpoints, then run inference against a built-in endpoint
+client.inference.get
+client.inference.sparse_embedding({:inference_id => ".elser-2-elasticsearch", :body => {"input" => "hello"}})
+
+# create an index with a semantic_text field and run a semantic query
+client.indices.create({:index => "semantic_index", :body => {"mappings" => {"properties" => {
+  "content" => {"type" => "semantic_text", "inference_id" => ".elser-2-elasticsearch"}}}}})
+client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {"field" => "content", "query" => "hello"}}}})
+```
+
+Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`.
+`put` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
+Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
 ### Security API keys
 
 ```
@@ -135,6 +225,44 @@ Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`).
 The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
 
 For more example see under the `test` folder
+
+## Elasticsearch 8.x / 9.x compatibility mode
+
+Set `:compatibility_version` to the major version of your server to send versioned media types
+(`application/vnd.elasticsearch+json; compatible-with=8`) in the `Accept` header, and in `Content-Type` for requests with
+a body (on any method, including a DELETE that carries one). `Accept` is always the JSON type; `bulk` sends `Content-Type: application/vnd.elasticsearch+x-ndjson; compatible-with=N`. Responses with
+`application/vnd.elasticsearch+json` are parsed as JSON.
+
+```
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :compatibility_version => 8})
+```
+
+When `:compatibility_version` is set, the first successful response must carry `X-Elastic-Product: Elasticsearch`,
+otherwise `Elasticsearch::UnsupportedProductError` is raised. Pass `:verify_product => 0` to disable this check, or
+`:verify_product => 1` to enable it without compatibility mode (needs Elasticsearch 7.14+). Without these settings,
+behaviour is unchanged.
+## Data stream lifecycle
+
+```
+client.indices.put_data_lifecycle({:name => "my-stream", :body => {"data_retention" => "7d"}})  # PUT /_data_stream/{name}/_lifecycle
+client.indices.get_data_lifecycle({:name => "my-stream"})      # GET /_data_stream/{name}/_lifecycle
+client.indices.delete_data_lifecycle({:name => "my-stream"})   # DELETE /_data_stream/{name}/_lifecycle
+client.indices.explain_data_lifecycle({:index => ".ds-my-stream-2024.01.01-000001"})  # GET /{index}/_lifecycle/explain
+client.indices.get_data_lifecycle_stats                        # GET /_lifecycle/stats
+```
+
+## Additional root-level APIs
+
+```crystal
+# Field capabilities (ES 7.x, 8.x, 9.x)
+client.field_caps({:index => "myindex", :fields => "*"})
+
+# Terms enumeration / autocomplete (ES 7.14+)
+client.terms_enum({:index => "myindex", :body => {"field" => "tags", "string" => "ki"}})
+
+# Cluster health report (ES 8.7+)
+client.health_report({:feature => "disk", :verbose => false})
+```
 
 ## Authentication
 
@@ -179,6 +307,47 @@ doc.source.try &.title
 
 Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
 
+## Connecting to a secured cluster
+
+Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves HTTPS with a self-signed CA and requires authentication (Elastic Cloud works the same way). Use the following settings:
+
+| Setting     | Description                                                              | Default     |
+|-------------|--------------------------------------------------------------------------|-------------|
+| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win)      |             |
+| `:scheme`   | `"http"` or `"https"`                                                    | `"http"`    |
+| `:host`     | Hostname                                                                 | `"localhost"` |
+| `:port`     | Port                                                                     | `9200`      |
+| `:user`     | Username for HTTP basic authentication                                   |             |
+| `:password` | Password for HTTP basic authentication                                   |             |
+| `:ca_file`  | Path to a CA certificate (e.g. `http_ca.crt` of a default ES 8/9 install) |             |
+| `:verify`   | Verify the server certificate (`true`/`false`)                           | `true`      |
+| `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
+
+Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
+
+```crystal
+require "elasticsearch-crystal/elasticsearch/api"
+
+# Trust the cluster CA (recommended)
+client = Elasticsearch::API::Client.new({
+  :scheme   => "https",
+  :host     => "localhost",
+  :port     => 9200,
+  :user     => "elastic",
+  :password => ENV["ELASTIC_PASSWORD"],
+  :ca_file  => "/path/to/http_ca.crt",
+})
+
+# Or use a URL
+client = Elasticsearch::API::Client.new({:url => "https://elastic:#{ENV["ELASTIC_PASSWORD"]}@localhost:9200", :ca_file => "/path/to/http_ca.crt"})
+
+# Development only: skip certificate verification
+client = Elasticsearch::API::Client.new({:url => "https://localhost:9200", :user => "elastic", :password => "...", :verify => false})
+```
+
+Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded. API key, bearer token and Cloud ID authentication are not supported yet.
+
+Supported with Elasticsearch 7.x (secured), 8.x and 9.x.
 ## ES|QL
 
 Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
@@ -266,6 +435,8 @@ Contributions are welcome!
 
 - Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 
+- Unit specs (request building, response handling) need no Elasticsearch: `crystal spec test/unit` or `make unit-test`
+
 - Fork the repo and work on your feature in a branch
 
 - Make a PR
@@ -278,4 +449,15 @@ Contributions are welcome!
 make api-coverage                          # branch 9.6
 make api-coverage ARGS="--branch 8.19"     # another branch (writes API_COVERAGE.md; add --out FILE to write elsewhere)
 make unit-test                             # offline unit spec for the diffing logic
+```
+
+## Cluster and nodes admin APIs
+
+```crystal
+client.cluster.remote_info
+client.cluster.info({:target => "http"})
+client.cluster.post_voting_config_exclusions({:node_names => "node-1", :timeout => "5s"})
+client.cluster.delete_voting_config_exclusions({:wait_for_removal => "false"})
+client.nodes.reload_secure_settings
+client.nodes.usage({:metric => "rest_actions"})
 ```

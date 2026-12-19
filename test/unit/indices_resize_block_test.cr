@@ -85,6 +85,14 @@ describe "Indices resize and block APIs: argument validation" do
       fake.recorder.requests.size.should eq 0
     end
 
+    it "rejects . and .. as index or target names" do
+      expect_raises(ArgumentError) { fake.indices.add_block({:index => "..", :block => "write"}) }
+      expect_raises(ArgumentError) { fake.indices.add_block({:index => ".", :block => "write"}) }
+      expect_raises(ArgumentError) { fake.indices.split({:index => "src", :target => ".."}) }
+      expect_raises(ArgumentError) { fake.indices.clone({:index => "..", :target => "dst"}) }
+      fake.recorder.requests.size.should eq 0
+    end
+
     it "add_block and resolve_index accept an Array of names" do
       fake.indices.add_block({:index => ["a", "b"], :block => "read"})
       fake.recorder.last.path.should eq "a,b/_block/read"
