@@ -9,8 +9,9 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete_template({:name => "test"})
-          subject.indices.delete_template({:name => "test_2"})
+          ["test", "test_2"].each do |name|
+            subject.indices.delete_template({:name => name, :ignore => 404})
+          end
         end
 
         it "help" do

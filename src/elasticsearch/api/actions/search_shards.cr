@@ -30,7 +30,7 @@ module Elasticsearch
           :expand_wildcards,
         ]
         method = "GET"
-        path = Utils.__pathify(Utils.__listify(arguments[:index].as(String)), Utils.__listify(arguments[:type].as(String)), "_search_shards")
+        path = Utils.__pathify(Utils.__listify((arguments[:index]? || "").as(String)), "_search_shards")
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = nil
 
