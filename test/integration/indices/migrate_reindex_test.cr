@@ -6,10 +6,10 @@ module Elasticsearch
     class IndicesMigrateReindexTest
       include Spec
 
-      # Needs a live Elasticsearch >= 8.18 on localhost:9250. On older servers the
+      # Needs a live Elasticsearch >= 8.18 (see ES_CRYSTAL_TEST_URL). On older servers the
       # examples return early (the endpoints do not exist there).
       context "Indices: migrate reindex APIs (integration): " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         # A version that cannot be read raises here, so a broken setup fails loudly
         # instead of silently skipping the examples.
