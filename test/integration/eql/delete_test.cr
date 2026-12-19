@@ -21,8 +21,8 @@ module Elasticsearch
           id = (subject.eql.search({:index => "eql_test_index", :wait_for_completion_timeout => "0s", :keep_on_completion => "true",
                                     :body => {"query" => "process where true"}}).as(JSON::Any))["id"].as_s
           (subject.eql.delete({:id => id}).as(JSON::Any))["acknowledged"].as_bool.should be_true
-          # a second delete finds nothing
-          (subject.eql.delete({:id => id}).as(JSON::Any))["status"].as_i.should eq 404
+          # a second delete finds nothing, which raises a typed error
+          expect_raises(Elasticsearch::NotFoundError) { subject.eql.delete({:id => id}) }
         end
 
         it "should require id" do
