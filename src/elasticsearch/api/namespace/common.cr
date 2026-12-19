@@ -114,6 +114,87 @@ module Elasticsearch
           inspect(io)
         end
 
+        # Returns a lightweight child client of the same class that shares this client's
+        # settings and applies the given options to every request, including those made
+        # through its namespaces. Child headers are merged over this client's `:headers`
+        # setting; this client is not modified.
+        #
+        #     child = client.with_options(headers: {"X-Team" => "search"}, request_timeout: 5)
+        #     child.indices.create({:index => "test_index"})
+        #
+        # `request_timeout` (seconds or a `Time::Span`, rounded up to whole seconds) applies to
+        # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request. `api_key` is
+        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials. Over
+        # plain `http`, `api_key` and an `Authorization` entry in `headers` are refused unless the
+        # client was built with `:allow_insecure_auth => true`.
+        def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil)
+          child_settings = Settings.new
+          @settings.each { |k, v| child_settings[k] = v }
+
+          if headers
+            if headers.keys.any? { |name| name.downcase == "authorization" } && Elasticsearch::API::Auth.scheme(@settings) == "http" && @settings[:allow_insecure_auth]? != true
+              raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
+            end
+            merged = {} of String => String
+            existing = @settings[:headers]?
+            existing.as(Hash(String, String)).each { |k, v| merged[k] = v } if existing
+            headers.each { |k, v| merged[k] = v }
+            child_settings[:headers] = merged
+          elsif existing = @settings[:headers]?
+            # Never share the parent's headers Hash with the child.
+            copy = {} of String => String
+            existing.as(Hash(String, String)).each { |k, v| copy[k] = v }
+            child_settings[:headers] = copy
+          end
+
+          if api_key
+            # Replaces any client-level credentials; the https/allow_insecure_auth
+            # policy is enforced by Auth.validate! when the child is built.
+            # Keep the parent's effective scheme: adding a credential must not silently switch to https.
+            child_settings[:scheme] = Elasticsearch::API::Auth.scheme(@settings) unless child_settings[:scheme]? || child_settings[:cloud_id]?
+            child_settings.delete(:api_key_id)
+            child_settings.delete(:bearer_token)
+            child_settings[:api_key] = api_key
+          end
+
+          case request_timeout
+          when Time::Span then child_settings[:request_timeout] = Math.max(1, request_timeout.total_seconds.ceil.to_i)
+          when Number     then child_settings[:request_timeout] = Math.max(1, request_timeout.ceil.to_i)
+          end
+          child_settings[:opaque_id] = opaque_id if opaque_id
+
+          child = self.dup
+          child.apply_child_settings(child_settings)
+          child
+        end
+
+        protected def apply_child_settings(settings : Settings) : Nil
+          Elasticsearch::API::Auth.validate!(settings)
+          @settings = settings
+          @base_url = Elasticsearch::API::Auth.base_url(settings)
+          @authorization = Elasticsearch::API::Auth.authorization_header(settings)
+          reset_namespaces
+        end
+
+        # Overridden by the top-level client to drop memoized namespace clients.
+        protected def reset_namespaces : Nil
+        end
+
+        # Sends the HTTP request. The `:request_timeout` setting (seconds) limits connect and read.
+        private def execute(method : String, endpoint : String, headers : HTTP::Headers, body : String?) : HTTP::Client::Response
+          uri = URI.parse(endpoint)
+          http = HTTP::Client.new(uri)
+          if timeout = @settings[:request_timeout]?
+            http.connect_timeout = timeout.as(Int32).seconds
+            http.read_timeout = timeout.as(Int32).seconds
+          end
+          begin
+            http.exec(method, uri.request_target, headers, body)
+          ensure
+            http.close
+          end
+        end
+
         # Builds the headers for one request: defaults, then the client `:headers`
         # setting, then the per-request `headers` (later ones win, case-insensitively).
         # Raises ArgumentError when a header name or value contains CR or LF.
@@ -166,6 +247,7 @@ module Elasticsearch
           end
 
           final_params = HTTP::Params.encode(new_params)
+          opaque_id ||= @settings[:opaque_id]?.try(&.to_s)
           request_headers = build_headers(headers, opaque_id)
 
           if !body.nil?
@@ -176,23 +258,23 @@ module Elasticsearch
 
           if method == "GET"
             endpoint = "#{@base_url}/#{path}?#{final_params}"
-            response = HTTP::Client.get(endpoint, body: post_data, headers: request_headers)
+            response = execute("GET", endpoint, request_headers, post_data)
           elsif method == "POST"
             endpoint = "#{@base_url}/#{path}"
             endpoint += "?#{final_params}" if !final_params.empty?
-            response = HTTP::Client.post(url: endpoint, body: post_data, headers: request_headers)
+            response = execute("POST", endpoint, request_headers, post_data)
           elsif method == "PUT"
-            endpoint = "http://#{@settings[:host]}:#{@settings[:port]}/#{path}#{final_params.empty? ? "" : "?" + final_params}"
-            response = HTTP::Client.put(url: endpoint, body: post_data, headers: request_headers)
+            endpoint = "#{@base_url}/#{path}#{final_params.empty? ? "" : "?" + final_params}"
+            response = execute("PUT", endpoint, request_headers, post_data)
           elsif method == "DELETE"
             endpoint = "#{@base_url}/#{path}?#{final_params}"
             # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
             # so existing DELETE actions keep sending body-less requests).
             delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
-            response = HTTP::Client.delete(url: endpoint, body: delete_body, headers: request_headers)
+            response = execute("DELETE", endpoint, request_headers, delete_body)
           elsif method == "HEAD"
             endpoint = "#{@base_url}/#{path}"
-            response = HTTP::Client.head(url: endpoint, headers: request_headers)
+            response = execute("HEAD", endpoint, request_headers, nil)
           end
 
           result = response.as(HTTP::Client::Response)

@@ -52,6 +52,19 @@ module Elasticsearch
         Elasticsearch::API::Auth.redact(@settings)
       end
 
+      protected def reset_namespaces : Nil
+        @cat = nil
+        @cluster = nil
+        @esql = nil
+        @inference = nil
+        @security = nil
+        @indices = nil
+        @ingest = nil
+        @nodes = nil
+        @snapshot = nil
+        @tasks = nil
+      end
+
       # The serializer class
       #
       def serializer

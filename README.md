@@ -262,6 +262,26 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 
 Endpoints that no longer exist in Elasticsearch 8/9 (benchmark, warmers, `optimize`, `get_aliases`, `flush_synced`, `upgrade`, `exists_type`, and others) have been removed. See [CHANGELOG.md](CHANGELOG.md) for the full list and replacements.
 
+## Per-request options
+
+`with_options` returns a lightweight child client that shares the parent's settings and applies the given options to every request, including those made through its namespaces. Child headers are merged over the parent's `:headers`, and the parent is never modified.
+
+```
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+
+child = client.with_options(
+  headers: {"X-Team" => "search"},
+  request_timeout: 5,   # seconds (or a Time::Span); applies to connect and read
+  opaque_id: "req-42"   # sent as X-Opaque-Id
+)
+
+child.indices.create({:index => "test_index"})
+child.with_options(headers: {"X-Team" => "ops"}) # further children merge over this one
+client.cat.health                                # unchanged: no extra headers or timeout
+```
+
+`api_key: "..."` sends `Authorization: ApiKey ...` and replaces any client-level credentials. Over plain `http`, both `api_key:` and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`.
+
 ### Reindex task management (Elasticsearch 9.5+)
 
 ```
