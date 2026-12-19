@@ -98,6 +98,16 @@ describe "Elasticsearch::API::Common::Config" do
     Config.new(Settings{:user => "elastic", :password => "s3cret", :scheme => "https", :allow_insecure_auth => "off"}).allow_insecure_auth?.should be_false
   end
 
+  it "uses the Cloud ID host, port and https for connections" do
+    cloud_id = "demo:#{Base64.strict_encode("example.es.io$abc123")}"
+    config = Config.new(Settings{:cloud_id => cloud_id})
+    config.https?.should be_true
+    config.host.should eq "abc123.example.es.io"
+    config.port.should eq 443
+    config.base_url.should eq "https://abc123.example.es.io:443"
+    config.tls_context.should_not be_nil
+  end
+
   it "returns Client#settings as a redacted copy" do
     client = Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret", :scheme => "http", :allow_insecure_auth => true})
     client.settings[:password].should eq "[REDACTED]"
