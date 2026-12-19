@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Added bulk helper (`Elasticsearch::Helpers::BulkIndexer`) with chunking by count and bytes, per-item error reporting and 429 retry with exponential backoff.
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 
 - `eql` namespace with `eql.search`, `eql.get`, `eql.get_status` and `eql.delete` (Elasticsearch 8.19.x and 9.x). (#55)
