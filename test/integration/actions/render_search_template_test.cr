@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.delete_script({:id => "test_template"})
+          subject.delete_script({:id => "test_template", :ignore => 404})
         end
 
         it "should render a stored mustache template" do

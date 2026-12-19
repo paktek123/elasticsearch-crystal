@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.delete_script({:id => "test_script"})
+          subject.delete_script({:id => "test_script", :ignore => 404})
         end
 
         it "should put, get and delete a stored script" do
