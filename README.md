@@ -30,6 +30,11 @@ client.cat.indices
 
 client.cat.indices({:format => "json"}).as(JSON::Any)
 
+# resize and block APIs (split/clone need the source index to be write-blocked)
+client.indices.add_block({:index => "test_index", :block => "write"})
+client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
+client.indices.clone({:index => "test_index", :target => "test_clone"})
+client.indices.resolve_index({:name => "test_*"})
 # data streams (requires a matching index template with `data_stream: {}`)
 client.indices.create_data_stream({:name => "logs-app"})
 client.indices.get_data_stream({:name => "logs-*"})
