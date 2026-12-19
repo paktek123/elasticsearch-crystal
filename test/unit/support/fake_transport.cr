@@ -61,7 +61,7 @@ module Elasticsearch
     module FakeTransport
       getter recorder : Recorder = Recorder.new
 
-      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
+      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
         recorder.record(method, path, params, body, headers)
       end
     end
