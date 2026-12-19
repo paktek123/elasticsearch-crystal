@@ -51,8 +51,8 @@ module Elasticsearch
         ids = arguments.delete(:ids)
 
         method = "GET"
-        path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          Utils.__escape(arguments[:type].as(String)),
+        # ES 8+ has no mapping types: GET [<index>/]_mtermvectors
+        path = Utils.__pathify Utils.__escape((arguments[:index]? || "").as(String)),
           "_mtermvectors"
 
         params = Utils.__validate_and_extract_params arguments, valid_params
