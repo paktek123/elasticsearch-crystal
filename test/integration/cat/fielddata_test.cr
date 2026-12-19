@@ -19,12 +19,10 @@ module Elasticsearch
         it "test field data output" do
           (subject.cat.fielddata.as(String).empty?).should be_true
           subject.indices.create({:index => "index", :body => {"mappings" => {
-            "type" => {
-              "properties" => {
-                "foo" => {
-                  "type"      => "text",
-                  "fielddata" => true,
-                },
+            "properties" => {
+              "foo" => {
+                "type"      => "text",
+                "fielddata" => true,
               },
             },
           },

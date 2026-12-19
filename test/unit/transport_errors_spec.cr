@@ -15,6 +15,8 @@ describe "Elasticsearch transport errors" do
       ctx.response.print %({"error":{"type":"unavailable","reason":"down"},"status":503})
     elsif ctx.request.path.starts_with?("/missing_doc/") && ctx.request.method == "HEAD"
       ctx.response.status_code = 404
+    elsif ctx.request.path.starts_with?("/_index_template/missing") && ctx.request.method == "HEAD"
+      ctx.response.status_code = 404
     else
       ctx.response.print %({"ok":true,"query":"#{ctx.request.query}"})
     end
@@ -51,6 +53,21 @@ describe "Elasticsearch transport errors" do
     expect_raises(Elasticsearch::NotFoundError) do
       client.snapshot.get_repository({:repository => "missing_repo"})
     end
+  end
+
+  it "exists_index_template returns false on 404 without raising" do
+    client.indices.exists_index_template({:name => "missing"}).should be_false
+  end
+
+  it "nodes.info sends metric in the path only" do
+    body = client.nodes.info({:metric => "jvm"}).as(JSON::Any)
+    body["query"].as_s.should eq ""
+  end
+
+  it "put_mapping works without a type" do
+    body = client.indices.put_mapping({:index => "idx", :body => {"properties" => {"t" => {"type" => "text"}}}}).as(JSON::Any)
+    body["ok"].as_bool.should be_true
+    expect_raises(ArgumentError, /body/) { client.indices.put_mapping({:index => "idx"}) }
   end
 
   it "ping returns false on API errors" do

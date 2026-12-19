@@ -13,7 +13,7 @@ module Elasticsearch
         end
 
         it "Get cluster health" do
-          subject.indices.create({:index => "test"})
+          subject.indices.create({:index => "test", :body => {"settings" => {"number_of_replicas" => 0}}})
           subject.cluster.health({:wait_for_status => "green"})
         end
       end
