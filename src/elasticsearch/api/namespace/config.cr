@@ -36,9 +36,9 @@ module Elasticsearch
         getter user : String?
         getter ca_file : String?
         getter? verify : Bool
-        getter? allow_insecure_auth : Bool
 
         @password : String?
+        @effective : Settings
 
         # Converts any symbol-keyed hash (e.g. `{:host => "localhost", :port => 9200}`,
         # typed `Hash(Symbol, String | Int32)`) into `Settings`.
@@ -49,48 +49,57 @@ module Elasticsearch
         end
 
         def initialize(settings : Settings)
-          scheme = nil
-          host = nil
-          port = nil
-          user = nil
-          password = nil
+          url_scheme = nil
+          url_host = nil
+          url_port = nil
+          url_user = nil
+          url_password = nil
 
           if url = settings[:url]?
             uri = URI.parse(url.to_s)
-            scheme = uri.scheme
-            host = uri.hostname
-            port = uri.port
+            url_scheme = uri.scheme
+            url_host = uri.hostname
+            url_port = uri.port
             # URI.parse already form-decodes user/password (turning "+" into a
             # space), so read the raw userinfo and percent-decode it (RFC 3986).
             if info = uri.userinfo
               raw_user, sep, raw_pass = info.partition(':')
-              user = URI.decode(raw_user)
-              password = URI.decode(raw_pass) unless sep.empty?
+              url_user = URI.decode(raw_user)
+              url_password = URI.decode(raw_pass) unless sep.empty?
             end
           end
 
-          scheme = settings[:scheme]?.try(&.to_s) || scheme || "http"
-          scheme = scheme.downcase
-          unless scheme == "http" || scheme == "https"
-            raise ArgumentError.new("Unsupported scheme #{scheme.inspect}, expected \"http\" or \"https\"")
+          # Explicit settings win over the values found in :url.
+          effective = Settings.new
+          settings.each { |key, value| effective[key] = value }
+          effective[:scheme] = url_scheme if !effective.has_key?(:scheme) && url_scheme
+          effective[:user] = url_user if !effective.has_key?(:user) && url_user
+          effective[:password] = url_password if !effective.has_key?(:password) && url_password
+          effective[:port] = url_port if !effective.has_key?(:port) && url_port
+          if !effective.has_key?(:host) && url_host && !effective.has_key?(:cloud_id)
+            effective[:host] = url_host
           end
+          effective[:host] = "localhost" unless effective.has_key?(:host) || effective.has_key?(:cloud_id)
+          effective[:port] = 9200 unless effective.has_key?(:port)
 
-          @scheme = scheme
-          @host = settings[:host]?.try(&.to_s) || host || "localhost"
-          @port = port_from(settings[:port]?) || port || 9200
-          @user = settings[:user]?.try(&.to_s) || user
-          @password = settings[:password]?.try(&.to_s) || password
-          @ca_file = settings[:ca_file]?.try(&.to_s)
-          @verify = bool_from(settings[:verify]?)
-          @allow_insecure_auth = flag_from(settings[:allow_insecure_auth]?)
+          # Auth owns the policy: scheme default, credential rules, Cloud ID and conflicts.
+          Elasticsearch::API::Auth.validate!(effective)
+          @effective = effective
+
+          @scheme = Elasticsearch::API::Auth.scheme(effective).downcase
+          if cloud_id = effective[:cloud_id]?
+            @host, @port = Elasticsearch::API::Auth.parse_cloud_id(cloud_id.to_s)
+          else
+            @host = effective[:host].to_s
+            @port = port_from(effective[:port]?) || 9200
+          end
+          @user = effective[:user]?.try(&.to_s)
+          @password = effective[:password]?.try(&.to_s)
+          @ca_file = effective[:ca_file]?.try(&.to_s)
+          @verify = bool_from(effective[:verify]?)
 
           if @scheme == "https" && !@verify
             Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
-          end
-
-          if @user && @scheme == "http" && !@allow_insecure_auth
-            raise ArgumentError.new("Refusing to send credentials over plain http: use :scheme => \"https\" " \
-                                    "or set :allow_insecure_auth => true to override")
           end
         end
 
@@ -98,13 +107,22 @@ module Elasticsearch
           @scheme == "https"
         end
 
+        # Opt-in flag for credentials over plain http (see Auth.insecure_allowed?).
+        def allow_insecure_auth? : Bool
+          Elasticsearch::API::Auth.insecure_allowed?(@effective)
+        end
+
         # Base URL without credentials, e.g. `https://localhost:9200`
         def base_url : String
           "#{@scheme}://#{@host}:#{@port}"
         end
 
-        # Value for the `Authorization` header, or nil when no user is configured.
+        # Value for the `Authorization` header, or nil when no auth is configured.
+        # API keys and bearer tokens come from Auth; basic auth is built here.
         def authorization_header : String?
+          if header = Elasticsearch::API::Auth.authorization_header(@effective)
+            return header
+          end
           user = @user
           return nil unless user
           "Basic #{Base64.strict_encode("#{user}:#{@password}")}"
@@ -139,15 +157,6 @@ module Elasticsearch
           when Int32  then value
           when String then value.to_i? || raise ArgumentError.new("Invalid port #{value.inspect}")
           else             nil
-          end
-        end
-
-        # Opt-in flag: false unless explicitly enabled (same spellings as `bool_from`).
-        private def flag_from(value) : Bool
-          case value
-          when Bool   then value
-          when String then !{"", "false", "0", "no", "off"}.includes?(value.downcase)
-          else             false
           end
         end
 

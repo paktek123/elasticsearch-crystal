@@ -81,12 +81,14 @@ describe "Elasticsearch::API::Common::Config" do
   end
 
   it "refuses credentials over plain http unless explicitly allowed" do
+    # Without :scheme, credentials default to https (Auth's default), so only an explicit http refuses.
+    Config.new(Settings{:user => "elastic", :password => "s3cret"}).https?.should be_true
     error = expect_raises(ArgumentError) do
-      Config.new(Settings{:user => "elastic", :password => "s3cret"})
+      Config.new(Settings{:user => "elastic", :password => "s3cret", :scheme => "http"})
     end
     error.message.to_s.should_not contain("s3cret")
     expect_raises(ArgumentError) { Config.new(Settings{:url => "http://elastic:s3cret@h:9200"}) }
-    expect_raises(ArgumentError) { Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret"}) }
+    expect_raises(ArgumentError) { Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret", :scheme => "http"}) }
 
     Config.new(Settings{:scheme => "https", :user => "elastic", :password => "s3cret"}).https?.should be_true
     Config.new(Settings{:url => "https://elastic:s3cret@h"}).https?.should be_true
@@ -96,9 +98,10 @@ describe "Elasticsearch::API::Common::Config" do
     Config.new(Settings{:user => "elastic", :password => "s3cret", :scheme => "https", :allow_insecure_auth => "off"}).allow_insecure_auth?.should be_false
   end
 
-  it "does not expose the settings hash on the client" do
-    client = Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret", :allow_insecure_auth => true})
-    client.responds_to?(:settings).should be_false
+  it "returns Client#settings as a redacted copy" do
+    client = Elasticsearch::Test::Client.new(Settings{:user => "elastic", :password => "s3cret", :scheme => "http", :allow_insecure_auth => true})
+    client.settings[:password].should eq "[REDACTED]"
+    client.settings.to_s.should_not contain("s3cret")
   end
 
   it "does not leak the password through inspect or to_s" do
@@ -125,7 +128,7 @@ describe "Elasticsearch::API::Common::Config" do
     spawn { server.listen }
     Fiber.yield
 
-    client = Elasticsearch::Test::Client.new(Settings{:host => "127.0.0.1", :port => address.port, :user => "elastic", :password => "changeme", :allow_insecure_auth => true})
+    client = Elasticsearch::Test::Client.new(Settings{:host => "127.0.0.1", :port => address.port, :scheme => "http", :user => "elastic", :password => "changeme", :allow_insecure_auth => true})
     client.perform_request("GET", "")
     seen.receive.should eq "Basic ZWxhc3RpYzpjaGFuZ2VtZQ=="
 

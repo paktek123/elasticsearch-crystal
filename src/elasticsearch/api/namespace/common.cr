@@ -1,5 +1,6 @@
 require "http/client"
 require "json"
+require "../auth"
 require "../version"
 require "./config"
 
@@ -31,7 +32,7 @@ module Elasticsearch
           :filter_path, # Filter the JSON response
         ]
 
-        # Arguments that only build the URL path; never forwarded as query params on POST
+        # Arguments that only build the URL path; never forwarded as query params on POST or PUT
         POST_PATH_ONLY_PARAMS = ["index", "type", "id", "node_id", "name", "field"]
 
         HTTP_GET          = "GET"
@@ -104,6 +105,7 @@ module Elasticsearch
           @settings = Config.normalize(settings)
           # Built eagerly so invalid settings fail at construction time
           @config = Config.new(@settings)
+          @authorization = Elasticsearch::API::Auth.authorization_header(@settings)
         end
 
         # Connection configuration derived from the settings
@@ -111,7 +113,7 @@ module Elasticsearch
 
         # Never print the settings hash, it may contain credentials
         def inspect(io : IO) : Nil
-          io << "#<" << self.class.name << " " << config.base_url << ">"
+          io << "#<" << self.class.name << " settings=" << Elasticsearch::API::Auth.redact(@settings).inspect << ">"
         end
 
         def to_s(io : IO) : Nil
@@ -124,6 +126,9 @@ module Elasticsearch
         def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil) : HTTP::Headers
           result = HTTP::Headers.new
           result["Content-Type"] = "application/json"
+          if authorization = @authorization
+            result["Authorization"] = authorization
+          end
           result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
           if @settings[:enable_meta_header]? != false
             result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
@@ -157,8 +162,8 @@ module Elasticsearch
             end
             # :body is sent as the request body, never in the query string
             next if k.to_s == "body"
-            # On POST, query params are now sent; keep path-only arguments out of them
-            next if method == "POST" && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
+            # On POST and PUT, query params are sent; keep path-only arguments out of them
+            next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             if !!v == v
               new_params[k.to_s] = ""
             else
@@ -169,7 +174,10 @@ module Elasticsearch
           final_params = HTTP::Params.encode(new_params)
           request_headers = build_headers(headers, opaque_id)
 
-          if !body.nil?
+          if body.is_a?(String) && request_headers["Content-Type"]? == "application/x-ndjson"
+            # NDJSON bodies are already serialized; encoding them again would send a JSON string literal
+            post_data = body
+          elsif !body.nil?
             post_data = body.to_json
           else
             post_data = nil
@@ -177,7 +185,7 @@ module Elasticsearch
 
           # GET, DELETE and POST carry the params in the query string (no trailing "?" when there are none)
           target = "/#{path}"
-          target += "?#{final_params}" if (method == "GET" || method == "DELETE" || method == "POST") && !final_params.empty?
+          target += "?#{final_params}" if (method == "GET" || method == "DELETE" || method == "POST" || method == "PUT") && !final_params.empty?
 
           if auth = config.authorization_header
             request_headers["Authorization"] = auth
