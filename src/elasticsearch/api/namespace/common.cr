@@ -178,7 +178,10 @@ module Elasticsearch
           final_params = HTTP::Params.encode(new_params)
           request_headers = build_headers(headers, opaque_id, ndjson)
 
-          if ndjson
+          # msearch passes its NDJSON as a String with `Content-Type: application/x-ndjson`,
+          # so the header counts as well as the `ndjson` flag.
+          ndjson_body = ndjson || (headers.try { |h| h["Content-Type"]? } == "application/x-ndjson")
+          if ndjson_body
             post_data = body.to_s
           elsif !body.nil?
             post_data = body.to_json
