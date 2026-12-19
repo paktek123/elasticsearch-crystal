@@ -300,6 +300,121 @@ describe "Request construction (fake transport)" do
     end
   end
 
+  describe "msearch, search templates and stored scripts" do
+    it "sends msearch as NDJSON with a trailing newline and the ndjson content type" do
+      client.msearch({:index => "i", :ignore_unavailable => "true", :routing => "r", :body => [{} of String => String, {"query" => {"match_all" => {} of String => String}}]})
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "i/_msearch"
+      r.params["routing"].should eq "r"
+      r.headers.should eq({"Content-Type" => "application/x-ndjson"})
+      r.body.should eq %({}\n{"query":{"match_all":{}}}\n)
+    end
+
+    it "sends msearch_template as raw NDJSON" do
+      client.msearch_template({:index => "i", :body => [{} of String => String, {"id" => "t", "params" => {"q" => "x"}}]})
+      r = client.recorder.last
+      r.path.should eq "i/_msearch/template"
+      r.body.should eq %({}\n{"id":"t","params":{"q":"x"}}\n)
+    end
+
+    it "rejects newlines inside String items of an NDJSON body" do
+      expect_raises(ArgumentError) do
+        client.msearch({:body => [%({"index":"a"}\n{"index":"b"}), "{}"]})
+      end
+    end
+
+    it "rejects shard request params on msearch_template" do
+      expect_raises(ArgumentError) do
+        client.msearch_template({:body => [{} of String => String, {"id" => "t"}], :max_concurrent_shard_requests => "3"})
+      end
+    end
+
+    it "puts the script context in the path of put_script" do
+      client.put_script({:id => "s", :context => "ingest", :body => {"script" => {} of String => String}})
+      r = client.recorder.last
+      r.method.should eq "PUT"
+      r.path.should eq "_scripts/s/ingest"
+      r.params.has_key?("context").should be_false
+    end
+
+    it "percent-encodes script ids in the path" do
+      client.get_script({:id => "a/b?c#d e"})
+      client.recorder.last.path.should eq "_scripts/a%2Fb%3Fc%23d%20e"
+    end
+
+    it "rejects '.' and '..' as script ids" do
+      expect_raises(ArgumentError) { client.get_script({:id => ".."}) }
+      expect_raises(ArgumentError) { client.delete_script({:id => "."}) }
+      expect_raises(ArgumentError) { client.put_script({:id => "..", :body => {"script" => {"lang" => "mustache", "source" => "x"}}}) }
+    end
+  end
+
+  describe "migration.deprecations" do
+    it "uses GET on _migration/deprecations without an index" do
+      client.migration.deprecations
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "_migration/deprecations"
+    end
+
+    it "puts a plain index name in the path" do
+      client.migration.deprecations({:index => "a,b"})
+      client.recorder.last.path.should eq "a,b/_migration/deprecations"
+    end
+
+    it "rejects an :index that would change the request target" do
+      ["other#", "a/b", "a?x=1", "a%2F", "..", "a b"].each do |bad|
+        expect_raises(ArgumentError) { client.migration.deprecations({:index => bad}) }
+      end
+      client.recorder.requests.should be_empty
+    end
+  end
+
+  describe "migration system features" do
+    it "get_feature_upgrade_status uses GET _migration/system_features" do
+      client.migration.get_feature_upgrade_status
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "_migration/system_features"
+    end
+
+    it "post_feature_upgrade uses POST _migration/system_features" do
+      client.migration.post_feature_upgrade
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "_migration/system_features"
+    end
+
+    it "rejects query params the spec does not define" do
+      expect_raises(ArgumentError) { client.migration.get_feature_upgrade_status({:master_timeout => "1s"}) }
+      expect_raises(ArgumentError) { client.migration.post_feature_upgrade({:master_timeout => "1s"}) }
+    end
+  end
+
+  describe "features" do
+    it "get_features uses GET _features and sends master_timeout" do
+      client.features.get_features({:master_timeout => "5s"})
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.path.should eq "_features"
+      r.params["master_timeout"].should eq "5s"
+    end
+
+    it "reset_features uses POST _features/_reset and sends master_timeout" do
+      client.features.reset_features({:master_timeout => "5s"})
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "_features/_reset"
+      r.params["master_timeout"].should eq "5s"
+    end
+
+    it "rejects unknown params" do
+      expect_raises(ArgumentError) { client.features.get_features({:bogus => "1"}) }
+      expect_raises(ArgumentError) { client.features.reset_features({:bogus => "1"}) }
+    end
+  end
+
   describe "field_caps" do
     it "percent-encodes index names, keeps commas and wildcards, rejects dot segments" do
       client.field_caps({:index => "a/b?c,logs-*", :fields => "*"})

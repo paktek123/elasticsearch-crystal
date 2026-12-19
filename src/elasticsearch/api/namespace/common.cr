@@ -2,6 +2,7 @@ require "http/client"
 require "json"
 require "../auth"
 require "../version"
+require "./config"
 
 module Elasticsearch
   Log = ::Log.for("elasticsearch")
@@ -96,16 +97,21 @@ module Elasticsearch
       alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
       class Client
+        @settings : Settings
+        @config : Config
+
         # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
-        def initialize(settings : Hash)
-          @settings = Settings.new
-          settings.each { |k, v| @settings[k] = v }
-          Elasticsearch::API::Auth.validate!(@settings)
-          @base_url = Elasticsearch::API::Auth.base_url(@settings)
+        def initialize(settings : Hash(Symbol, _))
+          @settings = Config.normalize(settings)
+          # Built eagerly so invalid settings fail at construction time
+          @config = Config.new(@settings)
           @authorization = Elasticsearch::API::Auth.authorization_header(@settings)
         end
 
-        # Never prints credentials (:api_key, :bearer_token).
+        # Connection configuration derived from the settings
+        getter config : Config
+
+        # Never print the settings hash, it may contain credentials
         def inspect(io : IO) : Nil
           io << "#<" << self.class.name << " settings=" << Elasticsearch::API::Auth.redact(@settings).inspect << ">"
         end
@@ -203,6 +209,46 @@ module Elasticsearch
           response = HTTP::Client.exec(method, url, headers: request_headers, body: send_body)
 
           final_response = Client.parse_response(response, method)
+
+          if body.is_a?(String) && request_headers["Content-Type"]? == "application/x-ndjson"
+            # NDJSON bodies are already serialized; encoding them again would send a JSON string literal
+            post_data = body
+          elsif !body.nil?
+            post_data = body.to_json
+          else
+            post_data = nil
+          end
+
+          # GET, DELETE and POST carry the params in the query string (no trailing "?" when there are none)
+          target = "/#{path}"
+          target += "?#{final_params}" if (method == "GET" || method == "DELETE" || method == "POST" || method == "PUT") && !final_params.empty?
+
+          if auth = config.authorization_header
+            request_headers["Authorization"] = auth
+          end
+
+          # HEAD never sends a body; DELETE only sends one when there is one (an empty
+          # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
+          request_body = case method
+                         when "GET", "POST", "PUT" then post_data
+                         when "DELETE"             then (post_data.nil? || post_data == "{}") ? nil : post_data
+                         else                           nil
+                         end
+
+          http = HTTP::Client.new(config.host, config.port, tls: config.tls_context)
+          begin
+            result = http.exec(method, target, headers: request_headers, body: request_body)
+          ensure
+            http.close
+          end
+
+          content_type = result.headers["Content-Type"]?
+          if content_type && content_type.includes?("application/json") && method != "HEAD"
+            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
+          else
+            final_response = Response.new result.status_code, result.body.as(String), result.headers
+          end
+
           final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
           final_response

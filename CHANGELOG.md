@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 
+- Data stream lifecycle APIs: `indices.put_data_lifecycle`, `indices.get_data_lifecycle`,
+  `indices.delete_data_lifecycle`, `indices.explain_data_lifecycle` and
+  `indices.get_data_lifecycle_stats`.
+- `cluster.remote_info`, `cluster.info`, `cluster.post_voting_config_exclusions`,
+  `cluster.delete_voting_config_exclusions`, `nodes.reload_secure_settings` and `nodes.usage` (#56).
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
 - `field_caps` action (`GET /{index}/_field_caps`).
 - `terms_enum` action (`GET /{index}/_terms_enum`, Elasticsearch 7.14+).
@@ -22,6 +27,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
 - `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.
 - Unit specs (`test/unit/scroll_test.cr`) that verify the request sent, using a local `HTTP::Server`.
+- HTTPS/TLS support and HTTP basic authentication (#15), needed for default Elasticsearch 8.x/9.x clusters.
+  New client settings: `:scheme`, `:user`, `:password`, `:ca_file`, `:verify` and `:url`
+  (e.g. `https://user:pass@host:9200`). `:host` now defaults to `localhost` and `:port` to `9200`.
+- `:allow_insecure_auth` setting: sending credentials (`:user`/`:password`, URL credentials, or an API key/bearer token) over an explicit `http` scheme raises `ArgumentError` unless it is `true`, `"true"`, `"1"` or `"yes"`. Any other value keeps it off.
+- **Behaviour change:** when credentials are set and no `:scheme` is given, the client defaults to `https`. Previously `:user` without a scheme raised. For a local plain-http cluster, pass `:scheme => "http"` and `:allow_insecure_auth => true`.
+- README section "Connecting to a secured cluster".
+- Unit specs for URL/header construction and an optional integration spec for secured clusters
+  (`test/integration/secured`, runs when `ELASTIC_PASSWORD` is set).
+- `msearch`, `msearch_template`, `search_template`, `render_search_template`, `put_script`, `get_script` and `delete_script`. NDJSON bodies are sent with `Content-Type: application/x-ndjson`; String items containing a newline are rejected, and script ids are percent-encoded in the path.
+- `migration` namespace: `deprecations`, `get_feature_upgrade_status`, `post_feature_upgrade` (ES 8.x, 9.x).
+- `features` namespace: `get_features`, `reset_features` (experimental, test-only) (ES 8.x, 9.x).
 - Inference APIs under `client.inference`: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank` and `completion` (#47).
 - `esql.query` (`POST /_query`, ES 8.11+) with `format`, `delimiter`, `drop_null_columns` and `allow_partial_results` URL params, plus an `esql.to_hashes` helper. Transport: POST requests now send query params in the URL, and a response without a Content-Type header no longer crashes.
 - `client.security` namespace with `create_api_key`, `get_api_key`, `invalidate_api_key`, `query_api_keys`, `update_api_key` and `authenticate`. `create_api_key` supports `refresh`; `update_api_key` takes no query parameters.
@@ -54,6 +70,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST, and `:body` is never sent in the query string for any method.
 - Transport: `DELETE` requests now forward a non-empty request body.
 - `clear_scroll` always sends the scroll IDs in the request body (`DELETE /_search/scroll`) and no longer puts them in the URL path; `:scroll_id` accepts a String, a comma-separated String or an Array(String).
+- Client `inspect`/`to_s` no longer print the settings, so credentials are not leaked.
+- `Client.new` now raises `ArgumentError` for an invalid `:scheme` or `:port`, or for credentials over `http` without `:allow_insecure_auth`; a warning is logged when `:verify` is false on `https`.
 - `Elasticsearch::API::Common::Settings` now also allows `Bool` and `Hash(String, String)` values.
 - DELETE and HEAD requests also send `Content-Type: application/json`.
 - API coverage report (`scripts/api_coverage_lib.cr`) now includes query params inherited through `inherits` and those of `attachedBehaviors` (such as `CommonQueryParameters`), removing false "Query in client, not in spec" entries (e.g. `help` and `v` on cat endpoints); `API_COVERAGE.md` regenerated.
@@ -67,6 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 **BREAKING:** removes public methods (list below). The next release must be a minor version bump.
+
 
 APIs that no longer exist in Elasticsearch 8/9 have been removed:
 

@@ -10,7 +10,8 @@ module Elasticsearch
     #   :bearer_token  - service account / OAuth token
     #   :cloud_id      - "name:base64(host[:port]$es_uuid[:port]$kibana_uuid)", always uses https
     #   :scheme        - "http" or "https"; defaults to https when credentials are set, else http
-    #   :allow_insecure_auth - must be true to send credentials over plain http
+    #   :user, :password - HTTP basic auth (cannot be combined with :api_key or :bearer_token)
+    #   :allow_insecure_auth - must be true (or "true", "1", "yes") to send credentials over plain http
     module Auth
       DEFAULT_CLOUD_PORT = 443
 
@@ -28,6 +29,10 @@ module Elasticsearch
 
         if api_key && bearer
           raise ArgumentError.new("Only one of :api_key or :bearer_token can be set, not both")
+        end
+
+        if settings[:user]? && (api_key || bearer)
+          raise ArgumentError.new("Basic auth (:user) cannot be combined with :api_key or :bearer_token")
         end
 
         {:api_key, :api_key_id, :bearer_token}.each do |key|
@@ -49,13 +54,24 @@ module Elasticsearch
           raise ArgumentError.new("Setting :scheme must be \"http\" or \"https\"")
         end
 
-        if scheme == "http" && credentials?(settings) && settings[:allow_insecure_auth]? != true
+        if scheme == "http" && credentials?(settings) && !insecure_allowed?(settings)
           raise ArgumentError.new("Refusing to send credentials over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
         end
       end
 
       def self.credentials?(settings) : Bool
-        !!(settings[:api_key]? || settings[:bearer_token]?)
+        !!(settings[:api_key]? || settings[:bearer_token]? || settings[:user]?)
+      end
+
+      # Opt-in for sending credentials over plain http. Fails closed: only `true`,
+      # or the strings "true", "1" and "yes", enable it. Any other value (including
+      # "none", "disabled" or "false ") leaves it off.
+      def self.insecure_allowed?(settings) : Bool
+        case value = settings[:allow_insecure_auth]?
+        when Bool   then value
+        when String then {"true", "1", "yes"}.includes?(value.downcase)
+        else             false
+        end
       end
 
       # Effective scheme: Cloud IDs force https, otherwise :scheme, else https

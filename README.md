@@ -117,6 +117,51 @@ client.clear_scroll({:scroll_id => "_all"})
 
 `client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
 
+### Multi search, search templates and stored scripts
+
+```
+# msearch: header/body pairs, sent as NDJSON (Content-Type: application/x-ndjson)
+client.msearch({:index => "test_index", :body => [
+  {} of String => String, {"query" => {"match" => {"title" => "foo"}}},
+  {} of String => String, {"query" => {"match" => {"title" => "bar"}}},
+]})
+
+# stored mustache template: put, render, execute, delete
+client.put_script({:id => "my_template", :body => {"script" => {
+  "lang"   => "mustache",
+  "source" => {"query" => {"match" => {"title" => "{{q}}"}}},
+}}})
+client.get_script({:id => "my_template"})
+client.render_search_template({:id => "my_template", :body => {"params" => {"q" => "foo"}}})
+client.search_template({:index => "test_index", :body => {"id" => "my_template", "params" => {"q" => "foo"}}})
+client.delete_script({:id => "my_template"})
+
+# inline template, and multi search with templates (NDJSON)
+client.search_template({:index => "test_index", :body => {
+  "source" => {"query" => {"match" => {"title" => "{{q}}"}}}, "params" => {"q" => "foo"},
+}})
+client.msearch_template({:index => "test_index", :body => [
+  {} of String => String, {"id" => "my_template", "params" => {"q" => "foo"}},
+]})
+```
+
+### Preparing for an upgrade
+
+```
+# Check the cluster (or specific indices) for deprecated settings and features
+client.migration.deprecations
+client.migration.deprecations({:index => "test_index"})
+
+# Check whether system features need to be upgraded, then start the upgrade
+client.migration.get_feature_upgrade_status
+client.migration.post_feature_upgrade
+
+# List features that can be included in snapshots
+client.features.get_features
+```
+
+`client.features.reset_features` is experimental and deletes system data; use it only on test clusters.
+
 ### Inference and semantic search
 
 ```
@@ -158,6 +203,16 @@ Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`).
 The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
 
 For more example see under the `test` folder
+
+## Data stream lifecycle
+
+```
+client.indices.put_data_lifecycle({:name => "my-stream", :body => {"data_retention" => "7d"}})  # PUT /_data_stream/{name}/_lifecycle
+client.indices.get_data_lifecycle({:name => "my-stream"})      # GET /_data_stream/{name}/_lifecycle
+client.indices.delete_data_lifecycle({:name => "my-stream"})   # DELETE /_data_stream/{name}/_lifecycle
+client.indices.explain_data_lifecycle({:index => ".ds-my-stream-2024.01.01-000001"})  # GET /{index}/_lifecycle/explain
+client.indices.get_data_lifecycle_stats                        # GET /_lifecycle/stats
+```
 
 ## Additional root-level APIs
 
@@ -215,6 +270,47 @@ doc.source.try &.title
 
 Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
 
+## Connecting to a secured cluster
+
+Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves HTTPS with a self-signed CA and requires authentication (Elastic Cloud works the same way). Use the following settings:
+
+| Setting     | Description                                                              | Default     |
+|-------------|--------------------------------------------------------------------------|-------------|
+| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win)      |             |
+| `:scheme`   | `"http"` or `"https"`                                                    | `"http"`    |
+| `:host`     | Hostname                                                                 | `"localhost"` |
+| `:port`     | Port                                                                     | `9200`      |
+| `:user`     | Username for HTTP basic authentication                                   |             |
+| `:password` | Password for HTTP basic authentication                                   |             |
+| `:ca_file`  | Path to a CA certificate (e.g. `http_ca.crt` of a default ES 8/9 install) |             |
+| `:verify`   | Verify the server certificate (`true`/`false`)                           | `true`      |
+| `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
+
+Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
+
+```crystal
+require "elasticsearch-crystal/elasticsearch/api"
+
+# Trust the cluster CA (recommended)
+client = Elasticsearch::API::Client.new({
+  :scheme   => "https",
+  :host     => "localhost",
+  :port     => 9200,
+  :user     => "elastic",
+  :password => ENV["ELASTIC_PASSWORD"],
+  :ca_file  => "/path/to/http_ca.crt",
+})
+
+# Or use a URL
+client = Elasticsearch::API::Client.new({:url => "https://elastic:#{ENV["ELASTIC_PASSWORD"]}@localhost:9200", :ca_file => "/path/to/http_ca.crt"})
+
+# Development only: skip certificate verification
+client = Elasticsearch::API::Client.new({:url => "https://localhost:9200", :user => "elastic", :password => "...", :verify => false})
+```
+
+Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded. API key, bearer token and Cloud ID authentication are not supported yet.
+
+Supported with Elasticsearch 7.x (secured), 8.x and 9.x.
 ## ES|QL
 
 Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
@@ -316,4 +412,15 @@ Contributions are welcome!
 make api-coverage                          # branch 9.6
 make api-coverage ARGS="--branch 8.19"     # another branch (writes API_COVERAGE.md; add --out FILE to write elsewhere)
 make unit-test                             # offline unit spec for the diffing logic
+```
+
+## Cluster and nodes admin APIs
+
+```crystal
+client.cluster.remote_info
+client.cluster.info({:target => "http"})
+client.cluster.post_voting_config_exclusions({:node_names => "node-1", :timeout => "5s"})
+client.cluster.delete_voting_config_exclusions({:wait_for_removal => "false"})
+client.nodes.reload_secure_settings
+client.nodes.usage({:metric => "rest_actions"})
 ```
