@@ -30,7 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - HTTPS/TLS support and HTTP basic authentication (#15), needed for default Elasticsearch 8.x/9.x clusters.
   New client settings: `:scheme`, `:user`, `:password`, `:ca_file`, `:verify` and `:url`
   (e.g. `https://user:pass@host:9200`). `:host` now defaults to `localhost` and `:port` to `9200`.
-- `:allow_insecure_auth` setting: configuring `:user`/`:password` (or URL credentials) with `http` raises `ArgumentError` unless it is set to `true`.
+- `:allow_insecure_auth` setting: sending credentials (`:user`/`:password`, URL credentials, or an API key/bearer token) over an explicit `http` scheme raises `ArgumentError` unless it is `true`, `"true"`, `"1"` or `"yes"`. Any other value keeps it off.
+- **Behaviour change:** when credentials are set and no `:scheme` is given, the client defaults to `https`. Previously `:user` without a scheme raised. For a local plain-http cluster, pass `:scheme => "http"` and `:allow_insecure_auth => true`.
 - README section "Connecting to a secured cluster".
 - Unit specs for URL/header construction and an optional integration spec for secured clusters
   (`test/integration/secured`, runs when `ELASTIC_PASSWORD` is set).
