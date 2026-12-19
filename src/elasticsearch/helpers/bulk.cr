@@ -256,9 +256,15 @@ module Elasticsearch
       # 429 can be retried. Overridden in specs.
       protected def send_bulk(body : String) : {Int32, String}
         response = @client.perform_request("POST", bulk_path, bulk_params, body, nil, nil, ndjson: true)
-        {response.status, response.body.to_s}
+        {response.status, body_text(response.body)}
       rescue ex : Elasticsearch::ApiError
-        {ex.status, ex.body.to_s}
+        {ex.status, body_text(ex.body)}
+      end
+
+      # The transport parses JSON responses; turn the body back into JSON text.
+      # (`JSON::Any#to_s` is Crystal's inspect format, not JSON.)
+      protected def body_text(body : JSON::Any | String) : String
+        body.is_a?(String) ? body : body.to_json
       end
 
       protected def sleep_for(span : Time::Span) : Nil

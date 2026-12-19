@@ -29,6 +29,12 @@ class FakeBulkIndexer < Elasticsearch::Helpers::BulkIndexer
   end
 end
 
+class BodyTextIndexer < Elasticsearch::Helpers::BulkIndexer
+  def text(body : JSON::Any | String) : String
+    body_text(body)
+  end
+end
+
 def bulk_client
   Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 end
@@ -199,6 +205,17 @@ describe Elasticsearch::Helpers::BulkIndexer do
       indexer = FakeBulkIndexer.new(c)
       indexer.run(index_actions(1)).success_count.should eq 1
     end
+  end
+
+  it "reads a parsed JSON response body from the transport" do
+    client = Elasticsearch::Test::FakeClient.new
+    body = JSON.parse(%({"errors":false,"items":[{"index":{"status":200}},{"index":{"status":200}}]}))
+    client.recorder.respond_with(200, body.to_json)
+    # a real transport returns a parsed JSON::Any, which must be re-serialized, not to_s'd
+    indexer = Elasticsearch::Helpers::BulkIndexer.new(client)
+    indexer.run(index_actions(2)).success_count.should eq 2
+    BodyTextIndexer.new(client).text(body).should eq body.to_json
+    BodyTextIndexer.new(client).text("raw").should eq "raw"
   end
 
   it "returns error statuses instead of raising so 429 can be retried" do
