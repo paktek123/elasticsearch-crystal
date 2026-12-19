@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `data_streams_stats`, `migrate_to_data_stream`, `promote_data_stream` and `modify_data_stream`.
 - `open_point_in_time` and `close_point_in_time` APIs (#20). `search` can now be called without an index when the body contains `pit`.
 - `search_with_meta`, `get_with_meta`, `index_with_meta`, `count_with_meta` and `bulk_with_meta` return a `Response` with `status`, `headers`, `body` and `warnings`; the plain actions keep their return types. `Elasticsearch::API::Common::Response` now holds JSON and non-JSON bodies, and `JsonResponse` is kept as an alias of it. Deprecation warnings are logged via `Elasticsearch::Log`.
+- `client.indices.split`, `client.indices.clone`, `client.indices.add_block` and `client.indices.resolve_index` (#43). `add_block` takes concrete index names (a comma-separated list is fine): wildcards and `_all` are rejected on purpose.
 - Opt-in typed responses (first slice): `Elasticsearch::Types::SearchResponse(T)`, `GetResponse(T)`, `IndexResponse`, `CountResponse` and `BulkResponse` (`JSON::Serializable`, unknown fields tolerated), with `search_as`, `get_as`, `index_as`, `count_as` and `bulk_as` client methods. Existing return types are unchanged.
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
 - `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.

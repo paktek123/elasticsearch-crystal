@@ -33,6 +33,32 @@ module Elasticsearch
         end.join(",")
       end
 
+      # Encode a single index or target name for use in the URL path. Raises
+      # ArgumentError for empty names, lists and wildcards (`,`, `*`, `_all`).
+      #
+      # @api private
+      def __single_name(value, argument : String) : String
+        name = value.to_s
+        if name.empty? || name == "_all" || name.includes?(',') || name.includes?('*')
+          raise ArgumentError.new("Argument '#{argument}' must be a single concrete name, not a list or wildcard")
+        end
+        __path_segment(name)
+      end
+
+      # Encode a comma-separated string or an array of names, one path segment
+      # per name. With `wildcards: false`, `*` and `_all` raise ArgumentError.
+      #
+      # @api private
+      def __name_list(value, argument : String, wildcards : Bool = true) : String
+        names = value.is_a?(Array) ? value.map(&.to_s) : value.to_s.split(',')
+        names = names.map(&.strip).reject(&.empty?)
+        raise ArgumentError.new("Argument '#{argument}' must not be empty") if names.empty?
+        if !wildcards && names.any? { |n| n == "_all" || n.includes?('*') }
+          raise ArgumentError.new("Argument '#{argument}' must list concrete names, not wildcards or _all")
+        end
+        names.map { |n| __path_segment(n) }.join(',')
+      end
+
       # Validate and join a required URL path list (a String, a comma-separated
       # String or an Array of Strings). Raises ArgumentError when the value is
       # missing, blank, or contains characters that would change the request
