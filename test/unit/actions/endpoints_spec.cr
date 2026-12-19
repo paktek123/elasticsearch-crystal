@@ -261,8 +261,8 @@ describe "Request construction (fake transport)" do
   end
 
   # Path escaping of index/id values, see #30. `Utils.__escape` currently uses
-  # HTML escaping, which leaves spaces and slashes untouched, so these are
-  # pending until it percent-encodes path segments.
+  # HTML escaping, which leaves spaces and slashes untouched, so these were
+  # pending until it percent-encoded path segments.
   describe "path escaping (#30)" do
     it "leaves URL-safe index and id values untouched" do
       client.get({:index => "my-index_1", :id => "doc-1"})

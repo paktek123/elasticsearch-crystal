@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 
+- `reindex`, `reindex_rethrottle`, `update_by_query_rethrottle` and `delete_by_query_rethrottle` APIs (#21).
 - Data stream lifecycle APIs: `indices.put_data_lifecycle`, `indices.get_data_lifecycle`,
   `indices.delete_data_lifecycle`, `indices.explain_data_lifecycle` and
   `indices.get_data_lifecycle_stats`.
@@ -55,6 +56,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- PUT requests now send query parameters (previously dropped), without leaking `:body` or path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) into the query string.
+- `Utils.__escape` percent-encodes path segments (`/`, `?`, `#`, `%` and others) instead of HTML-escaping.
 - Responses without a `Content-Type` header no longer raise `KeyError`.
 - `bulk` now sends its body as NDJSON (one JSON document per line, terminated by a newline) with `Content-Type: application/x-ndjson`, instead of a JSON array that Elasticsearch rejected. It accepts an array of action/source items, the combined format with a `data` key, or a pre-serialised string (sent unchanged). ([#31](https://github.com/paktek123/elasticsearch-crystal/issues/31))
 - Query parameters are now sent for every HTTP method (previously POST, PUT and HEAD dropped them). Path parts (`:index`, `:type`, `:id`, ...), `:body` and the client-only `:ignore` are never sent as query parameters.
