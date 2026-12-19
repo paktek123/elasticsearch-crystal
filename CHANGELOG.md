@@ -7,19 +7,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
+- `field_caps` action (`GET /{index}/_field_caps`).
+- `terms_enum` action (`GET /{index}/_terms_enum`, Elasticsearch 7.14+).
+- `health_report` action (`GET /_health_report/{feature}`, Elasticsearch 8.7+).
+- Composable index template APIs: `indices.put_index_template`, `get_index_template`, `delete_index_template`, `exists_index_template`, `simulate_index_template`, `simulate_template` (#25).
+- Data stream APIs: `indices.create_data_stream`, `get_data_stream`, `delete_data_stream`,
+  `data_streams_stats`, `migrate_to_data_stream`, `promote_data_stream` and `modify_data_stream`.
+- `open_point_in_time` and `close_point_in_time` APIs (#20). `search` can now be called without an index when the body contains `pit`.
 - `search_with_meta`, `get_with_meta`, `index_with_meta`, `count_with_meta` and `bulk_with_meta` return a `Response` with `status`, `headers`, `body` and `warnings`; the plain actions keep their return types. `Elasticsearch::API::Common::Response` now holds JSON and non-JSON bodies, and `JsonResponse` is kept as an alias of it. Deprecation warnings are logged via `Elasticsearch::Log`.
 - Opt-in typed responses (first slice): `Elasticsearch::Types::SearchResponse(T)`, `GetResponse(T)`, `IndexResponse`, `CountResponse` and `BulkResponse` (`JSON::Serializable`, unknown fields tolerated), with `search_as`, `get_as`, `index_as`, `count_as` and `bulk_as` client methods. Existing return types are unchanged.
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
 - `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.
 - Unit specs (`test/unit/scroll_test.cr`) that verify the request sent, using a local `HTTP::Server`.
 - `msearch`, `msearch_template`, `search_template`, `render_search_template`, `put_script`, `get_script` and `delete_script`. NDJSON bodies are sent with `Content-Type: application/x-ndjson`; String items containing a newline are rejected, and script ids are percent-encoded in the path.
+- Inference APIs under `client.inference`: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank` and `completion` (#47).
+- `esql.query` (`POST /_query`, ES 8.11+) with `format`, `delimiter`, `drop_null_columns` and `allow_partial_results` URL params, plus an `esql.to_hashes` helper. Transport: POST requests now send query params in the URL, and a response without a Content-Type header no longer crashes.
+- `client.security` namespace with `create_api_key`, `get_api_key`, `invalidate_api_key`, `query_api_keys`, `update_api_key` and `authenticate`. `create_api_key` supports `refresh`; `update_api_key` takes no query parameters.
 - `make unit-test` target, run by CI on every pull request and push to master (Crystal latest and 1.0.0); it picks up every `*_test.cr` and `*_spec.cr` under `test/unit/`.
 - Unit-test layer that needs no Elasticsearch cluster: `test/unit/support/fake_transport.cr` provides `Elasticsearch::Test::FakeClient`, which records the method, path, params and body of each request and returns a canned response. Run it with `make unit-test`.
 - Transport: client `:headers` setting, per-request `headers` argument to `perform_request`, and per-request `:opaque_id` (sent as `X-Opaque-Id`, never in the query string) with optional `:opaque_id_prefix` setting.
 - Default `User-Agent` and `x-elastic-client-meta` headers (disable the latter with `:enable_meta_header => false`).
 - Header names and values containing CR or LF are rejected with `ArgumentError`.
+- `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. `:scheme` setting (`"http"` or `"https"`); with credentials set it defaults to https, and plain http requires `:allow_insecure_auth => true` (#16).
 
 ### Fixed
 
@@ -32,6 +44,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `PUT` requests now send URL query parameters too (e.g. `create`, `cause`, `master_timeout`); `:body` and the path-only arguments are filtered out as on POST.
+- Path segments are now percent-encoded (`URI.encode_www_form`, spaces as `%20`) instead of HTML-escaped.
+- **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST or PUT, and `:body` is never sent in the query string for any method.
+- `search`: `fields` and `fielddata_fields` are no longer always sent as (possibly empty) query params; they are only sent when given.
+- `Client#settings` now returns a read-only copy with credentials redacted instead of the raw settings hash; settings are read once at construction, so changing them afterwards has no effect.
 - **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST, and `:body` is never sent in the query string for any method.
 - Transport: `DELETE` requests now forward a non-empty request body.
 - `clear_scroll` always sends the scroll IDs in the request body (`DELETE /_search/scroll`) and no longer puts them in the URL path; `:scroll_id` accepts a String, a comma-separated String or an Array(String).
@@ -40,6 +57,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - API coverage report (`scripts/api_coverage_lib.cr`) now includes query params inherited through `inherits` and those of `attachedBehaviors` (such as `CommonQueryParameters`), removing false "Query in client, not in spec" entries (e.g. `help` and `v` on cat endpoints); `API_COVERAGE.md` regenerated.
 - CI integration matrix now runs Elasticsearch 8.19.26, 9.5.7 and 9.6.0; `scripts/api_coverage.cr` defaults to the 9.6 specification branch.
 - CI runs on GitHub Actions: it builds and format-checks on Crystal 1.22 (latest) and the minimum supported version, and runs the integration suite against Elasticsearch 8.19 and 9.5.
+
+### Deprecated
+
+- Legacy `indices.put_template` family (`/_template`) is deprecated by Elasticsearch in favour of composable templates.
 
 ### Removed
 

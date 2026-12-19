@@ -1,4 +1,3 @@
-require "html"
 require "uri"
 
 module Elasticsearch
@@ -15,17 +14,36 @@ module Elasticsearch
       # @api private
       def __escape(string)
         return string if string == '*'
-        HTML.escape(string.to_s)
+        URI.encode_www_form(string.to_s, space_to_plus: false)
+      end
+
+      # Percent-encode a data stream name or a comma-separated list of names for use in a
+      # URL path. Commas separate names and `*` stays literal (wildcards), but `/`, `?`, `#`
+      # and `%` are encoded, and `.` and `..` are rejected.
+      #
+      # @api private
+      def __encode_name_list(value)
+        names = value.is_a?(Array) ? value.map(&.to_s) : value.to_s.split(',')
+        names.map do |name|
+          if name == "." || name == ".."
+            raise ArgumentError.new("Invalid name: '.' and '..' are not allowed")
+          end
+          URI.encode_www_form(name, space_to_plus: false).gsub("%2A", "*")
+        end.join(",")
       end
 
       # Percent-encode a single path segment (a script or template id), so that
       # characters such as `/`, `?`, `#` and spaces cannot change the request path.
+      # `.` and `..` are rejected because they would be resolved as path traversal.
       #
       # @example
       #     __path_segment('foo/bar') # => 'foo%2Fbar'
       #
       # @api private
       def __path_segment(string)
+        if string.to_s == "." || string.to_s == ".."
+          raise ArgumentError.new("Invalid id: '.' and '..' are not allowed")
+        end
         URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
@@ -95,6 +113,18 @@ module Elasticsearch
           .reject { |s| s.to_s =~ /^\s*$/ }
           .join('/')
           .squeeze('/')
+      end
+
+      # Turn a list-like argument (a String, or an Array of Strings) into a
+      # comma-separated String; anything else (e.g. a missing value) is "".
+      #
+      # @api private
+      def __list_argument(value) : String
+        case value
+        when String then value
+        when Array  then value.join(",")
+        else             ""
+        end
       end
 
       # Convert an array of payloads into Elasticsearch `header\ndata` format
