@@ -1,4 +1,3 @@
-require "http/client"
 require "json"
 
 require "../api/namespace/common"
@@ -233,35 +232,33 @@ module Elasticsearch
         span > @max_backoff ? @max_backoff : span
       end
 
-      # Builds the request target for a bulk POST: scheme, host, port, path and
-      # the refresh/pipeline query string.
-      protected def bulk_url : String
-        settings = @client.settings
-        scheme = settings[:scheme]?.try(&.to_s) || "http"
-        path = if index = @index
-                 "/#{URI.encode_www_form(index, space_to_plus: false)}/_bulk"
-               else
-                 "/_bulk"
-               end
-        params = HTTP::Params.new
-        @refresh.try { |v| params["refresh"] = v }
-        @pipeline.try { |v| params["pipeline"] = v }
-        query = params.empty? ? "" : "?#{params}"
-        "#{scheme}://#{settings[:host]}:#{settings[:port]}#{path}#{query}"
+      # Path of the bulk request, relative to the client's base URL (scheme, host,
+      # port, TLS and credentials come from the client itself).
+      protected def bulk_path : String
+        if index = @index
+          "#{Elasticsearch::API::Utils.__path_segment(index)}/_bulk"
+        else
+          "_bulk"
+        end
       end
 
-      # Call boundary for the network: POSTs an NDJSON body, returns {status, body}.
-      # Overridden in specs. Sends the request itself because `perform_request`
-      # always JSON-encodes the body. Headers come from the client's
-      # `build_headers` (client `:headers` such as auth, User-Agent), with the
-      # content type switched to NDJSON.
-      # TODO(#31, #32): move onto the client's NDJSON transport path once it
-      # exists, so connection handling (TLS, auth, timeouts) is shared.
+      # Query parameters of the bulk request.
+      protected def bulk_params : Hash(String, String)
+        params = {} of String => String
+        @refresh.try { |v| params["refresh"] = v }
+        @pipeline.try { |v| params["pipeline"] = v }
+        params
+      end
+
+      # Call boundary for the network: POSTs an NDJSON body through the client's
+      # transport (so base URL, TLS, auth, pooling and timeouts are the client's),
+      # returns {status, body}. Error statuses are returned, not raised, so that
+      # 429 can be retried. Overridden in specs.
       protected def send_bulk(body : String) : {Int32, String}
-        headers = @client.build_headers
-        headers["Content-Type"] = "application/x-ndjson"
-        response = HTTP::Client.post(bulk_url, headers: headers, body: body)
-        {response.status_code, response.body}
+        response = @client.perform_request("POST", bulk_path, bulk_params, body, nil, nil, ndjson: true)
+        {response.status, response.body.to_s}
+      rescue ex : Elasticsearch::ApiError
+        {ex.status, ex.body.to_s}
       end
 
       protected def sleep_for(span : Time::Span) : Nil

@@ -1,4 +1,5 @@
 require "../spec_helper_base"
+require "base64"
 
 # Stubs the helper's network boundary (send_bulk) and records NDJSON bodies.
 class FakeBulkIndexer < Elasticsearch::Helpers::BulkIndexer
@@ -25,12 +26,6 @@ class FakeBulkIndexer < Elasticsearch::Helpers::BulkIndexer
 
   protected def sleep_for(span : Time::Span) : Nil
     @sleeps << span
-  end
-end
-
-class UrlIndexer < Elasticsearch::Helpers::BulkIndexer
-  def url : String
-    bulk_url
   end
 end
 
@@ -181,13 +176,37 @@ describe Elasticsearch::Helpers::BulkIndexer do
     error.message.not_nil!.size.should be < 1200
   end
 
-  it "builds the bulk URL from settings, index, refresh and pipeline" do
-    client = Elasticsearch::API::Client.new({:host => "es.local", :port => 9201})
-    UrlIndexer.new(client, index: "my idx", refresh: "true", pipeline: "p1").url
-      .should eq "http://es.local:9201/my%20idx/_bulk?refresh=true&pipeline=p1"
-    UrlIndexer.new(client).url.should eq "http://es.local:9201/_bulk"
-    tls = Elasticsearch::API::Client.new({:host => "es.local", :port => 9243, :scheme => "https"})
-    UrlIndexer.new(tls).url.should eq "https://es.local:9243/_bulk"
+  it "sends through the client transport with the index, refresh and pipeline" do
+    client = Elasticsearch::Test::FakeClient.new
+    client.recorder.respond_with(200, %({"errors":false,"items":[{"index":{"status":200}}]}))
+    indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my idx", refresh: "true", pipeline: "p1")
+    indexer.run(index_actions(1)).success_count.should eq 1
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "my%20idx/_bulk"
+    r.params.should eq({"refresh" => "true", "pipeline" => "p1"})
+    r.body.should eq %({"index":{"_index":"t","_id":"0"}}\n{"n":0}\n)
+    client.recorder.requests.clear
+    Elasticsearch::Helpers::BulkIndexer.new(client).run(index_actions(1))
+    client.recorder.last.path.should eq "_bulk"
+  end
+
+  it "uses the client's own base URL, so api_key and cloud_id clients work" do
+    # Both clients build their endpoint from the client config; the helper never reads host/scheme itself.
+    key = Elasticsearch::API::Client.new({:host => "es.local", :port => 9243, :api_key => "k"})
+    cloud = Elasticsearch::API::Client.new({:cloud_id => "demo:#{Base64.strict_encode("example.es.io$abc123")}"})
+    [key, cloud].each do |c|
+      indexer = FakeBulkIndexer.new(c)
+      indexer.run(index_actions(1)).success_count.should eq 1
+    end
+  end
+
+  it "returns error statuses instead of raising so 429 can be retried" do
+    client = Elasticsearch::Test::FakeClient.new
+    client.recorder.respond_with(400, %({"error":"bad"}))
+    expect_raises(Elasticsearch::Helpers::BulkRequestError) do
+      Elasticsearch::Helpers::BulkIndexer.new(client).run(index_actions(1))
+    end
   end
 
   it "accepts an Iterator of actions" do

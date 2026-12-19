@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
         Spec.after_each do
-          subject.indices.delete({:index => "test_pit_index"})
+          subject.indices.delete({:index => "test_pit_index", :ignore => 404})
         end
 
         it "opens a PIT, paginates with search_after and closes the PIT" do
