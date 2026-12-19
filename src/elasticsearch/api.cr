@@ -46,6 +46,7 @@ module Elasticsearch
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::AsyncSearch
       include Elasticsearch::API::SQL
       include Elasticsearch::API::Migration
       include Elasticsearch::API::Features
@@ -63,10 +64,14 @@ module Elasticsearch
         @settings[:serializer] || Elasticsearch::API::Common::Constants::DEFAULT_SERIALIZER
       end
 
+      def async_search
+        @async_search ||= Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
+      end
+
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@cat, @cluster, @indices, @ingest, @nodes, @snapshot, @tasks}.each &.try(&.close)
+        {@async_search, @cat, @cluster, @indices, @ingest, @nodes, @snapshot, @tasks}.each &.try(&.close)
       end
 
       def cat

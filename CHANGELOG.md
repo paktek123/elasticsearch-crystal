@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
 - `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.
 - Unit specs (`test/unit/scroll_test.cr`) that verify the request sent, using a local `HTTP::Server`.
+- Added async_search APIs (`submit`, `get`, `status`, `delete`) via `client.async_search`
 - HTTPS/TLS support and HTTP basic authentication (#15), needed for default Elasticsearch 8.x/9.x clusters.
   New client settings: `:scheme`, `:user`, `:password`, `:ca_file`, `:verify` and `:url`
   (e.g. `https://user:pass@host:9200`). `:host` now defaults to `localhost` and `:port` to `9200`.
@@ -65,6 +66,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - PUT requests now send query parameters (previously dropped), without leaking `:body` or path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) into the query string.
 - `Utils.__escape` percent-encodes path segments (`/`, `?`, `#`, `%` and others) instead of HTML-escaping.
 - Responses without a `Content-Type` header no longer raise `KeyError`.
+- Async search ids are percent-encoded as a single path segment (`get`, `status`, `delete`).
+- `async_search.submit` no longer accepts `:min_compatible_shard_node` (not in the spec).
 - `bulk` now sends its body as NDJSON (one JSON document per line, terminated by a newline) with `Content-Type: application/x-ndjson`, instead of a JSON array that Elasticsearch rejected. It accepts an array of action/source items, the combined format with a `data` key, or a pre-serialised string (sent unchanged). ([#31](https://github.com/paktek123/elasticsearch-crystal/issues/31))
 - Query parameters are now sent for every HTTP method (previously POST, PUT and HEAD dropped them). Path parts (`:index`, `:type`, `:id`, ...), `:body` and the client-only `:ignore` are never sent as query parameters.
 - A response without a `Content-Type` header no longer raises `KeyError`; `application/vnd.elasticsearch+json` responses are parsed as JSON, and an empty body no longer reaches the JSON parser.

@@ -381,6 +381,19 @@ doc.source.try &.title
 
 Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
 
+### Async search
+
+The server-side async search API is available under `client.async_search` (`submit`, `get`, `status`, `delete`):
+
+```crystal
+res = client.async_search.submit({:index => "test", :body => {"query" => {"match_all" => {} of String => String}}, :wait_for_completion_timeout => "0s", :keep_on_completion => true}).as(JSON::Any)
+id = res["id"].as_s
+client.async_search.status({:id => id})
+client.async_search.get({:id => id})
+client.async_search.delete({:id => id})
+```
+
+
 ## Connecting to a secured cluster
 
 Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves HTTPS with a self-signed CA and requires authentication (Elastic Cloud works the same way). Use the following settings:
