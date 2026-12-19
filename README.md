@@ -37,6 +37,17 @@ client.indices.data_streams_stats({:name => "logs-app"})
 client.indices.delete_data_stream({:name => "logs-app"})
 ```
 
+Feature detection (e.g. before calling ML or security APIs):
+
+```
+info = client.xpack.info({:categories => "features"}).as(JSON::Any)
+if info["features"]["ml"]["available"].as_bool
+  # safe to call ML APIs
+end
+
+client.license.get.as(JSON::Any)["license"]["type"]
+```
+
 ### Point in time (PIT) pagination
 
 Open a PIT, page through results with `search_after`, then close it. When the body

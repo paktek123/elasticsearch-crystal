@@ -89,6 +89,20 @@ module Elasticsearch
       end
     end
 
+    class FakeLicenseClient < Elasticsearch::API::License::LicenseClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeXpackClient < Elasticsearch::API::Xpack::XpackClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeClient < Elasticsearch::API::Client
       include FakeTransport
 
@@ -113,6 +127,14 @@ module Elasticsearch
 
       def inference
         @fake_inference ||= FakeInferenceClient.new(@settings, recorder)
+      end
+
+      def license
+        @fake_license ||= FakeLicenseClient.new(@settings, recorder)
+      end
+
+      def xpack
+        @fake_xpack ||= FakeXpackClient.new(@settings, recorder)
       end
     end
   end
