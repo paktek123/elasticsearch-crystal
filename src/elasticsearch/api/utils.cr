@@ -65,6 +65,21 @@ module Elasticsearch
           .join(',')
       end
 
+      # URL-encode a single path segment (escaping `/`, `?`, `#` and so on).
+      # Note: `URI.encode_www_form` also escapes `~` and `*`, which RFC 3986
+      # leaves unreserved; Elasticsearch decodes both correctly.
+      # Raises ArgumentError for blank, `.` and `..` values, which would
+      # change the request path.
+      #
+      # @api private
+      def __path_segment(value, name : String)
+        string = value.to_s
+        if string.strip.empty? || string == "." || string == ".."
+          raise ArgumentError.new("Invalid value for '#{name}'")
+        end
+        URI.encode_www_form(string, space_to_plus: false)
+      end
+
       def __sort_booleans(arg_hash)
         new_hash = {} of Symbol => String | Bool | Array(String)
         arg_hash.each do |k, v|
