@@ -54,7 +54,7 @@ module Elasticsearch
             :timeout,
           ]
 
-          valid_params = [:flat_settings, :timeout, :metric] + valid_parts
+          valid_params = [:flat_settings, :timeout] + valid_parts
 
           method = "GET"
 
@@ -65,7 +65,8 @@ module Elasticsearch
           end
 
           if arguments.has_key? :metric
-            metric = arguments[:metric]
+            # `metric` is a path part: take it out of the arguments so it is not also sent as a query param
+            metric = arguments.delete(:metric)
           else
             metric = ""
           end

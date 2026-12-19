@@ -13,9 +13,6 @@ module Elasticsearch
         # @option arguments [String] :master_timeout See the Elasticsearch documentation
         # @option arguments [String] :timeout See the Elasticsearch documentation
         #
-        # NOTE: query parameters are currently not sent on POST/PUT requests (see
-        # issue #12), so the options above have no effect until that is fixed.
-        #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/licensing-apis.html
         #
         def post(arguments = {} of Symbol => String)

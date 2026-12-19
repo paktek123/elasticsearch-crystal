@@ -9,18 +9,16 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "test"})
+          subject.indices.delete({:index => "test", :ignore => 404})
         end
 
         it "get a field mapping" do
           subject.indices.create({:index => "test", :body => {"mappings" => {
-            "document" => {
-              "properties" => {
-                "title" => {
-                  "type"   => "text",
-                  "fields" => {
-                    "title" => {"type" => "text"},
-                  },
+            "properties" => {
+              "title" => {
+                "type"   => "text",
+                "fields" => {
+                  "title" => {"type" => "text"},
                 },
               },
             },

@@ -26,15 +26,41 @@ client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
 client.cat.indices
 
+# reindex from one index to another (wait_for_completion=false returns a task id)
+client.reindex({:wait_for_completion => "false", :body => {"source" => {"index" => "src"}, "dest" => {"index" => "dst"}}})
+client.reindex_rethrottle({:task_id => "node:123", :requests_per_second => "-1"})
+
 # For getting back JSON 
 
 client.cat.indices({:format => "json"}).as(JSON::Any)
 
+# resize and block APIs (split/clone need the source index to be write-blocked)
+client.indices.add_block({:index => "test_index", :block => "write"})
+client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
+client.indices.clone({:index => "test_index", :target => "test_clone"})
+client.indices.resolve_index({:name => "test_*"})
 # data streams (requires a matching index template with `data_stream: {}`)
 client.indices.create_data_stream({:name => "logs-app"})
 client.indices.get_data_stream({:name => "logs-*"})
 client.indices.data_streams_stats({:name => "logs-app"})
 client.indices.delete_data_stream({:name => "logs-app"})
+
+# Bulk requests are sent as NDJSON (one JSON document per line).
+# Pass action and source lines as an array...
+client.bulk({:index => "test_index", :body => [
+  {"index" => {"_id" => "1"}},
+  {"title" => "foo"},
+  {"delete" => {"_id" => "2"}},
+]})
+
+# ...or put the source in a `data` key of the action...
+client.bulk({:index => "test_index", :body => [
+  {"index" => {"_id" => "1", "data" => {"title" => "foo"}}},
+  {"delete" => {"_id" => "2"}},
+]})
+
+# ...or pass a pre-built NDJSON string, which is sent unchanged.
+client.bulk({:index => "test_index", :body => %({"index":{"_id":"1"}}\n{"title":"foo"}\n)})
 ```
 
 Feature detection (e.g. before calling ML or security APIs):
@@ -85,6 +111,13 @@ client.indices.simulate_index_template({:name => "logs-2024"})
 client.indices.delete_index_template({:name => "logs"})
 ```
 
+Supported namespaces: `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks` and `ilm` (index lifecycle management: `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `explain_lifecycle`, `remove_policy`, `retry`, `move_to_step`, `get_status`, `start`, `stop`, `migrate_to_data_tiers`).
+
+```
+client.ilm.put_lifecycle({:policy => "my_policy", :body => {"policy" => {"phases" => {"hot" => {"actions" => {} of String => String}}}}})
+client.ilm.explain_lifecycle({:index => "my_index"})
+```
+
 ### Response metadata
 
 By default actions return only the response body. The `search`, `get`, `index`, `count`
@@ -128,6 +161,51 @@ client.clear_scroll({:scroll_id => "_all"})
 
 `client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
 
+### Multi search, search templates and stored scripts
+
+```
+# msearch: header/body pairs, sent as NDJSON (Content-Type: application/x-ndjson)
+client.msearch({:index => "test_index", :body => [
+  {} of String => String, {"query" => {"match" => {"title" => "foo"}}},
+  {} of String => String, {"query" => {"match" => {"title" => "bar"}}},
+]})
+
+# stored mustache template: put, render, execute, delete
+client.put_script({:id => "my_template", :body => {"script" => {
+  "lang"   => "mustache",
+  "source" => {"query" => {"match" => {"title" => "{{q}}"}}},
+}}})
+client.get_script({:id => "my_template"})
+client.render_search_template({:id => "my_template", :body => {"params" => {"q" => "foo"}}})
+client.search_template({:index => "test_index", :body => {"id" => "my_template", "params" => {"q" => "foo"}}})
+client.delete_script({:id => "my_template"})
+
+# inline template, and multi search with templates (NDJSON)
+client.search_template({:index => "test_index", :body => {
+  "source" => {"query" => {"match" => {"title" => "{{q}}"}}}, "params" => {"q" => "foo"},
+}})
+client.msearch_template({:index => "test_index", :body => [
+  {} of String => String, {"id" => "my_template", "params" => {"q" => "foo"}},
+]})
+```
+
+### Preparing for an upgrade
+
+```
+# Check the cluster (or specific indices) for deprecated settings and features
+client.migration.deprecations
+client.migration.deprecations({:index => "test_index"})
+
+# Check whether system features need to be upgraded, then start the upgrade
+client.migration.get_feature_upgrade_status
+client.migration.post_feature_upgrade
+
+# List features that can be included in snapshots
+client.features.get_features
+```
+
+`client.features.reset_features` is experimental and deletes system data; use it only on test clusters.
+
 ### Inference and semantic search
 
 ```
@@ -170,6 +248,80 @@ The client currently speaks plain `http://` only (TLS is tracked in #15), so the
 
 For more example see under the `test` folder
 
+## Bulk helper
+
+`Elasticsearch::Helpers::BulkIndexer` builds the NDJSON `_bulk` body, sends it in chunks and inspects per-item results.
+
+```crystal
+actions = docs.map_with_index do |doc, i|
+  Elasticsearch::Helpers::BulkAction.new("index", id: i.to_s, source: doc)
+end
+
+indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", refresh: "true")
+result = indexer.run(actions) # => BulkResult(success_count, errors)
+```
+
+Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source). Actions are processed sequentially; there are no parallel workers.
+
+## API namespaces
+
+Besides the top-level document and search actions, the following namespaces are available on the client:
+`cat`, `cluster`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+
+### EQL (Event Query Language)
+
+Supported on Elasticsearch 8.19.x and 9.x.
+
+```
+# synchronous search (GET /{index}/_eql/search)
+client.eql.search({:index => "events", :body => {"query" => "process where process.name == \"cmd.exe\""}})
+
+# async search: ask for an id, then get / get_status / delete it
+resp = JSON.parse(client.eql.search({:index => "events", :wait_for_completion_timeout => "0s", :keep_on_completion => "true", :body => {"query" => "any where true"}}).to_s)
+id = resp["id"].as_s
+client.eql.get({:id => id})          # GET    /_eql/search/{id}
+client.eql.get_status({:id => id})   # GET    /_eql/search/status/{id}
+client.eql.delete({:id => id})       # DELETE /_eql/search/{id}
+```
+
+
+## Supported APIs
+
+In addition to the core, `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks` APIs:
+
+- `sql`: `query`, `clear_cursor`, `translate`, `get_async`, `get_async_status`, `delete_async`
+
+```
+client.sql.query({:body => {"query" => "SELECT * FROM my_index", "fetch_size" => 10}})
+
+# formats other than json (csv, txt, tsv) return the raw body String
+client.sql.query({:format => "csv", :body => {"query" => "SELECT * FROM my_index"}})
+
+## Elasticsearch 8.x / 9.x compatibility mode
+
+Set `:compatibility_version` to the major version of your server to send versioned media types
+(`application/vnd.elasticsearch+json; compatible-with=8`) in the `Accept` header, and in `Content-Type` for requests with
+a body (on any method, including a DELETE that carries one). `Accept` is always the JSON type; `bulk` sends `Content-Type: application/vnd.elasticsearch+x-ndjson; compatible-with=N`. Responses with
+`application/vnd.elasticsearch+json` are parsed as JSON.
+
+```
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :compatibility_version => 8})
+```
+
+When `:compatibility_version` is set, the first successful response must carry `X-Elastic-Product: Elasticsearch`,
+otherwise `Elasticsearch::UnsupportedProductError` is raised. Pass `:verify_product => 0` to disable this check, or
+`:verify_product => 1` to enable it without compatibility mode (needs Elasticsearch 7.14+). Without these settings,
+behaviour is unchanged.
+## Data stream lifecycle
+
+```
+client.indices.put_data_lifecycle({:name => "my-stream", :body => {"data_retention" => "7d"}})  # PUT /_data_stream/{name}/_lifecycle
+client.indices.get_data_lifecycle({:name => "my-stream"})      # GET /_data_stream/{name}/_lifecycle
+client.indices.delete_data_lifecycle({:name => "my-stream"})   # DELETE /_data_stream/{name}/_lifecycle
+client.indices.explain_data_lifecycle({:index => ".ds-my-stream-2024.01.01-000001"})  # GET /{index}/_lifecycle/explain
+client.indices.get_data_lifecycle_stats                        # GET /_lifecycle/stats
+```
+
 ## Additional root-level APIs
 
 ```crystal
@@ -206,6 +358,35 @@ A port in the Cloud ID (`host:9243$es_uuid$kibana_uuid`) is honoured, otherwise 
 
 When credentials are set the client uses https by default (`:scheme => "https"`). Sending them over plain http raises `ArgumentError` unless you set `:scheme => "http"` and `:allow_insecure_auth => true` explicitly. `inspect`, `to_s` and `client.settings` redact `:api_key`, `:bearer_token`, `:password`, the values of `:headers` and credentials in a `:url`.
 
+## Error handling
+
+Responses with a 4xx/5xx status raise a typed error instead of being returned as a normal result:
+
+| Status | Error |
+| --- | --- |
+| 400 | `Elasticsearch::BadRequestError` |
+| 401 | `Elasticsearch::AuthenticationError` |
+| 403 | `Elasticsearch::AuthorizationError` |
+| 404 | `Elasticsearch::NotFoundError` |
+| 409 | `Elasticsearch::ConflictError` |
+| other 4xx/5xx | `Elasticsearch::ApiError` |
+
+All of these inherit from `Elasticsearch::ApiError` (itself an `Elasticsearch::Error`) and expose `status`, `body` (parsed response), `error_type` and `reason`. Connection failures raise `Elasticsearch::ConnectionError`, and timeouts raise `Elasticsearch::ConnectionTimeout`.
+
+```crystal
+begin
+  client.get({:index => "test_index", :type => "_doc", :id => "1"})
+rescue e : Elasticsearch::NotFoundError
+  puts e.status, e.error_type, e.reason
+end
+
+# Suppress errors for given statuses and get the response body back
+client.get({:index => "test_index", :type => "_doc", :id => "1", :ignore => 404})
+client.delete({:index => "test_index", :type => "_doc", :id => "1", :ignore => [404, 409]})
+```
+
+`exists`, `indices.exists` and the other `exists*` actions, as well as `ping`, keep returning `true`/`false`.
+
 ## Typed responses
 
 Existing methods keep returning `JSON::Any`. For typed access, use the opt-in `*_as` methods, which parse into `Elasticsearch::Types` structs (`JSON::Serializable`). Unknown fields are tolerated, so newer Elasticsearch versions do not break parsing.
@@ -226,6 +407,60 @@ doc.source.try &.title
 
 Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
 
+### Async search
+
+The server-side async search API is available under `client.async_search` (`submit`, `get`, `status`, `delete`):
+
+```crystal
+res = client.async_search.submit({:index => "test", :body => {"query" => {"match_all" => {} of String => String}}, :wait_for_completion_timeout => "0s", :keep_on_completion => true}).as(JSON::Any)
+id = res["id"].as_s
+client.async_search.status({:id => id})
+client.async_search.get({:id => id})
+client.async_search.delete({:id => id})
+```
+
+
+## Connecting to a secured cluster
+
+Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves HTTPS with a self-signed CA and requires authentication (Elastic Cloud works the same way). Use the following settings:
+
+| Setting     | Description                                                              | Default     |
+|-------------|--------------------------------------------------------------------------|-------------|
+| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win)      |             |
+| `:scheme`   | `"http"` or `"https"`                                                    | `"http"`    |
+| `:host`     | Hostname                                                                 | `"localhost"` |
+| `:port`     | Port                                                                     | `9200`      |
+| `:user`     | Username for HTTP basic authentication                                   |             |
+| `:password` | Password for HTTP basic authentication                                   |             |
+| `:ca_file`  | Path to a CA certificate (e.g. `http_ca.crt` of a default ES 8/9 install) |             |
+| `:verify`   | Verify the server certificate (`true`/`false`)                           | `true`      |
+| `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
+
+Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
+
+```crystal
+require "elasticsearch-crystal/elasticsearch/api"
+
+# Trust the cluster CA (recommended)
+client = Elasticsearch::API::Client.new({
+  :scheme   => "https",
+  :host     => "localhost",
+  :port     => 9200,
+  :user     => "elastic",
+  :password => ENV["ELASTIC_PASSWORD"],
+  :ca_file  => "/path/to/http_ca.crt",
+})
+
+# Or use a URL
+client = Elasticsearch::API::Client.new({:url => "https://elastic:#{ENV["ELASTIC_PASSWORD"]}@localhost:9200", :ca_file => "/path/to/http_ca.crt"})
+
+# Development only: skip certificate verification
+client = Elasticsearch::API::Client.new({:url => "https://localhost:9200", :user => "elastic", :password => "...", :verify => false})
+```
+
+Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded. API key, bearer token and Cloud ID authentication are not supported yet.
+
+Supported with Elasticsearch 7.x (secured), 8.x and 9.x.
 ## ES|QL
 
 Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
@@ -264,6 +499,26 @@ client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Tr
 ```
 
 Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
+
+## Connection settings
+
+The client keeps persistent (keep-alive) connections in a small pool that is safe to use from multiple fibers.
+
+```
+client = Elasticsearch::API::Client.new({
+  :host            => "localhost",
+  :port            => 9200,
+  :pool_size       => 10,    # max concurrent connections (default 10)
+  :connect_timeout => 5,     # seconds, no default (OS behaviour)
+  :request_timeout => "30.5" # seconds, applies to read and write, no default
+})
+```
+
+- Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
+- A timeout raises `IO::TimeoutError` (it is not retried).
+- Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
+- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
+- `client.close` closes all pooled connections; the client can not be used afterwards.
 
 ## Documentation
 
@@ -313,6 +568,8 @@ Contributions are welcome!
 
 - Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 
+- Unit specs (request building, response handling) need no Elasticsearch: `crystal spec test/unit` or `make unit-test`
+
 - Fork the repo and work on your feature in a branch
 
 - Make a PR
@@ -325,4 +582,15 @@ Contributions are welcome!
 make api-coverage                          # branch 9.6
 make api-coverage ARGS="--branch 8.19"     # another branch (writes API_COVERAGE.md; add --out FILE to write elsewhere)
 make unit-test                             # offline unit spec for the diffing logic
+```
+
+## Cluster and nodes admin APIs
+
+```crystal
+client.cluster.remote_info
+client.cluster.info({:target => "http"})
+client.cluster.post_voting_config_exclusions({:node_names => "node-1", :timeout => "5s"})
+client.cluster.delete_voting_config_exclusions({:wait_for_removal => "false"})
+client.nodes.reload_secure_settings
+client.nodes.usage({:metric => "rest_actions"})
 ```

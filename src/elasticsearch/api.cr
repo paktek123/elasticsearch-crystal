@@ -3,6 +3,7 @@ require "json"
 
 require "./api/namespace/common"
 require "./api/utils"
+require "./helpers/bulk"
 
 require "./api/actions/**"
 require "./types/*"
@@ -39,13 +40,19 @@ module Elasticsearch
       include Elasticsearch::API::Cluster
       include Elasticsearch::API::Nodes
       include Elasticsearch::API::Indices
+      include Elasticsearch::API::Eql
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Security
       include Elasticsearch::API::Snapshot
+      include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
       include Elasticsearch::API::License
       include Elasticsearch::API::Xpack
+      include Elasticsearch::API::AsyncSearch
+      include Elasticsearch::API::SQL
+      include Elasticsearch::API::Migration
+      include Elasticsearch::API::Features
       include Elasticsearch::API::Esql
 
       # Read-only copy of the settings with credentials redacted. The client reads
@@ -60,6 +67,16 @@ module Elasticsearch
         @settings[:serializer] || Elasticsearch::API::Common::Constants::DEFAULT_SERIALIZER
       end
 
+      def async_search
+        @async_search ||= Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
+      end
+
+      # Closes the pooled connections of this client and its namespace clients.
+      def close : Nil
+        super
+        {@async_search, @cat, @cluster, @indices, @ingest, @nodes, @snapshot, @tasks}.each &.try(&.close)
+      end
+
       def cat
         @cat ||= Elasticsearch::API::Cat::CatClient.new @settings
       end
@@ -68,8 +85,16 @@ module Elasticsearch
         @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
       end
 
+      def eql
+        @eql ||= Elasticsearch::API::Eql::EqlClient.new @settings
+      end
+
       def esql
         @esql ||= Elasticsearch::API::Esql::EsqlClient.new @settings
+      end
+
+      def ilm
+        @ilm ||= Elasticsearch::API::ILM::ILMClient.new @settings
       end
 
       def indices
@@ -78,6 +103,14 @@ module Elasticsearch
 
       def ingest
         @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
+      end
+
+      def features
+        @features ||= Elasticsearch::API::Features::FeaturesClient.new @settings
+      end
+
+      def migration
+        @migration ||= Elasticsearch::API::Migration::MigrationClient.new @settings
       end
 
       def inference
@@ -102,6 +135,10 @@ module Elasticsearch
 
       def xpack
         @xpack ||= Elasticsearch::API::Xpack::XpackClient.new @settings
+      end
+
+      def sql
+        @sql ||= Elasticsearch::API::SQL::SQLClient.new @settings
       end
 
       def tasks

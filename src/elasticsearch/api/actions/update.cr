@@ -65,8 +65,8 @@ module Elasticsearch
       # @see http://elasticsearch.org/guide/reference/api/update/
       #
       def update(arguments = {} of Symbol => String)
-        if !arguments.has_key?(:index) || !arguments.has_key?(:type) || !arguments.has_key?(:id)
-          raise ArgumentError.new("Required argument 'index' or 'type' or 'id' missing")
+        if !arguments.has_key?(:index) || !arguments.has_key?(:id)
+          raise ArgumentError.new("Required argument 'index' or 'id' missing")
         end
 
         valid_params = [
@@ -91,10 +91,10 @@ module Elasticsearch
         ]
 
         method = "POST"
+        # ES 8+ has no mapping types: POST <index>/_update/<id>
         path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          Utils.__escape(arguments[:type].as(String)),
-          Utils.__escape(arguments[:id].as(String)),
-          "_update"
+          "_update",
+          Utils.__escape(arguments[:id].as(String))
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = arguments[:body]

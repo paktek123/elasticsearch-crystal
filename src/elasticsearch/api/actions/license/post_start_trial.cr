@@ -8,12 +8,9 @@ module Elasticsearch
         #
         #     client.license.post_start_trial({:acknowledge => "true"})
         #
-        # @option arguments [String] :type See the Elasticsearch documentation
+        # @option arguments [String] :type Ignored by the client: `type` is a path-only parameter on POST and is not sent as a query param
         # @option arguments [String] :acknowledge See the Elasticsearch documentation
         # @option arguments [String] :master_timeout See the Elasticsearch documentation
-        #
-        # NOTE: query parameters are currently not sent on POST/PUT requests (see
-        # issue #12), so the options above have no effect until that is fixed.
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/licensing-apis.html
         #

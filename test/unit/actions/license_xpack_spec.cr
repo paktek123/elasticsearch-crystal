@@ -56,17 +56,19 @@ describe "License and X-Pack request construction (fake transport)" do
     end
 
     it "post_start_basic: POST _license/start_basic" do
-      client.license.post_start_basic
+      client.license.post_start_basic({:acknowledge => "true"})
       r = client.recorder.last
       r.method.should eq "POST"
       r.path.should eq "_license/start_basic"
+      r.params["acknowledge"].should eq "true"
     end
 
     it "post_start_trial: POST _license/start_trial" do
-      client.license.post_start_trial
+      client.license.post_start_trial({:acknowledge => "true"})
       r = client.recorder.last
       r.method.should eq "POST"
       r.path.should eq "_license/start_trial"
+      r.params["acknowledge"].should eq "true"
     end
   end
 

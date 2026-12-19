@@ -90,3 +90,24 @@ describe "Transport headers" do
     expect_raises(ArgumentError) { client.build_headers(nil, "id\ninjected") }
   end
 end
+
+describe "Transport query params" do
+  it "sends query params on PUT requests" do
+    HeadersTestHelper.with_server do |port|
+      client = HeadersTestHelper.client(port)
+      client.perform_request("PUT", "idx/_split/dst", {"timeout" => "1m", "wait_for_active_shards" => "2"}, {"a" => "b"})
+      HeadersTestHelper::LAST_QUERY.first.should eq "/idx/_split/dst?timeout=1m&wait_for_active_shards=2"
+    end
+  end
+
+  it "does not send path or body arguments as query params on PUT" do
+    HeadersTestHelper.with_server do |port|
+      client = HeadersTestHelper.client(port)
+      client.indices.put_alias({:index => "test", :name => "a", :body => {"filter" => {"term" => {"x" => "y"}}}})
+      HeadersTestHelper::LAST_QUERY.first.should eq "/test/_alias/a"
+
+      client.indices.put_settings({:index => "test", :body => {"index" => {"number_of_replicas" => 0}}, :master_timeout => "5s"})
+      HeadersTestHelper::LAST_QUERY.first.should eq "/test/_settings?master_timeout=5s"
+    end
+  end
+end
