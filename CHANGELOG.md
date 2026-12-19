@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `data_streams_stats`, `migrate_to_data_stream`, `promote_data_stream` and `modify_data_stream`.
 - `open_point_in_time` and `close_point_in_time` APIs (#20). `search` can now be called without an index when the body contains `pit`.
 - `search_with_meta`, `get_with_meta`, `index_with_meta`, `count_with_meta` and `bulk_with_meta` return a `Response` with `status`, `headers`, `body` and `warnings`; the plain actions keep their return types. `Elasticsearch::API::Common::Response` now holds JSON and non-JSON bodies, and `JsonResponse` is kept as an alias of it. Deprecation warnings are logged via `Elasticsearch::Log`.
+- `Elasticsearch::Error` and `Elasticsearch::ApiError` (with `status`, `body`, `error_type`, `reason`).
+- The `ignore` option now works on every action that forwards its arguments as params, and is no longer sent to Elasticsearch as a query parameter.
 - `client.indices.split`, `client.indices.clone`, `client.indices.add_block` and `client.indices.resolve_index` (#43). `add_block` takes concrete index names (a comma-separated list is fine): wildcards and `_all` are rejected on purpose.
 - Opt-in typed responses (first slice): `Elasticsearch::Types::SearchResponse(T)`, `GetResponse(T)`, `IndexResponse`, `CountResponse` and `BulkResponse` (`JSON::Serializable`, unknown fields tolerated), with `search_as`, `get_as`, `index_as`, `count_as` and `bulk_as` client methods. Existing return types are unchanged.
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
@@ -67,6 +69,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Behaviour change:** 4xx/5xx responses now raise typed errors (`Elasticsearch::BadRequestError`, `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `ConflictError`, or `ApiError` for other statuses) instead of being returned as a normal result. Code that inspected the returned hash for errors must now rescue these, or pass `ignore: 404` (or an array of statuses).
+- **Behaviour change:** socket and IO failures now raise `Elasticsearch::ConnectionError` / `Elasticsearch::ConnectionTimeout` instead of `Socket::ConnectError` / `IO::TimeoutError`. `ping` returns `false` for these and for any API error (401/403/5xx).
 - `PUT` requests now send URL query parameters too (e.g. `create`, `cause`, `master_timeout`); `:body` and the path-only arguments are filtered out as on POST.
 - Path segments are now percent-encoded (`URI.encode_www_form`, spaces as `%20`) instead of HTML-escaped.
 - **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST or PUT, and `:body` is never sent in the query string for any method.

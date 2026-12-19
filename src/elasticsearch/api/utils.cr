@@ -134,7 +134,7 @@ module Elasticsearch
       end
 
       def __sort_booleans(arg_hash)
-        new_hash = {} of Symbol => String | Bool | Array(String)
+        new_hash = {} of Symbol => String | Bool | Int32 | Array(String) | Array(Int32)
         arg_hash.each do |k, v|
           new_hash[k] = v
         end
@@ -336,12 +336,13 @@ module Elasticsearch
         # result = result.map { |k,v| v.is_a?(Array) ? Hash.new(k, __listify(v, options)) : Hash.new(k,v)  }] # Listify Arrays
         # result
         # puts "THIS IS WHAT EXTRACT PARAMS LEFT ME #{arguments}, removing #{exclude}"
-        # COMMON_PARAMS (path parts, :body, ...) and the client-only :ignore are only
-        # validated; they must not be sent as query parameters. :opaque_id stays so
-        # that the transport can turn it into the X-Opaque-Id header.
+        # COMMON_PARAMS (path parts, :body, ...) are only validated; they must not be
+        # sent as query parameters. :opaque_id stays so that the transport can turn it
+        # into the X-Opaque-Id header, and :ignore stays so that the transport can apply
+        # it to the response (it is never sent to Elasticsearch).
         arguments.reject do |k, _v|
-          k != :opaque_id && !action_params.includes?(k) &&
-            (k == :ignore || Elasticsearch::API::Common::Constants::COMMON_PARAMS.includes?(k))
+          k != :opaque_id && k != :ignore && !action_params.includes?(k) &&
+            Elasticsearch::API::Common::Constants::COMMON_PARAMS.includes?(k)
         end
         # result
       end
@@ -368,23 +369,6 @@ module Elasticsearch
 
         arguments.delete_if { |k, v| valid_parts.includes? k }
         return parts
-      end
-
-      # Calls given block, rescuing from any exceptions. Returns `false`
-      # if exception contains NotFound/404 in its class name or message, else re-raises exception.
-      #
-      # @yield [block] A block of code to be executed with exception handling.
-      #
-      # @api private
-      #
-      def __rescue_from_not_found(&block)
-        yield
-      rescue e : Exception
-        if e.class.to_s =~ /NotFound/ || e.message =~ /Not\s*Found|404/i
-          false
-        else
-          raise e
-        end
       end
 
       private def __report_unsupported_parameters(arguments, params = [] of String)
