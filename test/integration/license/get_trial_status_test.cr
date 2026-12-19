@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "License: get_trial_status: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Get trial license status" do
           response = subject.license.get_trial_status.as(JSON::Any)

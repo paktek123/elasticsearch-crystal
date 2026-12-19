@@ -6,7 +6,7 @@ module Elasticsearch
       include Spec
 
       context "Xpack: usage: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
         it "Get xpack usage" do
           response = subject.xpack.usage.as(JSON::Any)

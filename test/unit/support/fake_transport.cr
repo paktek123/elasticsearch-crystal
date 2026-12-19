@@ -68,7 +68,21 @@ module Elasticsearch
       end
     end
 
+    class FakeEsqlClient < Elasticsearch::API::Esql::EsqlClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeIndicesClient < Elasticsearch::API::Indices::IndicesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeInferenceClient < Elasticsearch::API::Inference::InferenceClient
       include FakeTransport
 
       def initialize(@settings, @recorder)
@@ -103,8 +117,16 @@ module Elasticsearch
         @fake_cluster ||= FakeClusterClient.new(@settings, recorder)
       end
 
+      def esql
+        @fake_esql ||= FakeEsqlClient.new(@settings, recorder)
+      end
+
       def indices
         @fake_indices ||= FakeIndicesClient.new(@settings, recorder)
+      end
+
+      def inference
+        @fake_inference ||= FakeInferenceClient.new(@settings, recorder)
       end
 
       def license

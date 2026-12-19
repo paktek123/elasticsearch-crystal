@@ -29,6 +29,12 @@ client.cat.indices
 # For getting back JSON 
 
 client.cat.indices({:format => "json"}).as(JSON::Any)
+
+# data streams (requires a matching index template with `data_stream: {}`)
+client.indices.create_data_stream({:name => "logs-app"})
+client.indices.get_data_stream({:name => "logs-*"})
+client.indices.data_streams_stats({:name => "logs-app"})
+client.indices.delete_data_stream({:name => "logs-app"})
 ```
 
 Feature detection (e.g. before calling ML or security APIs):
@@ -42,7 +48,200 @@ end
 client.license.get.as(JSON::Any)["license"]["type"]
 ```
 
+### Point in time (PIT) pagination
+
+Open a PIT, page through results with `search_after`, then close it. When the body
+contains `pit`, `search` is called without an index.
+
+```
+pit = client.open_point_in_time({:index => "my_index", :keep_alive => "1m"}).as(JSON::Any)
+pit_id = pit["id"].as_s
+
+body = {
+  "size"  => 100,
+  "query" => {"match_all" => {} of String => String},
+  "pit"   => {"id" => pit_id, "keep_alive" => "1m"},
+  "sort"  => [{"created_at" => "asc"}, {"_shard_doc" => "asc"}],
+}
+page = client.search({:body => body}).as(JSON::Any)
+
+# next page: pass the sort values of the last hit as `search_after`
+last_sort = page["hits"]["hits"].as_a.last["sort"]
+body["search_after"] = last_sort
+page = client.search({:body => body}).as(JSON::Any)
+
+client.close_point_in_time({:body => {"id" => pit_id}})
+```
+
+### Index templates
+
+Composable index templates (Elasticsearch 7.8+) are the replacement for the legacy `indices.put_template` family (`/_template`), which is deprecated.
+
+```
+client.indices.put_index_template({:name => "logs", :body => {"index_patterns" => ["logs-*"], "template" => {"settings" => {"number_of_shards" => 1}}}})
+client.indices.get_index_template({:name => "logs"})
+client.indices.exists_index_template({:name => "logs"})
+client.indices.simulate_index_template({:name => "logs-2024"})
+client.indices.delete_index_template({:name => "logs"})
+```
+
+### Response metadata
+
+By default actions return only the response body. The `search`, `get`, `index`, `count`
+and `bulk` actions also have a `_with_meta` variant (`search_with_meta`, ...) that returns
+the full `Response`, which exposes `status`, `headers`, `body` and `warnings` (parsed from
+the `Warning` header). `[]` and `[]?` delegate to the JSON body.
+
+```
+response = client.search_with_meta({:index => "test_index"})
+
+response.status    # => 200
+response.headers   # => HTTP::Headers
+response.warnings  # => ["[types removal] ... is deprecated"]
+response["hits"]["total"]
+```
+
+Server deprecation warnings are also logged at `warn` level via `Elasticsearch::Log`
+(source `elasticsearch`). Other actions only return the body for now.
+### Scrolling
+
+```
+# start a scrolling search, then keep fetching pages until no hits are returned
+response = client.search({:index => "test_index", :scroll => "1m", :size => "100"}).as(JSON::Any)
+scroll_id = response["_scroll_id"].as_s
+hits = response["hits"]["hits"].as_a
+
+until hits.empty?
+  # ... process hits ...
+  # scroll_id and scroll are sent in the request body (POST /_search/scroll)
+  response = client.scroll({:scroll_id => scroll_id, :scroll => "1m"}).as(JSON::Any)
+  scroll_id = response["_scroll_id"].as_s
+  hits = response["hits"]["hits"].as_a
+end
+
+# release the scroll context (body form, preferred since Elasticsearch 7.0)
+client.clear_scroll({:body => {"scroll_id" => [scroll_id]}})
+
+# or clear every open scroll context (IDs are sent in the body, not the URL)
+client.clear_scroll({:scroll_id => "_all"})
+```
+
+`client.scroll` also accepts `:rest_total_hits_as_int => "true"`.
+
+### Inference and semantic search
+
+```
+# list inference endpoints, then run inference against a built-in endpoint
+client.inference.get
+client.inference.sparse_embedding({:inference_id => ".elser-2-elasticsearch", :body => {"input" => "hello"}})
+
+# create an index with a semantic_text field and run a semantic query
+client.indices.create({:index => "semantic_index", :body => {"mappings" => {"properties" => {
+  "content" => {"type" => "semantic_text", "inference_id" => ".elser-2-elasticsearch"}}}}})
+client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {"field" => "content", "query" => "hello"}}}})
+```
+
+Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`.
+`put` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
+Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
+### Security API keys
+
+```
+# Create an API key (requires a security-enabled cluster and an authenticated client)
+response = client.security.create_api_key({:body => {"name" => "my-app-key"}}).as(JSON::Any)
+
+# Never print or log these values
+id = response["id"].as_s
+encoded = response["encoded"].as_s
+
+client.security.get_api_key({:id => id})
+client.security.authenticate
+client.security.invalidate_api_key({:body => {"ids" => [id]}})
+
+# Build a client that authenticates with the key. How the key is passed to the
+# client depends on the authentication support in your version; the HTTP header
+# it sends is `Authorization: ApiKey <encoded>`. Load it from the environment:
+api_key = ENV["ES_API_KEY"] # placeholder, never hardcode a real key
+```
+
+Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`). `create_api_key` accepts `:refresh`; `update_api_key` takes no query parameters. `invalidate_api_key` does not raise on failure: check `invalidated_api_keys` and `error_count` in the response.
+
+The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
+
 For more example see under the `test` folder
+
+## Additional root-level APIs
+
+```crystal
+# Field capabilities (ES 7.x, 8.x, 9.x)
+client.field_caps({:index => "myindex", :fields => "*"})
+
+# Terms enumeration / autocomplete (ES 7.14+)
+client.terms_enum({:index => "myindex", :body => {"field" => "tags", "string" => "ki"}})
+
+# Cluster health report (ES 8.7+)
+client.health_report({:feature => "disk", :verbose => false})
+```
+
+## Authentication
+
+Credentials are sent in the `Authorization` header. Only one auth option can be set at a time, otherwise an `ArgumentError` is raised.
+
+```crystal
+# API key (already encoded, as returned by Elasticsearch)
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :api_key => "VnVhQ2ZHY0JDZGJrUW0tZTVhT3g6dWkybHAyYXhUTm1zeWFrdzl0dk5udw=="})
+
+# API key id and key; the client base64-encodes "id:api_key"
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :api_key_id => "VuaCfGcBCdbkQm-e5aOx", :api_key => "ui2lp2axTNmsyakw9tvNnw"})
+
+# Bearer token (service account or OAuth token)
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :bearer_token => "my-token"})
+
+# Elastic Cloud ID: host and port are decoded from it and https is always used.
+# Do not combine with :host.
+client = Elasticsearch::API::Client.new({:cloud_id => "name:YmFyLmNsb3VkLmVzLmlvJGFiYzEyMyQ0NTY3ODk="})
+```
+
+A port in the Cloud ID (`host:9243$es_uuid$kibana_uuid`) is honoured, otherwise 443 is used. Combine `:cloud_id` with `:api_key` for Elastic Cloud.
+
+When credentials are set the client uses https by default (`:scheme => "https"`). Sending them over plain http raises `ArgumentError` unless you set `:scheme => "http"` and `:allow_insecure_auth => true` explicitly. `inspect`, `to_s` and `client.settings` redact `:api_key`, `:bearer_token`, `:password`, the values of `:headers` and credentials in a `:url`.
+
+## Typed responses
+
+Existing methods keep returning `JSON::Any`. For typed access, use the opt-in `*_as` methods, which parse into `Elasticsearch::Types` structs (`JSON::Serializable`). Unknown fields are tolerated, so newer Elasticsearch versions do not break parsing.
+
+```crystal
+struct Book
+  include JSON::Serializable
+  property title : String
+end
+
+resp = client.search_as(Book, {:index => "books", :q => "title:crystal"})
+resp.hits.total.try &.value
+resp.hits.hits.each { |hit| puts hit.source.try &.title }
+
+doc = client.get_as(Book, {:index => "books", :id => "1"})
+doc.source.try &.title
+```
+
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
+
+## ES|QL
+
+Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
+
+```crystal
+response = client.esql.query({:body => {"query" => "FROM idx | STATS c = COUNT(*) BY name"}}).as(JSON::Any)
+
+# Turn `columns` + `values` into Array(Hash(String, JSON::Any))
+rows = client.esql.to_hashes(response)
+rows.first["name"].as_s
+
+# Other formats (csv, tsv, txt) are returned as a raw String
+csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
+```
+
+URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format and async ES|QL are not supported, and `to_hashes` expects row-oriented (non-`columnar`) responses.
 
 ## Custom headers and X-Opaque-Id
 
@@ -74,6 +273,14 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 
 Endpoints that no longer exist in Elasticsearch 8/9 (benchmark, warmers, `optimize`, `get_aliases`, `flush_synced`, `upgrade`, `exists_type`, and others) have been removed. See [CHANGELOG.md](CHANGELOG.md) for the full list and replacements.
 
+### Reindex task management (Elasticsearch 9.5+)
+
+```
+# Inspect, list and cancel an asynchronous reindex task
+client.get_reindex({:task_id => "node_id:123", :wait_for_completion => "true", :timeout => "30s"})
+client.list_reindex({:detailed => "true"})
+client.cancel_reindex({:task_id => "node_id:123"})
+```
 
 ## Roadmap
 
@@ -98,7 +305,11 @@ Contributions are welcome!
 
 - Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
 
-- Run the test suite interested in `crystal spec test/integration/cat/*`
+- Point the tests at a different cluster with `ES_CRYSTAL_TEST_URL` (default `http://localhost:9250`), e.g. `ES_CRYSTAL_TEST_URL=http://es.internal:9200 make run-test`. Use `http://`: the client does not support https yet. The specs wait for the cluster to reach yellow status before starting, and delete all non-system indices, templates and snapshot repositories after every spec, so **never point it at a cluster holding data you care about**. The wipe refuses to run against a non-local host unless `ES_TEST_ALLOW_REMOTE=1` is set. The cluster must not require authentication.
+
+- Run the test suite interested in `crystal spec test/integration/cat/*` (or everything with `make run-test`)
+
+- Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 
 - Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
 

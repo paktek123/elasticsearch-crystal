@@ -1,3 +1,4 @@
+# Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
 .PHONY: install format build unit-test run-test
 
 install:
@@ -19,6 +20,6 @@ unit-test:
 # Explicit file globs are needed: `crystal spec <dir>` only picks up *_spec.cr
 # files, and these specs are named *_test.cr.
 run-test:
-	@status=0; for dir in actions cat cluster indices ingest license nodes snapshot tasks xpack; do \
+	@status=0; for dir in actions cat cluster indices ingest inference license nodes security snapshot tasks sql esql xpack; do \
 		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
 	done; exit $$status
