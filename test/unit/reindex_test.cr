@@ -1,5 +1,5 @@
 require "http/server"
-require "../spec_helper"
+require "../spec_helper_base"
 
 # Unit specs: a local HTTP::Server records the request line and headers. No Elasticsearch needed.
 module ReindexTestHelper
@@ -50,6 +50,18 @@ describe "Reindex and rethrottle requests" do
       client.reindex_rethrottle({:task_id => "x/../../other?foo=bar#f", :requests_per_second => "1"})
       resource = ReindexTestHelper::LAST.first[1]
       resource.should eq "/_reindex/x%2F..%2F..%2Fother%3Ffoo%3Dbar%23f/_rethrottle?requests_per_second=1"
+    end
+  end
+
+  it "rejects . and .. as a task_id on every rethrottle API" do
+    ReindexTestHelper.with_server do |client|
+      ReindexTestHelper::LAST.clear
+      [".", ".."].each do |id|
+        expect_raises(ArgumentError) { client.reindex_rethrottle({:task_id => id, :requests_per_second => "1"}) }
+        expect_raises(ArgumentError) { client.update_by_query_rethrottle({:task_id => id, :requests_per_second => "1"}) }
+        expect_raises(ArgumentError) { client.delete_by_query_rethrottle({:task_id => id, :requests_per_second => "1"}) }
+      end
+      ReindexTestHelper::LAST.size.should eq 0
     end
   end
 

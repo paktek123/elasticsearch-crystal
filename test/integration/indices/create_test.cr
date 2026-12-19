@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "test_index"})
+          subject.indices.delete({:index => "test_index", :ignore => 404})
         end
 
         it "should create an index with mappings" do
@@ -44,11 +44,15 @@ module Elasticsearch
         end
 
         it "create index with no type mappings" do
-          subject.indices.create({:index => "test_index", :body => {"mappings" => {"" => {} of String => String}}}).to_json.should match /(mapper_parsing|illegal_argument)_exception/
+          expect_raises(Elasticsearch::BadRequestError, /(mapper_parsing|illegal_argument)_exception/) do
+            subject.indices.create({:index => "test_index", :body => {"mappings" => {"" => {} of String => String}}})
+          end
         end
 
         it "create index with invalid mappings" do
-          subject.indices.create({:index => "test_index", :body => {"mappings" => {"properties" => {"" => {"type" => "keyword"}}}}}).to_json.should match /(mapper_parsing|illegal_argument)_exception/
+          expect_raises(Elasticsearch::BadRequestError, /(mapper_parsing|illegal_argument)_exception/) do
+            subject.indices.create({:index => "test_index", :body => {"mappings" => {"properties" => {"" => {"type" => "keyword"}}}}})
+          end
         end
       end
     end

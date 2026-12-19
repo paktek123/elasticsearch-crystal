@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "testind"})
+          subject.indices.delete({:index => "testind", :ignore => 404})
         end
 
         it "update an alias" do

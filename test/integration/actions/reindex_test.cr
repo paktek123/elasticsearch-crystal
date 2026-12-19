@@ -11,7 +11,7 @@ module Elasticsearch
         cleanup = -> {
           ["reindex_src", "reindex_dst"].each do |name|
             begin
-              subject.indices.delete({:index => name})
+              subject.indices.delete({:index => name, :ignore => 404})
             rescue
               # index may not exist
             end

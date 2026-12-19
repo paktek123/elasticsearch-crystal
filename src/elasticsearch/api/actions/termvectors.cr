@@ -57,8 +57,8 @@ module Elasticsearch
       # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/docs-termvectors.html
       #
       def termvectors(arguments = {} of Symbol => String)
-        if !arguments.has_key?(:index) || !arguments.has_key?(:type)
-          raise ArgumentError.new("Required argument 'index' or 'type' missing")
+        if !arguments.has_key?(:index)
+          raise ArgumentError.new("Required argument 'index' missing")
         end
 
         valid_params = [
@@ -77,10 +77,10 @@ module Elasticsearch
         method = "GET"
         endpoint = arguments.delete(:endpoint) || "_termvectors"
 
+        # ES 8+ has no mapping types: GET <index>/_termvectors[/<id>]
         path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          Utils.__escape(arguments[:type].as(String)),
-          arguments[:id],
-          endpoint
+          endpoint,
+          (arguments[:id]? || "").as(String)
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         if arguments.has_key? :body

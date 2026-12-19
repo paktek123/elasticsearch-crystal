@@ -27,7 +27,7 @@ module Elasticsearch
         task_id = arguments.delete(:task_id)
 
         method = "POST"
-        path = Utils.__pathify "_update_by_query", Utils.__escape(task_id.as(String)), "_rethrottle"
+        path = Utils.__pathify "_update_by_query", Utils.__path_segment(task_id.as(String)), "_rethrottle"
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = nil
 
