@@ -237,6 +237,18 @@ The client currently speaks plain `http://` only (TLS is tracked in #15), so the
 
 For more example see under the `test` folder
 
+## Supported APIs
+
+In addition to the core, `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks` APIs:
+
+- `sql`: `query`, `clear_cursor`, `translate`, `get_async`, `get_async_status`, `delete_async`
+
+```
+client.sql.query({:body => {"query" => "SELECT * FROM my_index", "fetch_size" => 10}})
+
+# formats other than json (csv, txt, tsv) return the raw body String
+client.sql.query({:format => "csv", :body => {"query" => "SELECT * FROM my_index"}})
+
 ## Elasticsearch 8.x / 9.x compatibility mode
 
 Set `:compatibility_version` to the major version of your server to send versioned media types

@@ -45,6 +45,7 @@ module Elasticsearch
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
+      include Elasticsearch::API::SQL
       include Elasticsearch::API::Migration
       include Elasticsearch::API::Features
       include Elasticsearch::API::Esql
@@ -113,6 +114,10 @@ module Elasticsearch
 
       def snapshot
         @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+      end
+
+      def sql
+        @sql ||= Elasticsearch::API::SQL::SQLClient.new @settings
       end
 
       def tasks
