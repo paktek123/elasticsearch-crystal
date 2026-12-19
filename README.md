@@ -176,6 +176,16 @@ The client currently speaks plain `http://` only (TLS is tracked in #15), so the
 
 For more example see under the `test` folder
 
+## Data stream lifecycle
+
+```
+client.indices.put_data_lifecycle({:name => "my-stream", :body => {"data_retention" => "7d"}})  # PUT /_data_stream/{name}/_lifecycle
+client.indices.get_data_lifecycle({:name => "my-stream"})      # GET /_data_stream/{name}/_lifecycle
+client.indices.delete_data_lifecycle({:name => "my-stream"})   # DELETE /_data_stream/{name}/_lifecycle
+client.indices.explain_data_lifecycle({:index => ".ds-my-stream-2024.01.01-000001"})  # GET /{index}/_lifecycle/explain
+client.indices.get_data_lifecycle_stats                        # GET /_lifecycle/stats
+```
+
 ## Additional root-level APIs
 
 ```crystal

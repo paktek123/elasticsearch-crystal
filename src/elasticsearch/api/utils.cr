@@ -32,6 +32,32 @@ module Elasticsearch
         end.join(",")
       end
 
+      # Validate and join a required URL path list (a String, a comma-separated
+      # String or an Array of Strings). Raises ArgumentError when the value is
+      # missing, blank, or contains characters that would change the request
+      # target (`/ ? # %`) or a `.`/`..` segment, so a request can never fall
+      # through to a different endpoint.
+      #
+      # @api private
+      def __required_path_list(value, name : String)
+        items = [] of String
+        case value
+        when Array
+          value.each { |e| items.concat(e.to_s.split(',')) }
+        when Nil
+        else
+          items.concat(value.to_s.split(','))
+        end
+        items = items.map(&.strip)
+        if items.empty? || items.any?(&.empty?)
+          raise ArgumentError.new("Required argument '#{name}' missing")
+        end
+        if items.any? { |e| e == "." || e == ".." || e.each_char.any? { |c| "/?#%".includes?(c) } }
+          raise ArgumentError.new("Invalid value for '#{name}': must not contain / ? # % or be . or ..")
+        end
+        items.map { |e| __escape(e) }.join(',')
+      end
+
       # Create a "list" of values from arguments, ignoring nil values and encoding special characters.
       #
       # @example Create a list from array

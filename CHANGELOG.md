@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 
+- Data stream lifecycle APIs: `indices.put_data_lifecycle`, `indices.get_data_lifecycle`,
+  `indices.delete_data_lifecycle`, `indices.explain_data_lifecycle` and
+  `indices.get_data_lifecycle_stats`.
 - `cluster.remote_info`, `cluster.info`, `cluster.post_voting_config_exclusions`,
   `cluster.delete_voting_config_exclusions`, `nodes.reload_secure_settings` and `nodes.usage` (#56).
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
