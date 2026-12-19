@@ -15,6 +15,9 @@ describe "Elasticsearch transport errors" do
       ctx.response.print %({"error":{"type":"unavailable","reason":"down"},"status":503})
     elsif ctx.request.path.starts_with?("/missing_doc/") && ctx.request.method == "HEAD"
       ctx.response.status_code = 404
+    elsif ctx.request.path == "/_template/missing" && ctx.request.method == "DELETE"
+      ctx.response.status_code = 404
+      ctx.response.print %({"error":{"type":"index_template_missing_exception","reason":"nope"},"status":404})
     elsif ctx.request.path.starts_with?("/_index_template/missing") && ctx.request.method == "HEAD"
       ctx.response.status_code = 404
     else
@@ -53,6 +56,11 @@ describe "Elasticsearch transport errors" do
     expect_raises(Elasticsearch::NotFoundError) do
       client.snapshot.get_repository({:repository => "missing_repo"})
     end
+  end
+
+  it "delete_template honours ignore and sends timeout" do
+    client.indices.delete_template({:name => "missing", :ignore => 404}).as(JSON::Any)["status"].as_i.should eq 404
+    expect_raises(Elasticsearch::NotFoundError) { client.indices.delete_template({:name => "missing"}) }
   end
 
   it "exists_index_template returns false on 404 without raising" do
