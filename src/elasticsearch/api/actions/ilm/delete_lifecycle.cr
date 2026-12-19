@@ -17,9 +17,6 @@ module Elasticsearch
           valid_params = [:master_timeout, :timeout]
 
           policy = arguments.delete(:policy)
-          # :ignore is not an Elasticsearch parameter and must not reach the query string
-          arguments.delete(:ignore)
-
           method = "DELETE"
           path = Utils.__pathify("_ilm", "policy", Utils.__encode_segment(policy.as(String)))
           params = Utils.__validate_and_extract_params arguments, valid_params

@@ -24,12 +24,12 @@ describe "ILM (fake transport)" do
     client.recorder.last.path.should eq "_ilm/policy"
   end
 
-  it "delete_lifecycle strips :ignore from the params" do
+  it "delete_lifecycle hands :ignore to the transport, which consumes it" do
     client.ilm.delete_lifecycle({:policy => "p1", :ignore => "404"})
     r = client.recorder.last
     r.method.should eq "DELETE"
     r.path.should eq "_ilm/policy/p1"
-    r.params.has_key?("ignore").should be_false
+    r.params["ignore"].should eq "404"
   end
 
   it "explain_lifecycle accepts a list of indices" do
