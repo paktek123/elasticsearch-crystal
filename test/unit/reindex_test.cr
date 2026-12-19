@@ -8,6 +8,7 @@ module ReindexTestHelper
   def self.with_server(&)
     server = HTTP::Server.new do |ctx|
       LAST.clear
+      ctx.request.body.try &.gets_to_end # drain, so the connection can be reused
       LAST << {ctx.request.method, ctx.request.resource, ctx.request.headers["Content-Type"]?}
       ctx.response.content_type = "application/json"
       ctx.response.print "{}"

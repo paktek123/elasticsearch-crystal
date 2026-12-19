@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 
+- Persistent, fiber-safe `HTTP::Client` connection pool (`Elasticsearch::Transport::Pool`), size set with the `:pool_size` setting (default 10). A closed pool raises `Elasticsearch::Transport::Pool::PoolClosedError`.
+- `:connect_timeout` and `:request_timeout` settings, plus a per-request `:request_timeout` option that is not sent to Elasticsearch. Timeouts raise `IO::TimeoutError`.
+- `Client#close` closes pooled connections.
 - `reindex`, `reindex_rethrottle`, `update_by_query_rethrottle` and `delete_by_query_rethrottle` APIs (#21).
 - Data stream lifecycle APIs: `indices.put_data_lifecycle`, `indices.get_data_lifecycle`,
   `indices.delete_data_lifecycle`, `indices.explain_data_lifecycle` and
@@ -72,6 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Requests no longer open a new TCP connection each time; a broken reused connection is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is never replayed by the pool.
 - **Behaviour change:** 4xx/5xx responses now raise typed errors (`Elasticsearch::BadRequestError`, `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `ConflictError`, or `ApiError` for other statuses) instead of being returned as a normal result. Code that inspected the returned hash for errors must now rescue these, or pass `ignore: 404` (or an array of statuses).
 - **Behaviour change:** socket and IO failures now raise `Elasticsearch::ConnectionError` / `Elasticsearch::ConnectionTimeout` instead of `Socket::ConnectError` / `IO::TimeoutError`. `ping` returns `false` for these and for any API error (401/403/5xx).
 - `PUT` requests now send URL query parameters too (e.g. `create`, `cause`, `master_timeout`); `:body` and the path-only arguments are filtered out as on POST.

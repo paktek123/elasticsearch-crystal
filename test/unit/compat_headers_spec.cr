@@ -10,6 +10,7 @@ def with_stub_server(response_headers : Hash(String, String), &)
   requests = [] of HTTP::Headers
   server = HTTP::Server.new do |context|
     requests << context.request.headers.dup
+    context.request.body.try &.gets_to_end # drain, so the connection can be reused
     response_headers.each { |k, v| context.response.headers[k] = v }
     context.response.print %({"ok":true})
   end

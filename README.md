@@ -420,6 +420,26 @@ client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Tr
 
 Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
 
+## Connection settings
+
+The client keeps persistent (keep-alive) connections in a small pool that is safe to use from multiple fibers.
+
+```
+client = Elasticsearch::API::Client.new({
+  :host            => "localhost",
+  :port            => 9200,
+  :pool_size       => 10,    # max concurrent connections (default 10)
+  :connect_timeout => 5,     # seconds, no default (OS behaviour)
+  :request_timeout => "30.5" # seconds, applies to read and write, no default
+})
+```
+
+- Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
+- A timeout raises `IO::TimeoutError` (it is not retried).
+- Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
+- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
+- `client.close` closes all pooled connections; the client can not be used afterwards.
+
 ## Documentation
 
 API reference: https://paktek123.github.io/elasticsearch-crystal/

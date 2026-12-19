@@ -1,6 +1,7 @@
 require "http/client"
 require "json"
 require "../../errors"
+require "../../transport/pool"
 require "../auth"
 require "../version"
 require "../errors"
@@ -18,6 +19,7 @@ module Elasticsearch
 
         COMMON_PARAMS = [
           :ignore,            # Client specific parameters
+          :request_timeout,   # Client specific: per request timeout in seconds, never a query parameter
           :index, :type, :id, # :index/:type/:id
           :body,              # Request body
           :node_id,           # Cluster
@@ -123,6 +125,29 @@ module Elasticsearch
           inspect(io)
         end
 
+        # Closes all pooled connections. The client can not be used afterwards.
+        def close : Nil
+          @pool.try &.close
+        end
+
+        # Lazily built pool of persistent connections, see `:pool_size`,
+        # `:connect_timeout` and `:request_timeout` settings.
+        def pool : Elasticsearch::Transport::Pool
+          # host, port and TLS come from `config`, so Cloud ID and https clients connect
+          # (and send their credentials) exactly as the unpooled transport did.
+          @pool ||= Elasticsearch::Transport::Pool.new(
+            config.host,
+            config.port,
+            (@settings[:pool_size]? || 10).to_s.to_i,
+            seconds(@settings[:connect_timeout]?),
+            seconds(@settings[:request_timeout]?),
+            config.tls_context)
+        end
+
+        private def seconds(value) : Float64?
+          value.try &.to_s.to_f?
+        end
+
         # Builds the headers for one request: defaults, then the client `:headers`
         # setting, then the per-request `headers` (later ones win, case-insensitively).
         # `ndjson: true` makes the default Content-Type `application/x-ndjson`.
@@ -171,6 +196,7 @@ module Elasticsearch
         # "true"/"false"; nil becomes an empty value.
         def self.build_query(params) : String
           new_params = {} of String => String
+          request_timeout = nil.as(Float64?)
           params.each do |k, v|
             new_params[k.to_s] = v.to_s
           end
@@ -199,7 +225,13 @@ module Elasticsearch
         def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
           query_params = {} of String => String
           ignore = [] of Int32
+          request_timeout = nil.as(Float64?)
           params.each do |k, v|
+            # :request_timeout is a client side option, never a query parameter
+            if k.to_s == "request_timeout"
+              request_timeout = seconds(v)
+              next
+            end
             # client side option, never sent to Elasticsearch
             if k.to_s == "ignore"
               ignore = parse_ignore(v)
@@ -251,12 +283,7 @@ module Elasticsearch
                       else               post_data
                       end
 
-          http = HTTP::Client.new(config.host, config.port, tls: config.tls_context)
-          begin
-            response = http.exec(method, target, headers: request_headers, body: send_body)
-          ensure
-            http.close
-          end
+          response = exchange(method.to_s, target, request_headers, send_body, request_timeout)
 
           verify_product(response)
 
@@ -324,6 +351,50 @@ module Elasticsearch
           end
 
           @product_verified = true
+        end
+
+        # Methods that are safe to replay after a broken pooled connection.
+        IDEMPOTENT_METHODS = ["GET", "HEAD", "PUT", "DELETE"]
+
+        # Runs one request on a pooled connection. A reused connection that turns
+        # out to be broken (e.g. closed by the server while idle) is discarded and
+        # an idempotent request is retried once on a fresh connection. Timeouts
+        # are raised as `IO::TimeoutError` without a retry. The lease is always
+        # released: checked in after success, discarded on any exception.
+        #
+        # A per-request `:request_timeout` runs on its own connection instead: the
+        # socket only picks its timeouts up when it is opened, so the override would
+        # not apply to a reused pooled connection, and a pooled one must not keep it.
+        # That connection is opened with the timeout and always closed afterwards.
+        private def exchange(method : String, target : String, headers, body, request_timeout : Float64?) : HTTP::Client::Response
+          if request_timeout
+            client = pool.new_client(request_timeout)
+            begin
+              return client.exec(method, target, headers, body)
+            ensure
+              client.close
+            end
+          end
+
+          lease = pool.checkout
+          begin
+            response = attempt(lease, method, target, headers, body)
+          rescue ex : IO::Error
+            raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh || !IDEMPOTENT_METHODS.includes?(method)
+            lease = pool.checkout
+            response = attempt(lease, method, target, headers, body)
+          end
+          pool.checkin(lease)
+          response
+        end
+
+        # Performs the request on the lease; on any exception the lease is
+        # discarded (never leaked) and the exception re-raised.
+        private def attempt(lease, method, target, headers, body)
+          lease.client.exec(method, target, headers, body)
+        rescue ex
+          pool.discard(lease)
+          raise ex
         end
       end
     end
