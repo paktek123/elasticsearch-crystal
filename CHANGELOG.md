@@ -59,6 +59,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Transport: client `:headers` setting, per-request `headers` argument to `perform_request`, and per-request `:opaque_id` (sent as `X-Opaque-Id`, never in the query string) with optional `:opaque_id_prefix` setting.
 - Default `User-Agent` and `x-elastic-client-meta` headers (disable the latter with `:enable_meta_header => false`).
 - Header names and values containing CR or LF are rejected with `ArgumentError`.
+- Vector search: README section, integration specs for `knn` and `retriever.knn` searches, and unit specs for the request shape. The `:type` argument of `search` is documented as ignored.
 - `:compatibility_version` client setting sends `Accept`/`Content-Type` `application/vnd.elasticsearch+json; compatible-with=N` (`bulk` sends `Content-Type` `+x-ndjson`) for Elasticsearch 8.x/9.x (#18).
 - `X-Elastic-Product` verification with new `Elasticsearch::UnsupportedProductError`; controlled by the `:verify_product` setting (#18).
 - `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. `:scheme` setting (`"http"` or `"https"`); with credentials set it defaults to https, and plain http requires `:allow_insecure_auth => true` (#16).
