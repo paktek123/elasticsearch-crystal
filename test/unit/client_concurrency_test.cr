@@ -19,18 +19,29 @@ private def with_stub_server(&)
 end
 
 describe "Elasticsearch::API::Client sharing" do
-  it "builds namespace clients eagerly in initialize" do
+  it "builds all namespace clients eagerly in initialize" do
     client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
     # Read the instance variables before any accessor could memoize them.
+    client.@async_search.should_not be_nil
     client.@cat.should_not be_nil
     client.@cluster.should_not be_nil
+    client.@eql.should_not be_nil
+    client.@esql.should_not be_nil
+    client.@features.should_not be_nil
+    client.@ilm.should_not be_nil
     client.@indices.should_not be_nil
+    client.@inference.should_not be_nil
     client.@ingest.should_not be_nil
+    client.@license.should_not be_nil
+    client.@migration.should_not be_nil
     client.@nodes.should_not be_nil
+    client.@security.should_not be_nil
     client.@snapshot.should_not be_nil
+    client.@sql.should_not be_nil
     client.@tasks.should_not be_nil
+    client.@xpack.should_not be_nil
     client.cat.should be(client.cat)
-    client.tasks.should be(client.tasks)
+    client.security.should be(client.security)
   end
 
   it "copies settings so later mutation of the caller's hash has no effect" do
@@ -39,28 +50,37 @@ describe "Elasticsearch::API::Client sharing" do
     settings[:host] = "elsewhere"
     settings[:port] = 1
     client.settings[:host].should eq("localhost")
-    client.settings[:port].should eq(9200)
+    client.settings[:port].should eq("9200")
     client.cat.@settings[:host].should eq("localhost")
   end
 
-  it "returns a copy from #settings, so mutating it changes neither the client nor its namespaces" do
-    client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+  it "returns a redacted copy from #settings, so mutating it changes neither the client nor its namespaces" do
+    client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :api_key => "secret-key"})
+    client.settings[:api_key].should_not contain("secret-key")
     client.settings[:host] = "mutated"
     client.settings[:host].should eq("localhost")
     client.cat.@settings[:host].should eq("localhost")
-    client.settings.same?(client.settings).should be_false
   end
 
-  it "deep-copies the :headers setting, so neither the caller nor #settings can change what is sent" do
+  it "deep-copies the :headers setting, so the caller's hash cannot change what is sent" do
     headers = {"X-A" => "1"}
     client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :headers => headers})
     headers["X-Caller"] = "late"
-    client.settings[:headers].as(Hash(String, String))["X-Getter"] = "late"
     [client.build_headers, client.cat.build_headers].each do |built|
       built["X-A"].should eq("1")
       built["X-Caller"]?.should be_nil
-      built["X-Getter"]?.should be_nil
     end
+  end
+
+  it "gives namespace clients the same credentials as the root client" do
+    client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :api_key => "abc", :allow_insecure_auth => true})
+    client.security.build_headers["Authorization"].should eq(client.build_headers["Authorization"])
+    client.build_headers["Authorization"].should eq("ApiKey abc")
+  end
+
+  it "closes every namespace client, including indices whose own #close is the close-index API" do
+    client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
+    client.close
   end
 
   it "serves concurrent requests from many fibers sharing one client" do

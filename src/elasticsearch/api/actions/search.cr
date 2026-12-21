@@ -65,8 +65,8 @@ module Elasticsearch
       #
       # @option arguments [List] :index A comma-separated list of index names to search; use `_all`
       #                                 or empty string to perform the operation on all indices
-      # @option arguments [List] :type A comma-separated list of document types to search;
-      #                                leave empty to perform the operation on all types
+      # @option arguments [List] :type Ignored: document types were removed in Elasticsearch 8
+      #                                and are not sent in the request path or query string
       # @option arguments [Hash] :body The search definition using the Query DSL
       # @option arguments [String] :analyzer The analyzer to use for the query string
       # @option arguments [Boolean] :analyze_wildcard Specify whether wildcard and prefix queries should be analyzed
@@ -133,8 +133,6 @@ module Elasticsearch
       end
 
       private def __search_response(arguments) : Common::Response
-        arguments[:index] = "_all" if !(arguments.has_key?(:index))
-
         valid_params = [
           :analyzer,
           :analyze_wildcard,
@@ -180,42 +178,36 @@ module Elasticsearch
 
         method = "GET"
 
-        if !arguments.has_key? :type
-          arguments[:type] = ""
-        end
+        # Take the URL part and body out of the arguments so they are not sent as query parameters
+        body = arguments.delete(:body)
+        index = arguments.delete(:index)
+        arguments.delete(:type)
 
-        if arguments.has_key? :body
-          body = arguments[:body]
-        else
-          body = nil
-        end
-
-        if arguments.has_key? :fields
-          fields = arguments[:fields]
-        else
-          fields = ""
-        end
-
-        if arguments.has_key? :fielddata_fields
-          fielddata_fields = arguments[:fielddata_fields]
-        else
-          fielddata_fields = ""
+        # A search with a point in time (`pit` in the body) must not name an index:
+        # the PIT already identifies the indices, so the path is just `/_search`.
+        if index.nil?
+          pit_in_body = (body.is_a?(Hash) && (body.has_key?("pit") || body.has_key?(:pit))) ||
+                        (body.is_a?(String) && body.includes?("\"pit\""))
+          index = pit_in_body ? "" : "_all"
         end
 
         # `:q` is a query-string parameter, not a path segment.
-        path = Utils.__pathify(Utils.__listify(arguments[:index].as(String)), "_search")
+        path = Utils.__pathify(Utils.__listify(index.to_s), "_search")
 
-        params = Utils.__validate_and_extract_params arguments, valid_params
+        extracted = Utils.__validate_and_extract_params arguments, valid_params
 
-        # `:index`, `:type` and `:body` are not URL parameters, and ES rejects empty ones.
-        params.delete(:index)
-        params.delete(:type)
-        params.delete(:body)
-        params[:fields] = Utils.__listify(fields.as(String), {:escape => false}) unless fields.as(String).empty?
-        params[:fielddata_fields] = Utils.__listify(fielddata_fields.as(String), {:escape => false}) unless fielddata_fields.as(String).empty?
+        # Normalize values (lists become comma-separated; booleans stay as they are)
+        params = {} of Symbol => String | Bool
+        extracted.each do |k, v|
+          params[k] = case v
+                      when Array then v.map(&.to_s).join(",")
+                      when Bool  then v
+                      else            v.to_s
+                      end
+        end
 
         # FIX: Unescape the `filter_path` parameter due to __listify default behavior. Investigate.
-        params[:filter_path] = HTML.unescape(params[:filter_path].as(String)) if params.has_key?(:filter_path)
+        params[:filter_path] = HTML.unescape(params[:filter_path].to_s) if params.has_key?(:filter_path)
 
         perform_request(method, path, params, body)
       end
