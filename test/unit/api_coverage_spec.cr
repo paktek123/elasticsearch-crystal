@@ -73,4 +73,25 @@ describe ApiCoverage do
     d.client_only_query.should eq(["explain"])
     ApiCoverage.markdown(r, "9.5").should contain("| _root | 1 | 1 | 0 | 1 |")
   end
+
+  # Namespace names from the summary table rows of a rendered report.
+  summary_namespaces = ->(report : String) do
+    report.lines.select(&.starts_with?("| ")).compact_map { |l| l.split('|')[1]?.try(&.strip) }
+      .reject { |n| n == "Namespace" || n == "Endpoint" || n.empty? }
+  end
+
+  it "lists each namespace once in the rendered summary table" do
+    r = ApiCoverage.diff(spec, [] of ApiCoverage::ClientEndpoint)
+    names = summary_namespaces.call(ApiCoverage.markdown(r, "9.6"))
+    names.sort.should eq(["_root", "cat", "indices"])
+  end
+
+  it "has no duplicated namespace in the summary table of the checked-in API_COVERAGE.md" do
+    report = File.read(File.join(__DIR__, "../../API_COVERAGE.md"))
+    # The summary table ends at the first "## <namespace>" heading.
+    summary = report.split(/^## /m, 2).first
+    names = summary_namespaces.call(summary)
+    names.should_not be_empty
+    names.group_by(&.itself).select { |_, v| v.size > 1 }.keys.should eq([] of String)
+  end
 end

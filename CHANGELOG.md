@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. `:scheme` setting (`"http"` or `"https"`); with credentials set it defaults to https, and plain http requires `:allow_insecure_auth => true` (#16).
 
 ### Fixed
+- Added the `make api-coverage` target that `API_COVERAGE.md` and the README refer to, regenerated the report from the 9.6 spec to remove duplicated summary rows, and added specs that fail when a namespace appears twice in the summary table.
 
 - PUT requests now send query parameters (previously dropped), without leaking `:body` or path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) into the query string.
 - `Utils.__escape` percent-encodes path segments (`/`, `?`, `#`, `%` and others) instead of HTML-escaping.
