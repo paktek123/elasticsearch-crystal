@@ -211,6 +211,12 @@ module Elasticsearch
 
         # Closes all pooled connections. The client can not be used afterwards.
         def close : Nil
+          close_pool
+        end
+
+        # Same as `close`, under a name that no API action can shadow (`indices.close`
+        # is the close-index API on the indices namespace client).
+        def close_pool : Nil
           @pool.try &.close
         end
 

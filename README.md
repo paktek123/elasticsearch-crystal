@@ -523,6 +523,22 @@ client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Tr
 
 Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
 
+## Upgrading to 9.x
+
+Indices and data streams created in 7.x must be migrated before moving to Elasticsearch 9.x. The following migrate-reindex helpers (Elasticsearch 8.18+ / 9.x) are available on `client.indices`:
+
+- `migrate_reindex` - `POST /_migration/reindex`
+- `get_migrate_reindex_status` - `GET /_migration/reindex/{index}/_status`
+- `cancel_migrate_reindex` - `POST /_migration/reindex/{index}/_cancel`
+- `create_from` - `PUT /_create_from/{source}/{dest}`
+
+`migrate_reindex` currently supports only data streams and only `mode: upgrade`. Its body is the spec object itself:
+
+```crystal
+client.indices.migrate_reindex({:body => {"source" => {"index" => "my-data-stream"}, "mode" => "upgrade"}})
+```
+
+
 ## Connection settings
 
 The client keeps persistent (keep-alive) connections in a small pool that is safe to use from multiple fibers.
@@ -579,6 +595,10 @@ client.get_reindex({:task_id => "node_id:123", :wait_for_completion => "true", :
 client.list_reindex({:detailed => "true"})
 client.cancel_reindex({:task_id => "node_id:123"})
 ```
+
+## Thread safety
+
+A single `Elasticsearch::API::Client` may be shared across fibers and threads (including `Fiber::ExecutionContext::Parallel` on Crystal 1.22+). Namespace clients are created in `initialize` and settings are deep-copied on construction (nested hashes such as `:headers` included), so changing your hash afterwards does not affect the client. `client.settings` returns a redacted copy.
 
 ## Roadmap
 

@@ -61,25 +61,52 @@ module Elasticsearch
         Elasticsearch::API::Auth.redact(@settings)
       end
 
+      # Namespace clients are built eagerly so that a single client can be
+      # shared across fibers/threads (e.g. Fiber::ExecutionContext::Parallel)
+      # without racing on lazy memoization.
+      def initialize(settings : Hash(Symbol, _))
+        super(settings)
+        @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
+        @cat = Elasticsearch::API::Cat::CatClient.new @settings
+        @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @eql = Elasticsearch::API::Eql::EqlClient.new @settings
+        @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
+        @features = Elasticsearch::API::Features::FeaturesClient.new @settings
+        @ilm = Elasticsearch::API::ILM::ILMClient.new @settings
+        @indices = Elasticsearch::API::Indices::IndicesClient.new @settings
+        @inference = Elasticsearch::API::Inference::InferenceClient.new @settings
+        @ingest = Elasticsearch::API::Ingest::IngestClient.new @settings
+        @license = Elasticsearch::API::License::LicenseClient.new @settings
+        @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
+        @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
+        @security = Elasticsearch::API::Security::SecurityClient.new @settings
+        @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+        @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
+      end
+
+      # Rebuilds the namespace clients from the current settings; used by `with_options`,
+      # so that a child client's namespaces carry the child's settings.
       protected def reset_namespaces : Nil
-        @async_search = nil
-        @cat = nil
-        @cluster = nil
-        @eql = nil
-        @esql = nil
-        @features = nil
-        @ilm = nil
-        @indices = nil
-        @inference = nil
-        @ingest = nil
-        @license = nil
-        @migration = nil
-        @nodes = nil
-        @security = nil
-        @snapshot = nil
-        @sql = nil
-        @tasks = nil
-        @xpack = nil
+        @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
+        @cat = Elasticsearch::API::Cat::CatClient.new @settings
+        @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @eql = Elasticsearch::API::Eql::EqlClient.new @settings
+        @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
+        @features = Elasticsearch::API::Features::FeaturesClient.new @settings
+        @ilm = Elasticsearch::API::ILM::ILMClient.new @settings
+        @indices = Elasticsearch::API::Indices::IndicesClient.new @settings
+        @inference = Elasticsearch::API::Inference::InferenceClient.new @settings
+        @ingest = Elasticsearch::API::Ingest::IngestClient.new @settings
+        @license = Elasticsearch::API::License::LicenseClient.new @settings
+        @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
+        @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
+        @security = Elasticsearch::API::Security::SecurityClient.new @settings
+        @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+        @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
 
       # The serializer class
@@ -88,82 +115,82 @@ module Elasticsearch
         @settings[:serializer] || Elasticsearch::API::Common::Constants::DEFAULT_SERIALIZER
       end
 
-      def async_search
-        @async_search ||= Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
-      end
-
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @cluster, @indices, @ingest, @nodes, @snapshot, @tasks}.each &.try(&.close)
+        {@async_search, @cat, @cluster, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @nodes, @security, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
+      end
+
+      def async_search
+        @async_search
       end
 
       def cat
-        @cat ||= Elasticsearch::API::Cat::CatClient.new @settings
+        @cat
       end
 
       def cluster
-        @cluster ||= Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @cluster
       end
 
       def eql
-        @eql ||= Elasticsearch::API::Eql::EqlClient.new @settings
+        @eql
       end
 
       def esql
-        @esql ||= Elasticsearch::API::Esql::EsqlClient.new @settings
-      end
-
-      def ilm
-        @ilm ||= Elasticsearch::API::ILM::ILMClient.new @settings
-      end
-
-      def indices
-        @indices ||= Elasticsearch::API::Indices::IndicesClient.new @settings
-      end
-
-      def ingest
-        @ingest ||= Elasticsearch::API::Ingest::IngestClient.new @settings
+        @esql
       end
 
       def features
-        @features ||= Elasticsearch::API::Features::FeaturesClient.new @settings
+        @features
       end
 
-      def migration
-        @migration ||= Elasticsearch::API::Migration::MigrationClient.new @settings
+      def ilm
+        @ilm
+      end
+
+      def indices
+        @indices
       end
 
       def inference
-        @inference ||= Elasticsearch::API::Inference::InferenceClient.new @settings
+        @inference
+      end
+
+      def ingest
+        @ingest
       end
 
       def license
-        @license ||= Elasticsearch::API::License::LicenseClient.new @settings
+        @license
+      end
+
+      def migration
+        @migration
       end
 
       def nodes
-        @nodes ||= Elasticsearch::API::Nodes::NodesClient.new @settings
+        @nodes
       end
 
       def security
-        @security ||= Elasticsearch::API::Security::SecurityClient.new @settings
+        @security
       end
 
       def snapshot
-        @snapshot ||= Elasticsearch::API::Snapshot::SnapshotClient.new @settings
-      end
-
-      def xpack
-        @xpack ||= Elasticsearch::API::Xpack::XpackClient.new @settings
+        @snapshot
       end
 
       def sql
-        @sql ||= Elasticsearch::API::SQL::SQLClient.new @settings
+        @sql
       end
 
       def tasks
-        @tasks ||= Elasticsearch::API::Tasks::TasksClient.new @settings
+        @tasks
+      end
+
+      def xpack
+        @xpack
       end
     end
   end
