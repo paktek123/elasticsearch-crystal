@@ -16,12 +16,19 @@ jobs:
   build:
     name: Build (Crystal ${{ matrix.crystal }})
     runs-on: ${{ matrix.os }}
+    # A failing experimental (nightly) entry reports as successful to `needs`,
+    # so it can never fail the `CI passed` check.
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - crystal: latest
             os: ubuntu-latest
+          # Early warning for the next Crystal release; never blocks.
+          - crystal: nightly
+            os: ubuntu-latest
+            experimental: true
           # Minimum supported version; must track `crystal:` in shard.yml.
           # It needs PCRE1, which newer Ubuntu runners no longer ship.
           - crystal: "1.0.0"
@@ -40,7 +47,12 @@ jobs:
         if: matrix.crystal == 'latest'
         run: crystal tool format --check src test
       - name: Compile library
+        # Warnings differ on the minimum version, so only fail on them elsewhere.
+        if: matrix.crystal == '1.0.0'
         run: crystal build --no-codegen src/elasticsearch/api.cr
+      - name: Compile library (warnings are errors)
+        if: matrix.crystal != '1.0.0'
+        run: crystal build --no-codegen --error-on-warnings src/elasticsearch/api.cr
       - name: Run unit specs
         run: make unit-test
 
