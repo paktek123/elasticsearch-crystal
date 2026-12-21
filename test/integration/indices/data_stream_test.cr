@@ -36,11 +36,11 @@ module Elasticsearch
             all["data_streams"].as_a.map { |d| d["name"].as_s }.should contain "test-ds-stream"
 
             subject.indices.delete_data_stream({:name => "test-ds-stream"})
-            gone = subject.indices.get_data_stream({:name => "test-ds-stream"}).as(JSON::Any)
+            gone = subject.indices.get_data_stream({:name => "test-ds-stream", :ignore => 404}).as(JSON::Any)
             gone["error"]["type"].as_s.should eq "index_not_found_exception"
           ensure
-            subject.indices.delete_data_stream({:name => "test-ds-stream"})
-            subject.indices.perform_request("DELETE", "_index_template/test-ds-template")
+            subject.indices.delete_data_stream({:name => "test-ds-stream", :ignore => 404})
+            subject.indices.perform_request("DELETE", "_index_template/test-ds-template", {:ignore => 404})
           end
         end
       end

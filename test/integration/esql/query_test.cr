@@ -16,7 +16,7 @@ module Elasticsearch
 
         Spec.before_each do
           if supported
-            subject.indices.delete({:index => "esql_test"})
+            subject.indices.delete({:index => "esql_test", :ignore => 404})
             subject.indices.create({:index => "esql_test"})
             subject.index({:index => "esql_test", :type => "_doc", :id => "1", :body => {"name" => "a", "n" => 1}})
             subject.index({:index => "esql_test", :type => "_doc", :id => "2", :body => {"name" => "a", "n" => 2}})
@@ -26,7 +26,7 @@ module Elasticsearch
         end
 
         Spec.after_each do
-          subject.indices.delete({:index => "esql_test"}) if supported
+          subject.indices.delete({:index => "esql_test", :ignore => 404}) if supported
         end
 
         if supported
@@ -72,7 +72,7 @@ module Elasticsearch
           end
 
           it "reports an invalid query as an error" do
-            response = subject.esql.query({:body => {"query" => "FROM esql_test | NOT_A_COMMAND"}}).as(JSON::Any)
+            response = subject.esql.query({:ignore => 400, :body => {"query" => "FROM esql_test | NOT_A_COMMAND"}}).as(JSON::Any)
             response["error"]["type"].as_s.should eq "parsing_exception"
             response["status"].as_i.should eq 400
           end

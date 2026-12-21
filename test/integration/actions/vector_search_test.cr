@@ -6,10 +6,10 @@ module Elasticsearch
       include Spec
 
       context "Action: Vector search: " do
-        subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+        subject = Elasticsearch::Test.client
 
-        before_each do
-          subject.indices.delete({:index => "test_vectors"})
+        # Local setup: a global before_each would run for every spec in the actions directory.
+        setup = -> {
           subject.indices.create({:index => "test_vectors", :body => {
             "mappings" => {
               "properties" => {
@@ -18,21 +18,14 @@ module Elasticsearch
             },
           }})
           # `:type => "_doc"` is needed until #13 removes the mandatory type segment from `index`.
-          # The PUT request path does not send query params, so refresh explicitly instead of `refresh: true`.
           {"1" => [1.0, 0.0, 0.0], "2" => [0.0, 1.0, 0.0], "3" => [0.0, 0.0, 1.0]}.each do |id, vec|
-            subject.index({:index => "test_vectors", :type => "_doc", :id => id, :body => {"vec" => vec}})
+            subject.index({:index => "test_vectors", :type => "_doc", :id => id, :refresh => "true", :body => {"vec" => vec}})
           end
-          subject.indices.refresh({:index => "test_vectors"})
-        end
-
-        after_each do
-          subject.indices.delete({:index => "test_vectors"})
-        end
+        }
 
         it "should return the nearest document for a top-level knn search (ES >= 8.4)" do
-          parts = subject.info.as(JSON::Any)["version"]["number"].as_s.split('.').map(&.to_i)
-          # No version-gate helper exists in the test suite, so the check is inline: pass trivially on older servers.
-          next if parts[0] < 8 || (parts[0] == 8 && parts[1] < 4)
+          skip_unless_es(">= 8.4")
+          setup.call
 
           result = subject.search({:index => "test_vectors", :body => {
             "knn" => {"field" => "vec", "query_vector" => [0.1, 0.9, 0.0], "k" => 1, "num_candidates" => 3},
@@ -41,9 +34,8 @@ module Elasticsearch
         end
 
         it "should return the nearest document for a retriever.knn search (ES >= 8.16)" do
-          parts = subject.info.as(JSON::Any)["version"]["number"].as_s.split('.').map(&.to_i)
-          # No version-gate helper exists in the test suite, so the check is inline: pass trivially on older servers.
-          next if parts[0] < 8 || (parts[0] == 8 && parts[1] < 16)
+          skip_unless_es(">= 8.16")
+          setup.call
 
           result = subject.search({:index => "test_vectors", :body => {
             "retriever" => {

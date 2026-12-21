@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.indices.delete({:index => "test_index"})
+          subject.indices.delete({:index => "test_index", :ignore => 404})
         end
 
         it "should get an index with settings" do
