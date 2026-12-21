@@ -27,7 +27,7 @@ module Elasticsearch
         # @option arguments [Hash] :body The mapping definition (*Required*)
         # @option arguments [List] :index A comma-separated list of index names; use `_all` or omit to
         #                                 update the mapping for all indices
-        # @option arguments [String] :type The name of the document type (*Required*)
+        # @option arguments [String] :type The name of the document type (optional, removed in ES 8)
         # @option arguments [Boolean] :ignore_conflicts Specify whether to ignore conflicts while updating the mapping
         #                                               (default: false)
         # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into
@@ -47,8 +47,13 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-put-mapping/
         #
         def put_mapping(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:type) || !arguments.has_key?(:body)
-            raise ArgumentError.new("Required argument 'name' or 'body' missing")
+          if !arguments.has_key?(:body)
+            raise ArgumentError.new("Required argument 'body' missing")
+          end
+
+          # Mapping types are gone in ES 8+: `type` is optional and only used when given.
+          if !arguments.has_key?(:type)
+            arguments[:type] = ""
           end
 
           valid_params = [
@@ -63,9 +68,9 @@ module Elasticsearch
           ]
 
           method = "PUT"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_mapping", Utils.__escape(arguments[:type].as(String))
+          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_mapping", Utils.__escape(arguments[:type].as(String))
 
-          params = Utils.__validate_and_extract_params arguments, valid_params
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:type]
           body = arguments[:body]
 
           perform_request(method, path, params, body).body
