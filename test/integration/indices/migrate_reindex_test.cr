@@ -35,7 +35,7 @@ module Elasticsearch
           cleanup.call
           begin
             subject.perform_request("PUT", "_index_template/test-migrate-template", {} of String => String, {"index_patterns" => ["test-migrate-ds"], "data_stream" => {} of String => String, "priority" => 500})
-            subject.perform_request("PUT", "_data_stream/test-migrate-ds")
+            subject.indices.create_data_stream({:name => "test-migrate-ds"})
             # `client.index` needs an :id; POST to _doc on a data stream always creates.
             subject.perform_request("POST", "test-migrate-ds/_doc", {"refresh" => "true"}, {"@timestamp" => "2026-01-01T00:00:00Z", "message" => "hi"})
 
