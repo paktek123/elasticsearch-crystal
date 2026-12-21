@@ -55,6 +55,10 @@ jobs:
         run: crystal build --no-codegen --error-on-warnings src/elasticsearch/api.cr
       - name: Run unit specs
         run: make unit-test
+      - name: Run unit specs (multi-threaded, execution contexts)
+        # Needs Fiber::ExecutionContext (Crystal 1.22+); the minimum-version job cannot build it.
+        if: matrix.crystal == 'latest'
+        run: make unit-test-mt
 
   integration:
     name: Integration (ES ${{ matrix.es }})

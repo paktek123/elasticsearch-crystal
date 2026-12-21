@@ -44,7 +44,8 @@ module Elasticsearch
         # typed `Hash(Symbol, String | Int32)`) into `Settings`.
         def self.normalize(hash : Hash(Symbol, _)) : Settings
           settings = Settings.new
-          hash.each { |key, value| settings[key] = value }
+          # Deep copy: nested values such as the `:headers` hash must not be shared with the caller.
+          hash.each { |key, value| settings[key] = value.clone }
           settings
         end
 
