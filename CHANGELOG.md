@@ -86,6 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
+- `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.templates` and `cat.thread_pool` build `name` / `thread_pool_patterns` into the path.
 - `Elasticsearch::API::Client` now builds all of its namespace clients (`async_search`, `cat`, `cluster`, `eql`, `esql`, `features`, `ilm`, `indices`, `inference`, `ingest`, `license`, `migration`, `nodes`, `security`, `snapshot`, `sql`, `tasks`, `xpack`) eagerly in `initialize` instead of lazily memoizing them. `Client#close` now closes all of them.
 - Settings are deep-copied on construction (nested hashes such as `:headers` included), so changing the caller's hash afterwards does not affect a shared client.
 - Requests no longer open a new TCP connection each time; a broken reused connection is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is never replayed by the pool.
@@ -113,6 +114,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Legacy `indices.put_template` family (`/_template`) is deprecated by Elasticsearch in favour of composable templates.
 
 ### Removed
+- **Breaking:** cat params that are not in the 9.6 spec now raise `ArgumentError`: `local` on `cat.aliases`, `cat.count`, `cat.fielddata`, `cat.health`, `cat.indices`, `cat.nodes`, `cat.recovery` and `cat.shards`; `master_timeout` on `cat.count`, `cat.fielddata`, `cat.health` and `cat.recovery`; `node_id`, `parent_node` and `parent_task` on `cat.tasks` (use `nodes` and `parent_task_id`); `full_id` and `size` on `cat.thread_pool`.
 
 **BREAKING:** removes public methods (list below). The next release must be a minor version bump.
 

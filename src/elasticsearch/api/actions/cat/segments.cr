@@ -20,14 +20,24 @@ module Elasticsearch
         def segments(arguments = {} of Symbol => String)
           valid_params = [
             :bytes,
-            :index,
             :h,
             :help,
             :v,
             :s,
+            :allow_closed,
+            :allow_no_indices,
+            :expand_wildcards,
+            :ignore_throttled,
+            :ignore_unavailable,
+            :local,
+            :master_timeout,
+            :time,
           ]
+          index = arguments.delete(:index) || ""
+
           method = "GET"
-          path = "_cat/segments"
+          path = Utils.__pathify "_cat/segments", Utils.__listify(index.as(String))
+          arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

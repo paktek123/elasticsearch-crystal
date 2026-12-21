@@ -46,12 +46,14 @@ module Elasticsearch
         #
         def aliases(arguments = {} of Symbol => String)
           valid_params = [
-            :local,
             :master_timeout,
             :h,
             :help,
             :v,
             :s,
+            :bytes,
+            :expand_wildcards,
+            :time,
           ]
 
           name = arguments.delete(:name) || ""

@@ -39,12 +39,14 @@ module Elasticsearch
         def nodes(arguments = {} of Symbol => String)
           valid_params = [
             :full_id,
-            :local,
             :master_timeout,
             :h,
             :help,
             :v,
             :s,
+            :bytes,
+            :include_unloaded_segments,
+            :time,
           ]
 
           method = "GET"

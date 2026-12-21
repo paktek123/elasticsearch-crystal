@@ -22,6 +22,9 @@ module Elasticsearch
             :help,
             :v,
             :s,
+            :bytes,
+            :include_bootstrap,
+            :time,
           ]
           method = "GET"
           path = "_cat/plugins"

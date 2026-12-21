@@ -27,13 +27,11 @@ module Elasticsearch
         def fielddata(arguments = {} of Symbol => String)
           valid_params = [
             :bytes,
-            :local,
-            :master_timeout,
             :h,
             :help,
             :v,
             :s,
-            :fields,
+            :time,
           ]
 
           fields = arguments.delete(:fields) || ""

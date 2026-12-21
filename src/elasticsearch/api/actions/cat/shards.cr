@@ -51,13 +51,13 @@ module Elasticsearch
         #
         def shards(arguments = {} of Symbol => String)
           valid_params = [
-            :local,
             :master_timeout,
             :bytes,
             :h,
             :help,
             :v,
             :s,
+            :time,
           ]
 
           index = arguments.delete(:index) || ""

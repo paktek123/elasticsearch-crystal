@@ -35,6 +35,8 @@ module Elasticsearch
             :help,
             :v,
             :s,
+            :bytes,
+            :time,
           ]
 
           method = "GET"

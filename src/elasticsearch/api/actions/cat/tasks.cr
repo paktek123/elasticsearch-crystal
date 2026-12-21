@@ -20,15 +20,18 @@ module Elasticsearch
         def tasks(arguments = {} of Symbol => String)
           valid_params = [
             :format,
-            :node_id,
             :actions,
             :detailed,
-            :parent_node,
-            :parent_task,
             :h,
             :help,
             :v,
             :s,
+            :bytes,
+            :nodes,
+            :parent_task_id,
+            :time,
+            :timeout,
+            :wait_for_completion,
           ]
           method = "GET"
           path = "_cat/tasks"

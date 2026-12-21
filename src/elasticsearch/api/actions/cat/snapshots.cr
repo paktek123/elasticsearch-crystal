@@ -31,6 +31,9 @@ module Elasticsearch
             :help,
             :v,
             :s,
+            :bytes,
+            :ignore_unavailable,
+            :time,
           ]
 
           repository = arguments.delete(:repository) || ""

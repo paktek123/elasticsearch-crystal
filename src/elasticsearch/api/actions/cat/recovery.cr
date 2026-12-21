@@ -48,12 +48,13 @@ module Elasticsearch
         def recovery(arguments = {} of Symbol => String)
           valid_params = [
             :bytes,
-            :local,
-            :master_timeout,
             :h,
             :help,
             :v,
             :s,
+            :active_only,
+            :detailed,
+            :time,
           ]
 
           index = arguments.delete(:index) || ""

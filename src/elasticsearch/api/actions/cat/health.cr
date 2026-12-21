@@ -30,13 +30,13 @@ module Elasticsearch
         #
         def health(arguments = {} of Symbol => String)
           valid_params = [
-            :local,
-            :master_timeout,
             :h,
             :help,
             :ts,
             :v,
             :s,
+            :bytes,
+            :time,
           ]
 
           method = "GET"

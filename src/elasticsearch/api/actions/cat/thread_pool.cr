@@ -39,19 +39,20 @@ module Elasticsearch
         #
         def thread_pool(arguments = {} of Symbol => String)
           valid_params = [
-            :full_id,
-            :size,
             :local,
-            :thread_pool_patterns,
             :master_timeout,
             :h,
             :help,
             :v,
             :s,
+            :bytes,
+            :time,
           ]
 
+          thread_pool_patterns = arguments.delete(:thread_pool_patterns) || ""
+
           method = "GET"
-          path = "_cat/thread_pool"
+          path = Utils.__pathify "_cat/thread_pool", Utils.__listify(thread_pool_patterns.as(String))
           arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           params[:h] = Utils.__listify(params[:h].as(String)) if params.has_key?(:h)

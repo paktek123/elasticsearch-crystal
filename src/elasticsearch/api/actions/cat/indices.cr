@@ -56,11 +56,13 @@ module Elasticsearch
             :h,
             :health,
             :help,
-            :local,
             :master_timeout,
             :pri,
             :v,
             :s,
+            :expand_wildcards,
+            :include_unloaded_segments,
+            :time,
           ]
 
           index = arguments.delete(:index) || ""

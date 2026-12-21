@@ -50,6 +50,7 @@ module Elasticsearch
             :help,
             :v,
             :s,
+            :time,
           ]
 
           node_id = arguments.delete(:node_id) || ""

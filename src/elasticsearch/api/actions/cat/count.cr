@@ -38,12 +38,12 @@ module Elasticsearch
         #
         def count(arguments = {} of Symbol => String)
           valid_params = [
-            :local,
-            :master_timeout,
             :h,
             :help,
             :v,
             :s,
+            :bytes,
+            :time,
           ]
 
           index = arguments.delete(:index) || ""

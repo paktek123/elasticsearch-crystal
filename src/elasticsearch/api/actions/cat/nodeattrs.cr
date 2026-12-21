@@ -21,6 +21,8 @@ module Elasticsearch
             :help,
             :v,
             :s,
+            :bytes,
+            :time,
           ]
           method = "GET"
           path = "_cat/nodeattrs"
