@@ -85,6 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- CI integration matrix now runs Elasticsearch 8.19.26, 9.4.10, 9.5.8 and 9.6.0. README gains a Compatibility section.
 - Requests no longer open a new TCP connection each time; a broken reused connection is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is never replayed by the pool.
 - **Behaviour change:** 4xx/5xx responses now raise typed errors (`Elasticsearch::BadRequestError`, `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `ConflictError`, or `ApiError` for other statuses) instead of being returned as a normal result. Code that inspected the returned hash for errors must now rescue these, or pass `ignore: 404` (or an array of statuses).
 - **Behaviour change:** socket and IO failures now raise `Elasticsearch::ConnectionError` / `Elasticsearch::ConnectionTimeout` instead of `Socket::ConnectError` / `IO::TimeoutError`. `ping` returns `false` for these and for any API error (401/403/5xx).
