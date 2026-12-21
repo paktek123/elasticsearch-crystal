@@ -13,12 +13,12 @@ module Elasticsearch
           subject.inference.get
         end
 
-        # The transport does not raise on 4xx: it returns the error body.
+        # 4xx responses raise; :ignore => 404 returns the error body instead.
         it "Returns 404 for a missing endpoint" do
-          result = subject.inference.get({:task_type => "sparse_embedding", :inference_id => "does-not-exist"}).as(JSON::Any)
+          result = subject.inference.get({:task_type => "sparse_embedding", :inference_id => "does-not-exist", :ignore => 404}).as(JSON::Any)
           result["status"].as_i.should eq 404
           result["error"]["type"].as_s.should eq "resource_not_found_exception"
-          result = subject.inference.delete({:task_type => "sparse_embedding", :inference_id => "does-not-exist", :dry_run => true}).as(JSON::Any)
+          result = subject.inference.delete({:task_type => "sparse_embedding", :inference_id => "does-not-exist", :dry_run => true, :ignore => 404}).as(JSON::Any)
           result["status"].as_i.should eq 404
         end
 

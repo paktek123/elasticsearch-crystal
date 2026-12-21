@@ -65,8 +65,8 @@ module Elasticsearch
       #
       # @option arguments [List] :index A comma-separated list of index names to search; use `_all`
       #                                 or empty string to perform the operation on all indices
-      # @option arguments [List] :type A comma-separated list of document types to search;
-      #                                leave empty to perform the operation on all types
+      # @option arguments [List] :type Ignored: document types were removed in Elasticsearch 8
+      #                                and are not sent in the request path or query string
       # @option arguments [Hash] :body The search definition using the Query DSL
       # @option arguments [String] :analyzer The analyzer to use for the query string
       # @option arguments [Boolean] :analyze_wildcard Specify whether wildcard and prefix queries should be analyzed

@@ -1,7 +1,11 @@
 require "http/client"
 require "json"
+require "../../errors"
+require "../../transport/pool"
 require "../auth"
 require "../version"
+require "../errors"
+require "./config"
 
 module Elasticsearch
   Log = ::Log.for("elasticsearch")
@@ -15,6 +19,7 @@ module Elasticsearch
 
         COMMON_PARAMS = [
           :ignore,            # Client specific parameters
+          :request_timeout,   # Client specific: per request timeout in seconds, never a query parameter
           :index, :type, :id, # :index/:type/:id
           :body,              # Request body
           :node_id,           # Cluster
@@ -96,16 +101,22 @@ module Elasticsearch
       alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
 
       class Client
+        @product_verified = false
+        @settings : Settings
+        @config : Config
+
         # Accepts any settings hash literal, e.g. `{:host => "localhost", :port => 9200}`.
-        def initialize(settings : Hash)
-          @settings = Settings.new
-          settings.each { |k, v| @settings[k] = v }
-          Elasticsearch::API::Auth.validate!(@settings)
-          @base_url = Elasticsearch::API::Auth.base_url(@settings)
+        def initialize(settings : Hash(Symbol, _))
+          @settings = Config.normalize(settings)
+          # Built eagerly so invalid settings fail at construction time
+          @config = Config.new(@settings)
           @authorization = Elasticsearch::API::Auth.authorization_header(@settings)
         end
 
-        # Never prints credentials (:api_key, :bearer_token).
+        # Connection configuration derived from the settings
+        getter config : Config
+
+        # Never print the settings hash, it may contain credentials
         def inspect(io : IO) : Nil
           io << "#<" << self.class.name << " settings=" << Elasticsearch::API::Auth.redact(@settings).inspect << ">"
         end
@@ -131,31 +142,43 @@ module Elasticsearch
           child_settings = Settings.new
           @settings.each { |k, v| child_settings[k] = v }
 
+          # Header names are case-insensitive: a child entry replaces any inherited entry
+          # with the same name, whatever its case.
+          inherited = {} of String => String
+          if existing = @settings[:headers]?
+            existing.as(Hash(String, String)).each { |k, v| inherited[k] = v }
+          end
+
           if headers
-            if headers.keys.any? { |name| name.downcase == "authorization" } && Elasticsearch::API::Auth.scheme(@settings) == "http" && @settings[:allow_insecure_auth]? != true
+            if authorization_header?(headers) && !@config.https? && !@config.allow_insecure_auth?
               raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
             end
-            merged = {} of String => String
-            existing = @settings[:headers]?
-            existing.as(Hash(String, String)).each { |k, v| merged[k] = v } if existing
-            headers.each { |k, v| merged[k] = v }
-            child_settings[:headers] = merged
-          elsif existing = @settings[:headers]?
-            # Never share the parent's headers Hash with the child.
-            copy = {} of String => String
-            existing.as(Hash(String, String)).each { |k, v| copy[k] = v }
-            child_settings[:headers] = copy
+            if api_key && authorization_header?(headers)
+              raise ArgumentError.new("Pass either api_key or an Authorization header, not both")
+            end
+            headers.each do |name, value|
+              inherited.reject! { |k, _| k.downcase == name.downcase }
+              inherited[name] = value
+            end
           end
 
           if api_key
+            # api_key replaces every client-level credential, including an Authorization
+            # header inherited through :headers.
+            inherited.reject! { |k, _| k.downcase == "authorization" }
             # Replaces any client-level credentials; the https/allow_insecure_auth
-            # policy is enforced by Auth.validate! when the child is built.
+            # policy is enforced when the child is built.
             # Keep the parent's effective scheme: adding a credential must not silently switch to https.
-            child_settings[:scheme] = Elasticsearch::API::Auth.scheme(@settings) unless child_settings[:scheme]? || child_settings[:cloud_id]?
+            child_settings[:scheme] = @config.scheme unless child_settings[:scheme]? || child_settings[:cloud_id]?
             child_settings.delete(:api_key_id)
             child_settings.delete(:bearer_token)
+            child_settings.delete(:user)
+            child_settings.delete(:password)
             child_settings[:api_key] = api_key
           end
+
+          # Never share the parent's headers Hash with the child.
+          child_settings[:headers] = inherited unless inherited.empty? && !@settings.has_key?(:headers)
 
           case request_timeout
           when Time::Span then child_settings[:request_timeout] = Math.max(1, request_timeout.total_seconds.ceil.to_i)
@@ -169,44 +192,71 @@ module Elasticsearch
         end
 
         protected def apply_child_settings(settings : Settings) : Nil
-          Elasticsearch::API::Auth.validate!(settings)
+          @config = Config.new(settings) # validates the settings
           @settings = settings
-          @base_url = Elasticsearch::API::Auth.base_url(settings)
           @authorization = Elasticsearch::API::Auth.authorization_header(settings)
+          # The child opens its own connections (lazily) with its own timeouts; close it
+          # with `close` like any client. It never shares the parent's pool.
+          @pool = nil
           reset_namespaces
+        end
+
+        private def authorization_header?(headers : Hash(String, String)) : Bool
+          headers.keys.any? { |name| name.downcase == "authorization" }
         end
 
         # Overridden by the top-level client to drop memoized namespace clients.
         protected def reset_namespaces : Nil
         end
 
-        # Sends the HTTP request. The `:request_timeout` setting (seconds) limits connect and read.
-        private def execute(method : String, endpoint : String, headers : HTTP::Headers, body : String?) : HTTP::Client::Response
-          uri = URI.parse(endpoint)
-          http = HTTP::Client.new(uri)
-          if timeout = @settings[:request_timeout]?
-            http.connect_timeout = timeout.as(Int32).seconds
-            http.read_timeout = timeout.as(Int32).seconds
-          end
-          begin
-            http.exec(method, uri.request_target, headers, body)
-          ensure
-            http.close
-          end
+        # Closes all pooled connections. The client can not be used afterwards.
+        def close : Nil
+          @pool.try &.close
+        end
+
+        # Lazily built pool of persistent connections, see `:pool_size`,
+        # `:connect_timeout` and `:request_timeout` settings.
+        def pool : Elasticsearch::Transport::Pool
+          # host, port and TLS come from `config`, so Cloud ID and https clients connect
+          # (and send their credentials) exactly as the unpooled transport did.
+          @pool ||= Elasticsearch::Transport::Pool.new(
+            config.host,
+            config.port,
+            (@settings[:pool_size]? || 10).to_s.to_i,
+            seconds(@settings[:connect_timeout]?),
+            seconds(@settings[:request_timeout]?),
+            config.tls_context)
+        end
+
+        private def seconds(value) : Float64?
+          value.try &.to_s.to_f?
         end
 
         # Builds the headers for one request: defaults, then the client `:headers`
         # setting, then the per-request `headers` (later ones win, case-insensitively).
+        # `ndjson: true` makes the default Content-Type `application/x-ndjson`.
         # Raises ArgumentError when a header name or value contains CR or LF.
-        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil) : HTTP::Headers
+        #
+        # With the `:compatibility_version` setting, `Accept` is the versioned JSON vendor
+        # media type and `Content-Type` (only when a body is actually sent, on any method)
+        # is the versioned JSON, or NDJSON for `ndjson` requests, vendor media type.
+        def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, has_body : Bool = true, ndjson : Bool = false) : HTTP::Headers
           result = HTTP::Headers.new
-          result["Content-Type"] = "application/json"
-          if authorization = @authorization
-            result["Authorization"] = authorization
+          compat_version = @settings[:compatibility_version]?
+          if compat_version
+            kind = ndjson ? "x-ndjson" : "json"
+            result["Accept"] = "application/vnd.elasticsearch+json; compatible-with=#{compat_version}"
+            result["Content-Type"] = "application/vnd.elasticsearch+#{kind}; compatible-with=#{compat_version}" if has_body
+          else
+            result["Content-Type"] = ndjson ? "application/x-ndjson" : "application/json"
           end
           result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
           if @settings[:enable_meta_header]? != false
             result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+          end
+
+          if authorization = @authorization
+            result["Authorization"] = authorization
           end
 
           if opaque_id
@@ -226,10 +276,51 @@ module Elasticsearch
           result
         end
 
-        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil)
-          # normalize params to string
+        # Normalizes params to a URL-encoded query string. Booleans become
+        # "true"/"false"; nil becomes an empty value.
+        def self.build_query(params) : String
           new_params = {} of String => String
+          request_timeout = nil.as(Float64?)
           params.each do |k, v|
+            new_params[k.to_s] = v.to_s
+          end
+
+          HTTP::Params.encode(new_params)
+        end
+
+        # Builds "path" or "path?query" (no trailing "?" when params are empty).
+        def self.build_url(path, params) : String
+          query = build_query(params)
+          query.empty? ? path.to_s : "#{path}?#{query}"
+        end
+
+        # Wraps an HTTP response; a missing Content-Type is treated as non-JSON,
+        # and an empty body is never passed to the JSON parser.
+        def self.parse_response(result : HTTP::Client::Response, method = "GET")
+          content_type = result.headers["Content-Type"]?
+          body = result.body.to_s
+          if content_type && (content_type.includes?("application/json") || content_type.includes?("+json")) && method != "HEAD" && !body.strip.empty?
+            Response.new result.status_code, JSON.parse(body), result.headers
+          else
+            Response.new result.status_code, body, result.headers
+          end
+        end
+
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
+          query_params = {} of String => String
+          ignore = [] of Int32
+          request_timeout = nil.as(Float64?)
+          params.each do |k, v|
+            # :request_timeout is a client side option, never a query parameter
+            if k.to_s == "request_timeout"
+              request_timeout = seconds(v)
+              next
+            end
+            # client side option, never sent to Elasticsearch
+            if k.to_s == "ignore"
+              ignore = parse_ignore(v)
+              next
+            end
             # :opaque_id is a header, never a query parameter
             if k.to_s == "opaque_id"
               opaque_id ||= v.to_s
@@ -237,58 +328,159 @@ module Elasticsearch
             end
             # :body is sent as the request body, never in the query string
             next if k.to_s == "body"
-            # On POST and PUT, query params are sent; keep path-only arguments out of them
+            # Path-only arguments (index, type, id, ...) are never query params on POST or PUT
             next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
-            if !!v == v
-              new_params[k.to_s] = ""
-            else
-              new_params[k.to_s] = v.to_s
-            end
+            query_params[k.to_s] = v.to_s
           end
 
-          final_params = HTTP::Params.encode(new_params)
           opaque_id ||= @settings[:opaque_id]?.try(&.to_s)
-          request_headers = build_headers(headers, opaque_id)
 
-          if !body.nil?
+          # msearch passes its NDJSON as a String with `Content-Type: application/x-ndjson`,
+          # so the header counts as well as the `ndjson` flag.
+          ndjson_body = ndjson || (headers.try { |h| h["Content-Type"]? } == "application/x-ndjson")
+          if body.is_a?(String) && ndjson_body
+            # NDJSON bodies are already serialized; encoding them again would send a JSON string literal
+            post_data = body
+          elsif !body.nil?
             post_data = body.to_json
           else
             post_data = nil
           end
 
-          if method == "GET"
-            endpoint = "#{@base_url}/#{path}?#{final_params}"
-            response = execute("GET", endpoint, request_headers, post_data)
-          elsif method == "POST"
-            endpoint = "#{@base_url}/#{path}"
-            endpoint += "?#{final_params}" if !final_params.empty?
-            response = execute("POST", endpoint, request_headers, post_data)
-          elsif method == "PUT"
-            endpoint = "#{@base_url}/#{path}#{final_params.empty? ? "" : "?" + final_params}"
-            response = execute("PUT", endpoint, request_headers, post_data)
-          elsif method == "DELETE"
-            endpoint = "#{@base_url}/#{path}?#{final_params}"
-            # Only forward a body on DELETE when there is one (an empty `{}` is dropped,
-            # so existing DELETE actions keep sending body-less requests).
-            delete_body = (post_data.nil? || post_data == "{}") ? nil : post_data
-            response = execute("DELETE", endpoint, request_headers, delete_body)
-          elsif method == "HEAD"
-            endpoint = "#{@base_url}/#{path}"
-            response = execute("HEAD", endpoint, request_headers, nil)
+          # Whether a body is actually sent: never on HEAD; on DELETE only a non-empty one
+          # (an empty `{}` is dropped, so body-less DELETE actions stay body-less).
+          has_body = case method
+                     when "HEAD"   then false
+                     when "DELETE" then !(post_data.nil? || post_data == "{}")
+                     else               !post_data.nil?
+                     end
+          request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
+          target = "/#{Client.build_url(path, query_params)}"
+
+          if auth = config.authorization_header
+            request_headers["Authorization"] = auth
           end
 
-          result = response.as(HTTP::Client::Response)
+          # HEAD never sends a body; DELETE only sends one when there is one (an empty
+          # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
+          send_body = case method
+                      when "HEAD"   then nil
+                      when "DELETE" then (post_data.nil? || post_data == "{}") ? nil : post_data
+                      else               post_data
+                      end
 
-          content_type = result.headers["Content-Type"]?
-          if content_type && content_type.includes?("application/json") && method != "HEAD"
-            final_response = Response.new result.status_code, JSON.parse(result.body), result.headers
-          else
-            final_response = Response.new result.status_code, result.body.as(String), result.headers
-          end
+          response = exchange(method.to_s, target, request_headers, send_body, request_timeout)
 
+          verify_product(response)
+
+          final_response = Client.parse_response(response, method)
           final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
 
+          raise_on_error(final_response, ignore)
+
           final_response
+        rescue e : IO::TimeoutError
+          raise Elasticsearch::ConnectionTimeout.new(e.message, e)
+        rescue e : IO::Error
+          raise Elasticsearch::ConnectionError.new(e.message, e)
+        end
+
+        # Raises a typed Elasticsearch::ApiError for 4xx/5xx responses,
+        # unless the status is listed in `ignore`.
+        def raise_on_error(response, ignore = [] of Int32)
+          status = response.status
+          return if status < 400 || ignore.includes?(status)
+
+          body = response.body
+          error_type = nil
+          reason = nil
+          if body.is_a?(JSON::Any) && (error = body["error"]?)
+            if error.as_h?
+              error_type = error["type"]?.try &.as_s?
+              reason = error["reason"]?.try &.as_s?
+            else
+              reason = error.as_s?
+            end
+          end
+
+          case status
+          when 400 then raise Elasticsearch::BadRequestError.new(status, body, error_type, reason)
+          when 401 then raise Elasticsearch::AuthenticationError.new(status, body, error_type, reason)
+          when 403 then raise Elasticsearch::AuthorizationError.new(status, body, error_type, reason)
+          when 404 then raise Elasticsearch::NotFoundError.new(status, body, error_type, reason)
+          when 409 then raise Elasticsearch::ConflictError.new(status, body, error_type, reason)
+          else          raise Elasticsearch::ApiError.new(status, body, error_type, reason)
+          end
+        end
+
+        # Normalizes the `ignore` option (404, "404", [404, 409]) to a list of statuses.
+        def parse_ignore(value) : Array(Int32)
+          case value
+          when Int    then [value.to_i]
+          when String then value.split(',').compact_map(&.strip.to_i?)
+          when Array  then value.flat_map { |v| parse_ignore(v) }
+          else             [] of Int32
+          end
+        end
+
+        # Checks `X-Elastic-Product` on the first successful response. Enabled when
+        # `:compatibility_version` is set, or with `:verify_product => 1`; disable
+        # with `:verify_product => 0`.
+        private def verify_product(result : HTTP::Client::Response)
+          return if @product_verified || !(200..299).includes?(result.status_code)
+
+          setting = @settings[:verify_product]?
+          enabled = setting.nil? ? !@settings[:compatibility_version]?.nil? : !{0, "0", "false"}.includes?(setting)
+
+          if enabled && result.headers["X-Elastic-Product"]? != "Elasticsearch"
+            raise Elasticsearch::UnsupportedProductError.new
+          end
+
+          @product_verified = true
+        end
+
+        # Methods that are safe to replay after a broken pooled connection.
+        IDEMPOTENT_METHODS = ["GET", "HEAD", "PUT", "DELETE"]
+
+        # Runs one request on a pooled connection. A reused connection that turns
+        # out to be broken (e.g. closed by the server while idle) is discarded and
+        # an idempotent request is retried once on a fresh connection. Timeouts
+        # are raised as `IO::TimeoutError` without a retry. The lease is always
+        # released: checked in after success, discarded on any exception.
+        #
+        # A per-request `:request_timeout` runs on its own connection instead: the
+        # socket only picks its timeouts up when it is opened, so the override would
+        # not apply to a reused pooled connection, and a pooled one must not keep it.
+        # That connection is opened with the timeout and always closed afterwards.
+        private def exchange(method : String, target : String, headers, body, request_timeout : Float64?) : HTTP::Client::Response
+          if request_timeout
+            client = pool.new_client(request_timeout)
+            begin
+              return client.exec(method, target, headers, body)
+            ensure
+              client.close
+            end
+          end
+
+          lease = pool.checkout
+          begin
+            response = attempt(lease, method, target, headers, body)
+          rescue ex : IO::Error
+            raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh || !IDEMPOTENT_METHODS.includes?(method)
+            lease = pool.checkout
+            response = attempt(lease, method, target, headers, body)
+          end
+          pool.checkin(lease)
+          response
+        end
+
+        # Performs the request on the lease; on any exception the lease is
+        # discarded (never leaked) and the exception re-raised.
+        private def attempt(lease, method, target, headers, body)
+          lease.client.exec(method, target, headers, body)
+        rescue ex
+          pool.discard(lease)
+          raise ex
         end
       end
     end

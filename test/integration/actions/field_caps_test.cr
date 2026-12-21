@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
 
         Spec.after_each do
-          subject.indices.delete({:index => "test_field_caps"})
+          subject.indices.delete({:index => "test_field_caps", :ignore => 404})
         end
 
         it "gets field capabilities" do

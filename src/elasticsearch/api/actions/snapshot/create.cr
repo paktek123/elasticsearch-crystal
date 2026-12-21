@@ -37,7 +37,6 @@ module Elasticsearch
 
           method = "PUT"
           path = Utils.__pathify("_snapshot", Utils.__escape(repository.as(String)), Utils.__escape(snapshot.as(String)))
-          arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           if arguments.has_key? :body
             body = arguments[:body]

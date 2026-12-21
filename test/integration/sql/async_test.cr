@@ -1,0 +1,46 @@
+require "../../spec_helper"
+
+module Elasticsearch
+  module Test
+    class SQLAsyncTest
+      include Spec
+
+      context "SQL: Async submit/get/status/delete: " do
+        subject = Elasticsearch::Test.client
+
+        Spec.before_each do
+          subject.indices.delete({:index => "sql_test"}) rescue nil
+          subject.indices.create({:index => "sql_test"})
+          subject.index({:index => "sql_test", :type => "_doc", :id => "1", :body => {"name" => "a", "n" => 1}})
+          subject.index({:index => "sql_test", :type => "_doc", :id => "2", :body => {"name" => "b", "n" => 2}})
+          subject.index({:index => "sql_test", :type => "_doc", :id => "3", :body => {"name" => "c", "n" => 3}})
+          subject.indices.refresh({:index => "sql_test"})
+        end
+
+        it "submits, gets, checks status of and deletes an async search" do
+          submitted = subject.sql.query({:body => {"query" => "SELECT name FROM sql_test",
+                                                   "wait_for_completion_timeout" => "0ms",
+                                                   "keep_on_completion" => true}}).as(JSON::Any)
+          id = submitted["id"].as_s
+
+          status = subject.sql.get_async_status({:id => id}).as(JSON::Any)
+          status["id"].as_s.should eq id
+
+          # wait until the search completes
+          10.times do
+            break unless subject.sql.get_async_status({:id => id}).as(JSON::Any)["is_running"].as_bool
+            sleep 200.milliseconds
+          end
+
+          subject.sql.get_async_status({:id => id}).as(JSON::Any)["is_running"].as_bool.should be_false
+
+          result = subject.sql.get_async({:id => id}).as(JSON::Any)
+          result["rows"].as_a.size.should eq 3
+
+          deleted = subject.sql.delete_async({:id => id}).as(JSON::Any)
+          deleted["acknowledged"].as_bool.should be_true
+        end
+      end
+    end
+  end
+end

@@ -77,6 +77,28 @@ describe "Client#with_options" do
     end
   end
 
+  it "header merging is case-insensitive across children" do
+    WithOptionsSpec.with_server do |port, seen|
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :headers => {"x-team" => "a"}})
+      child = client.with_options(headers: {"X-Team" => "b"}).with_options(headers: {"x-team" => "c"})
+      child.cat.health
+      seen.headers.last.get("X-Team").should eq ["c"]
+    end
+  end
+
+  it "applies options to features and migration namespaces of the child" do
+    WithOptionsSpec.with_server do |port, seen|
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+      client.features.get_features
+      client.migration.get_feature_upgrade_status
+      child = client.with_options(headers: {"X-Team" => "search"})
+      child.features.get_features
+      seen.headers.last["X-Team"].should eq "search"
+      child.migration.get_feature_upgrade_status
+      seen.headers.last["X-Team"].should eq "search"
+    end
+  end
+
   it "works on a subclass that defines its own initialize" do
     WithOptionsSpec.with_server do |port, seen|
       client = WithOptionsSpec::SubClient.new({:host => "127.0.0.1", :port => port})
@@ -91,7 +113,7 @@ describe "Client#with_options" do
     WithOptionsSpec.with_server(delay: 3.seconds) do |port, _|
       client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
       child = client.with_options(request_timeout: 1)
-      expect_raises(IO::TimeoutError) { child.cat.health }
+      expect_raises(Elasticsearch::ConnectionTimeout) { child.cat.health }
     end
   end
 
@@ -135,9 +157,23 @@ describe "Client#with_options" do
       end
     end
 
+    it "replaces an Authorization header inherited through the parent's :headers" do
+      WithOptionsSpec.with_server do |port, seen|
+        client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :allow_insecure_auth => true, :headers => {"authorization" => "Basic parent", "X-Keep" => "1"}})
+        client.with_options(api_key: "abc123").cat.health
+        seen.headers.last.get("Authorization").should eq ["ApiKey abc123"]
+        seen.headers.last["X-Keep"].should eq "1"
+      end
+    end
+
+    it "refuses api_key together with an Authorization header in the same call" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1, :scheme => "https"})
+      expect_raises(ArgumentError, /not both/) { client.with_options(api_key: "abc123", headers: {"Authorization" => "Basic zzz"}) }
+    end
+
     it "never appears in inspect or to_s output" do
       client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 9200, :allow_insecure_auth => true})
-      child = client.with_options(api_key: "abc123", headers: {"Authorization" => "Basic zzz"})
+      child = client.with_options(api_key: "abc123").with_options(headers: {"Authorization" => "Basic zzz"})
       child.inspect.should_not contain("abc123")
       child.to_s.should_not contain("abc123")
       child.inspect.should_not contain("zzz")

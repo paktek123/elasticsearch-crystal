@@ -1,3 +1,4 @@
+require "html"
 require "uri"
 
 module Elasticsearch
@@ -30,6 +31,97 @@ module Elasticsearch
           end
           URI.encode_www_form(name, space_to_plus: false).gsub("%2A", "*")
         end.join(",")
+      end
+
+      # Percent-encode a single URL path segment (`/`, `?`, `#`, `%` and spaces included).
+      # `*` is kept literal so index patterns still work.
+      #
+      # @example
+      #     __encode_segment("a/b?c") # => "a%2Fb%3Fc"
+      #
+      # @api private
+      def __encode_segment(string)
+        if string.to_s == "." || string.to_s == ".."
+          raise ArgumentError.new("Invalid name: '.' and '..' are not allowed")
+        end
+        URI.encode_www_form(string.to_s, space_to_plus: false).gsub("%2A", "*")
+      end
+
+      # Like `__encode_segment` for a name or an array of names; returns a comma-separated list.
+      #
+      # @api private
+      def __encode_segment_list(value)
+        case value
+        when Array then value.map { |v| __encode_segment(v) }.join(",")
+        else            __encode_segment(value)
+        end
+      end
+
+      # Encode a single index or target name for use in the URL path. Raises
+      # ArgumentError for empty names, lists and wildcards (`,`, `*`, `_all`).
+      #
+      # @api private
+      def __single_name(value, argument : String) : String
+        name = value.to_s
+        if name.empty? || name == "_all" || name.includes?(',') || name.includes?('*')
+          raise ArgumentError.new("Argument '#{argument}' must be a single concrete name, not a list or wildcard")
+        end
+        __path_segment(name)
+      end
+
+      # Encode a comma-separated string or an array of names, one path segment
+      # per name. With `wildcards: false`, `*` and `_all` raise ArgumentError.
+      #
+      # @api private
+      def __name_list(value, argument : String, wildcards : Bool = true) : String
+        names = value.is_a?(Array) ? value.map(&.to_s) : value.to_s.split(',')
+        names = names.map(&.strip).reject(&.empty?)
+        raise ArgumentError.new("Argument '#{argument}' must not be empty") if names.empty?
+        if !wildcards && names.any? { |n| n == "_all" || n.includes?('*') }
+          raise ArgumentError.new("Argument '#{argument}' must list concrete names, not wildcards or _all")
+        end
+        names.map { |n| __path_segment(n) }.join(',')
+      end
+
+      # Validate and join a required URL path list (a String, a comma-separated
+      # String or an Array of Strings). Raises ArgumentError when the value is
+      # missing, blank, or contains characters that would change the request
+      # target (`/ ? # %`) or a `.`/`..` segment, so a request can never fall
+      # through to a different endpoint.
+      #
+      # @api private
+      def __required_path_list(value, name : String)
+        items = [] of String
+        case value
+        when Array
+          value.each { |e| items.concat(e.to_s.split(',')) }
+        when Nil
+        else
+          items.concat(value.to_s.split(','))
+        end
+        items = items.map(&.strip)
+        if items.empty? || items.any?(&.empty?)
+          raise ArgumentError.new("Required argument '#{name}' missing")
+        end
+        if items.any? { |e| e == "." || e == ".." || e.each_char.any? { |c| "/?#%".includes?(c) } }
+          raise ArgumentError.new("Invalid value for '#{name}': must not contain / ? # % or be . or ..")
+        end
+        items.map { |e| __escape(e) }.join(',')
+      end
+
+      # Percent-encode a single path segment (a script or template id), so that
+      # characters such as `/`, `?`, `#` and spaces cannot change the request path.
+      # `.` and `..` are rejected because they would be resolved as path traversal.
+      #
+      # @example
+      #     __path_segment('foo/bar') # => 'foo%2Fbar'
+      #
+      # @api private
+      def __path_segment(string)
+        if string.to_s == "." || string.to_s == ".."
+          raise ArgumentError.new("Invalid id: '.' and '..' are not allowed")
+        end
+        URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
       # Create a "list" of values from arguments, ignoring nil values and encoding special characters.
@@ -66,13 +158,9 @@ module Elasticsearch
       end
 
       def __sort_booleans(arg_hash)
-        new_hash = {} of Symbol => String | Bool | Array(String)
+        new_hash = {} of Symbol => String | Bool | Int32 | Array(String) | Array(Int32)
         arg_hash.each do |k, v|
-          if !!v == v
-            new_hash[k] = ""
-          else
-            new_hash[k] = v
-          end
+          new_hash[k] = v
         end
         # puts "THIS IS THE NEW HASH #{new_hash}"
         new_hash
@@ -113,50 +201,97 @@ module Elasticsearch
       end
 
       # Convert an array of payloads into Elasticsearch `header\ndata` format
+      BULK_OPERATIONS = %w(index create delete update)
+
+      # Convert a bulk payload into the newline-delimited JSON (NDJSON) format
+      # expected by the `_bulk` endpoint: one JSON document per line, terminated by "\n".
       #
-      # Supports various different formats of the payload: Array of Strings, Header/Data pairs,
-      # or the conveniency "combined" format where data is passed along with the header
-      # in a single item.
+      # Supports three input shapes:
+      #
+      # * a pre-serialised `String`, sent unchanged (a trailing newline is appended if missing)
+      # * an `Array` of action and source items; each item is JSON-encoded onto its own line
+      #   (items that are `String`s must be single-line JSON; they are re-serialised, and embedded
+      #   newlines raise `ArgumentError`, so pretty-printed JSON must be compacted first; number formatting may change,
+      #   e.g. `1e2` becomes `100.0`).
+      #   The item following an action line is always treated as its source document.
+      # * the "combined" format, where the source is passed along with the action
+      #   in a `data` key, and is split onto its own line
       #
       #     Elasticsearch::API::Utils.__bulkify [
-      #       { :index =>  { :_index => 'myindexA', :_type => 'mytype', :_id => '1', :data => { :title => 'Test' } } },
-      #       { :update => { :_index => 'myindexB', :_type => 'mytype', :_id => '2', :data => { :doc => { :title => 'Update' } } } }
+      #       { "index" =>  { "_index" => "myindexA", "_id" => "1", "data" => { "title" => "Test" } } },
+      #       { "update" => { "_index" => "myindexB", "_id" => "2", "data" => { "doc" => { "title" => "Update" } } } },
       #     ]
       #
-      #     # => {"index":{"_index":"myindexA","_type":"mytype","_id":"1"}}
+      #     # => {"index":{"_index":"myindexA","_id":"1"}}
       #     # => {"title":"Test"}
-      #     # => {"update":{"_index":"myindexB","_type":"mytype","_id":"2"}}
+      #     # => {"update":{"_index":"myindexB","_id":"2"}}
       #     # => {"doc":{"title":"Update"}}
       #
-      def __bulkify(payload)
-        operations = %w[index create delete update]
+      def __bulkify(payload : String) : String
+        return payload if payload.empty? || payload.ends_with?('\n')
+        payload + "\n"
+      end
 
-        case
-        # Hashes with `:data`
-        when payload.any? { |d| d.is_a?(Hash) && d.values.first.is_a?(Hash) && operations.includes?(d.keys.first.to_s) && (d.values.first[:data] || d.values.first["data"]) }
-          payload = payload
-            .inject([] of String) do |sum, item|
-              operation, meta = item.to_a.first
-              meta = meta.clone
-              data = meta.delete(:data) || meta.delete("data")
+      def __bulkify(payload : Array) : String
+        lines = [] of String
+        # Position tracking: the item that follows a plain action line is always
+        # a source document and is never interpreted as an action.
+        expect_source = false
 
-              sum << {operation => meta}
-              sum << data if data
-              sum
+        payload.each do |item|
+          any = if item.is_a?(String)
+                  line = item.chomp
+                  if line.includes?('\n') || line.includes?('\r')
+                    raise ArgumentError.new("bulk items given as Strings must be single-line JSON (no embedded newlines)")
+                  end
+                  JSON.parse(line)
+                else
+                  JSON.parse(item.to_json)
+                end
+
+          if expect_source
+            lines << any.to_json
+            expect_source = false
+            next
+          end
+
+          operation = any.as_h?.try(&.first?)
+
+          if operation && BULK_OPERATIONS.includes?(operation[0]) &&
+             (meta = operation[1].as_h?) && meta.has_key?("data")
+            meta = meta.dup
+            data = meta.delete("data")
+            lines << {operation[0] => JSON::Any.new(meta)}.to_json
+            # A null source would leave the action line without a document, so the next
+            # action would be read as its source (bulk injection). Reject it instead.
+            if data.nil? || data.raw.nil?
+              raise ArgumentError.new("bulk source for #{operation[0]} must not be null")
             end
-            .map { |item| Elasticsearch::API.serializer.dump(item) }
-          payload << "" unless payload.empty?
-
-          # Array of strings
-        when payload.all? { |d| d.is_a? String }
-          payload << ""
-          # Header/Data pairs
-        else
-          payload = payload.map { |item| Elasticsearch::API.serializer.dump(item) }
-          payload << ""
+            lines << data.to_json
+          else
+            lines << any.to_json
+            expect_source = !!(operation && BULK_OPERATIONS.includes?(operation[0]) && operation[0] != "delete")
+          end
         end
 
-        payload = payload.join("\n")
+        lines.empty? ? "" : lines.join("\n") + "\n"
+      end
+
+      # Serialise a list of header/body items into an NDJSON string (one JSON document
+      # per line, terminated by a trailing newline), as required by `_msearch`.
+      # Items that are already Strings are assumed to be serialised and used as is.
+      #
+      # @api private
+      def __ndjson(payload)
+        return (payload.ends_with?("\n") ? payload : payload + "\n") if payload.is_a?(String)
+        lines = payload.map do |item|
+          next item.to_json unless item.is_a?(String)
+          # A String item is one NDJSON line: an embedded newline would inject extra lines.
+          line = item.chomp
+          raise ArgumentError.new("NDJSON String items must not contain newlines") if line.includes?('\n')
+          line
+        end
+        lines.join("\n") + "\n"
       end
 
       # Validates the argument Hash against common and valid API parameters
@@ -205,6 +340,7 @@ module Elasticsearch
       private def __extract_params(arguments, params = [] of Symbol, exclude = [] of Symbol) # : Hash(Symbol, String | Bool)
         # result = {} of Symbol | Char => Char | String | Bool | Array(String)
 
+        action_params = params - exclude
         params += Elasticsearch::API::Common::Constants::COMMON_QUERY_PARAMS + Elasticsearch::API::Common::Constants::COMMON_PARAMS
         params -= exclude
         # puts "extract_params: args are #{arguments}, checking against #{params}"
@@ -224,7 +360,14 @@ module Elasticsearch
         # result = result.map { |k,v| v.is_a?(Array) ? Hash.new(k, __listify(v, options)) : Hash.new(k,v)  }] # Listify Arrays
         # result
         # puts "THIS IS WHAT EXTRACT PARAMS LEFT ME #{arguments}, removing #{exclude}"
-        arguments
+        # COMMON_PARAMS (path parts, :body, ...) are only validated; they must not be
+        # sent as query parameters. :opaque_id stays so that the transport can turn it
+        # into the X-Opaque-Id header, and :ignore stays so that the transport can apply
+        # it to the response (it is never sent to Elasticsearch).
+        arguments.reject do |k, _v|
+          k != :opaque_id && k != :ignore && !action_params.includes?(k) &&
+            Elasticsearch::API::Common::Constants::COMMON_PARAMS.includes?(k)
+        end
         # result
       end
 
@@ -250,23 +393,6 @@ module Elasticsearch
 
         arguments.delete_if { |k, v| valid_parts.includes? k }
         return parts
-      end
-
-      # Calls given block, rescuing from any exceptions. Returns `false`
-      # if exception contains NotFound/404 in its class name or message, else re-raises exception.
-      #
-      # @yield [block] A block of code to be executed with exception handling.
-      #
-      # @api private
-      #
-      def __rescue_from_not_found(&block)
-        yield
-      rescue e : Exception
-        if e.class.to_s =~ /NotFound/ || e.message =~ /Not\s*Found|404/i
-          false
-        else
-          raise e
-        end
       end
 
       private def __report_unsupported_parameters(arguments, params = [] of String)

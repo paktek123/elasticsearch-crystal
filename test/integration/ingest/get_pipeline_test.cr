@@ -9,7 +9,7 @@ module Elasticsearch
         subject = Elasticsearch::Test.client
 
         Spec.after_each do
-          subject.ingest.delete_pipeline({:id => "test"})
+          subject.ingest.delete_pipeline({:id => "test", :ignore => 404})
         end
 
         it "Delete a pipeline" do
