@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `with_options` returns a child client that applies `headers`, `request_timeout`, `opaque_id` and `api_key` to every request, including through its namespaces; the parent is not modified. `api_key` replaces client-level credentials; over plain `http`, `api_key` and an `Authorization` header are refused unless the client has `:allow_insecure_auth => true`. `api_key` also replaces an `Authorization` header inherited through `:headers` (and cannot be combined with one in the same call); header names merge case-insensitively.
 - Added bulk helper (`Elasticsearch::Helpers::BulkIndexer`) with chunking by count and bytes, per-item error reporting and 429 retry with exponential backoff.
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 - `license` namespace: `get`, `post`, `delete`, `get_basic_status`, `get_trial_status`, `post_start_basic`, `post_start_trial`.

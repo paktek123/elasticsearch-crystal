@@ -125,6 +125,90 @@ module Elasticsearch
           inspect(io)
         end
 
+        # Returns a lightweight child client of the same class that shares this client's
+        # settings and applies the given options to every request, including those made
+        # through its namespaces. Child headers are merged over this client's `:headers`
+        # setting; this client is not modified.
+        #
+        #     child = client.with_options(headers: {"X-Team" => "search"}, request_timeout: 5)
+        #     child.indices.create({:index => "test_index"})
+        #
+        # `request_timeout` (seconds or a `Time::Span`, rounded up to whole seconds) applies to
+        # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request. `api_key` is
+        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials. Over
+        # plain `http`, `api_key` and an `Authorization` entry in `headers` are refused unless the
+        # client was built with `:allow_insecure_auth => true`.
+        def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil)
+          child_settings = Settings.new
+          @settings.each { |k, v| child_settings[k] = v }
+
+          # Header names are case-insensitive: a child entry replaces any inherited entry
+          # with the same name, whatever its case.
+          inherited = {} of String => String
+          if existing = @settings[:headers]?
+            existing.as(Hash(String, String)).each { |k, v| inherited[k] = v }
+          end
+
+          if headers
+            if authorization_header?(headers) && !@config.https? && !@config.allow_insecure_auth?
+              raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
+            end
+            if api_key && authorization_header?(headers)
+              raise ArgumentError.new("Pass either api_key or an Authorization header, not both")
+            end
+            headers.each do |name, value|
+              inherited.reject! { |k, _| k.downcase == name.downcase }
+              inherited[name] = value
+            end
+          end
+
+          if api_key
+            # api_key replaces every client-level credential, including an Authorization
+            # header inherited through :headers.
+            inherited.reject! { |k, _| k.downcase == "authorization" }
+            # Replaces any client-level credentials; the https/allow_insecure_auth
+            # policy is enforced when the child is built.
+            # Keep the parent's effective scheme: adding a credential must not silently switch to https.
+            child_settings[:scheme] = @config.scheme unless child_settings[:scheme]? || child_settings[:cloud_id]?
+            child_settings.delete(:api_key_id)
+            child_settings.delete(:bearer_token)
+            child_settings.delete(:user)
+            child_settings.delete(:password)
+            child_settings[:api_key] = api_key
+          end
+
+          # Never share the parent's headers Hash with the child.
+          child_settings[:headers] = inherited unless inherited.empty? && !@settings.has_key?(:headers)
+
+          case request_timeout
+          when Time::Span then child_settings[:request_timeout] = Math.max(1, request_timeout.total_seconds.ceil.to_i)
+          when Number     then child_settings[:request_timeout] = Math.max(1, request_timeout.ceil.to_i)
+          end
+          child_settings[:opaque_id] = opaque_id if opaque_id
+
+          child = self.dup
+          child.apply_child_settings(child_settings)
+          child
+        end
+
+        protected def apply_child_settings(settings : Settings) : Nil
+          @config = Config.new(settings) # validates the settings
+          @settings = settings
+          @authorization = Elasticsearch::API::Auth.authorization_header(settings)
+          # The child opens its own connections (lazily) with its own timeouts; close it
+          # with `close` like any client. It never shares the parent's pool.
+          @pool = nil
+          reset_namespaces
+        end
+
+        private def authorization_header?(headers : Hash(String, String)) : Bool
+          headers.keys.any? { |name| name.downcase == "authorization" }
+        end
+
+        # Overridden by the top-level client to drop memoized namespace clients.
+        protected def reset_namespaces : Nil
+        end
+
         # Closes all pooled connections. The client can not be used afterwards.
         def close : Nil
           close_pool
@@ -254,6 +338,8 @@ module Elasticsearch
             next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
             query_params[k.to_s] = v.to_s
           end
+
+          opaque_id ||= @settings[:opaque_id]?.try(&.to_s)
 
           # msearch passes its NDJSON as a String with `Content-Type: application/x-ndjson`,
           # so the header counts as well as the `ndjson` flag.
