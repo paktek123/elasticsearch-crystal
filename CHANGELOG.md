@@ -88,6 +88,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- CI integration matrix now runs Elasticsearch 8.19.26, 9.4.10, 9.5.8 and 9.6.0. README gains a Compatibility section.
 - CI: added a non-blocking `crystal: nightly` build job, and the compile step now uses `--error-on-warnings` on Crystal `latest` and nightly (the `1.0.0` job keeps a plain compile).
 - `Elasticsearch::API::Client` now builds all of its namespace clients (`async_search`, `cat`, `cluster`, `eql`, `esql`, `features`, `ilm`, `indices`, `inference`, `ingest`, `license`, `migration`, `nodes`, `security`, `snapshot`, `sql`, `tasks`, `xpack`) eagerly in `initialize` instead of lazily memoizing them. `Client#close` now closes all of them.
 - Settings are deep-copied on construction (nested hashes such as `:headers` included), so changing the caller's hash afterwards does not affect a shared client.

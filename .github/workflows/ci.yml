@@ -66,8 +66,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Policy: latest patch of 8.19 plus the two newest 9.x minors.
-        es: ["8.19.26", "9.5.7", "9.6.0"]
+        # Policy: latest patch of 8.19 plus every maintained 9.x minor (9.4 to 9.6).
+        es: ["8.19.26", "9.4.10", "9.5.8", "9.6.0"]
     services:
       elasticsearch:
         image: docker.elastic.co/elasticsearch/elasticsearch:${{ matrix.es }}
