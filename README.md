@@ -576,6 +576,10 @@ client.list_reindex({:detailed => "true"})
 client.cancel_reindex({:task_id => "node_id:123"})
 ```
 
+## Thread safety
+
+A single `Elasticsearch::API::Client` may be shared across fibers and threads (including `Fiber::ExecutionContext::Parallel` on Crystal 1.22+). Namespace clients are created in `initialize` and settings are deep-copied on construction (nested hashes such as `:headers` included), so changing your hash afterwards does not affect the client. `client.settings` returns a redacted copy.
+
 ## Roadmap
 
 Right now this although covers most of the Elasticsearch API, still lacks certain functionality. The next features will be driven by community demand.

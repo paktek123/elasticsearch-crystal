@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `indices.get_data_lifecycle_stats`.
 - `cluster.remote_info`, `cluster.info`, `cluster.post_voting_config_exclusions`,
   `cluster.delete_voting_config_exclusions`, `nodes.reload_secure_settings` and `nodes.usage` (#56).
+- Unit specs in `test/unit/client_concurrency_test.cr` for shared-client behaviour, plus `make unit-test-mt`, which runs the unit specs with `-Dpreview_mt -Dexecution_context`.
 - Test harness: `ES_CRYSTAL_TEST_URL` configuration, `Elasticsearch::Test.client` shared helper, `wait_for_cluster` before the suite, `wipe_cluster` after each spec and `es_version` / `skip_unless_es` version gates (#65). The wipe refuses non-local clusters unless `ES_TEST_ALLOW_REMOTE=1`, keeps built-in stack templates, and fails loudly on unexpected responses
 - `sql` namespace: `client.sql.query`, `clear_cursor`, `translate`, `get_async`, `get_async_status` and `delete_async`. Non-JSON formats (csv, txt, ...) return the raw response body String.
 - `field_caps` action (`GET /{index}/_field_caps`).
@@ -67,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A single client can now be shared across fibers running in parallel (e.g. `Fiber::ExecutionContext::Parallel`, Crystal 1.22+) without racing on lazy namespace client initialisation (#123).
 - PUT requests now send query parameters (previously dropped), without leaking `:body` or path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) into the query string.
 - `Utils.__escape` percent-encodes path segments (`/`, `?`, `#`, `%` and others) instead of HTML-escaping.
 - Responses without a `Content-Type` header no longer raise `KeyError`.
@@ -84,7 +86,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
-
+- `Elasticsearch::API::Client` now builds all of its namespace clients (`async_search`, `cat`, `cluster`, `eql`, `esql`, `features`, `ilm`, `indices`, `inference`, `ingest`, `license`, `migration`, `nodes`, `security`, `snapshot`, `sql`, `tasks`, `xpack`) eagerly in `initialize` instead of lazily memoizing them. `Client#close` now closes all of them.
+- Settings are deep-copied on construction (nested hashes such as `:headers` included), so changing the caller's hash afterwards does not affect a shared client.
 - Requests no longer open a new TCP connection each time; a broken reused connection is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is never replayed by the pool.
 - **Behaviour change:** 4xx/5xx responses now raise typed errors (`Elasticsearch::BadRequestError`, `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `ConflictError`, or `ApiError` for other statuses) instead of being returned as a normal result. Code that inspected the returned hash for errors must now rescue these, or pass `ignore: 404` (or an array of statuses).
 - **Behaviour change:** socket and IO failures now raise `Elasticsearch::ConnectionError` / `Elasticsearch::ConnectionTimeout` instead of `Socket::ConnectError` / `IO::TimeoutError`. `ping` returns `false` for these and for any API error (401/403/5xx).
