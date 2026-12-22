@@ -1,5 +1,5 @@
 # Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
-.PHONY: install format build unit-test unit-test-mt api-coverage run-secure-test run-test
+.PHONY: install format build unit-test unit-test-strict unit-test-mt api-coverage run-secure-test run-test
 
 install:
 	shards install
@@ -16,6 +16,9 @@ build:
 unit-test:
 	crystal spec $$(find test/unit -type f \( -name '*_test.cr' -o -name '*_spec.cr' \) | sort)
 
+# The same unit specs, failing on compiler warnings (e.g. deprecations); used on Crystal latest in CI.
+unit-test-strict:
+	crystal spec --error-on-warnings $$(find test/unit -type f \( -name '*_test.cr' -o -name '*_spec.cr' \) | sort)
 # Regenerates API_COVERAGE.md from the spec (needs network). ARGS is passed to the script,
 # e.g. make api-coverage ARGS="--branch 8.19".
 api-coverage:

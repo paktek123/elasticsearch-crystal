@@ -54,7 +54,12 @@ jobs:
         if: matrix.crystal != '1.0.0'
         run: crystal build --no-codegen --error-on-warnings src/elasticsearch/api.cr
       - name: Run unit specs
+        # Warnings differ between Crystal versions, so only fail on them with latest.
+        if: matrix.crystal != 'latest'
         run: make unit-test
+      - name: Run unit specs (warnings are errors)
+        if: matrix.crystal == 'latest'
+        run: make unit-test-strict
       - name: Run unit specs (multi-threaded, execution contexts)
         # Needs Fiber::ExecutionContext (Crystal 1.22+); the minimum-version job cannot build it.
         if: matrix.crystal == 'latest'

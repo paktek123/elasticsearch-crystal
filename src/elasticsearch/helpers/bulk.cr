@@ -100,13 +100,13 @@ module Elasticsearch
         interval = @flush_interval
         # Fixed schedule: the deadline moves only when a flush happens, not on
         # every received action.
-        deadline = interval ? Time.monotonic + interval : nil
+        deadline = interval ? now + interval : nil
         loop do
           if interval && deadline
-            remaining = deadline - Time.monotonic
+            remaining = deadline - now
             if remaining <= Time::Span.zero
               process(buffer.take, state) unless buffer.empty?
-              deadline = Time.monotonic + interval
+              deadline = now + interval
               next
             end
             timed_out = false
@@ -119,7 +119,7 @@ module Elasticsearch
             end
             if timed_out
               process(buffer.take, state) unless buffer.empty?
-              deadline = Time.monotonic + interval
+              deadline = now + interval
               next
             end
           else
@@ -128,7 +128,7 @@ module Elasticsearch
           break if action.nil?
           if flushed = add(buffer, action)
             process(flushed, state)
-            deadline = Time.monotonic + interval if interval
+            deadline = now + interval if interval
           end
         end
         process(buffer.take, state) unless buffer.empty?
@@ -160,6 +160,15 @@ module Elasticsearch
       end
 
       # Add an action to the buffer; returns a full chunk to send, if any.
+      # Time.monotonic is deprecated since Crystal 1.19 in favour of Time.instant.
+      private def now
+        {% if compare_versions(Crystal::VERSION, "1.19.0") >= 0 %}
+          Time.instant
+        {% else %}
+          Time.monotonic
+        {% end %}
+      end
+
       private def add(buffer : Buffer, action : BulkAction) : Chunk?
         line = serialize(action)
         flushed = nil
