@@ -39,9 +39,9 @@ module Elasticsearch
         # @option arguments [List] :s Comma-separated list of column names or column aliases to sort by
         # @option arguments [String] :format The output format. Options: 'text', 'json'; default: 'text'
         # @option arguments [Boolean] :help Return information about headers
-        # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node
-        #                                    (default: false)
-        # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [Boolean] :active_only Only include shard recoveries that have not yet completed (default: false)
+        # @option arguments [Boolean] :detailed Include detailed information about shard recoveries (default: false)
+        # @option arguments [String] :time The unit used to display time values (e.g. ms, s, m, h)
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/cat-recovery.html
         #

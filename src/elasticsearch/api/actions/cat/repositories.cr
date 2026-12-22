@@ -17,6 +17,9 @@ module Elasticsearch
         # @option arguments [Boolean] :help Return help information
         # @option arguments [Boolean] :v Verbose mode. Display column headers
         # @option arguments [List] :s Comma-separated list of column names or column aliases to sort by
+        # @option arguments [String] :bytes The unit used to display byte values (e.g. b, kb, mb, gb)
+        # @option arguments [Boolean] :local Compute the list of selected nodes from the local cluster state instead of the master node's (default: false)
+        # @option arguments [String] :time The unit used to display time values (e.g. ms, s, m, h)
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cat-repositories.html
         #

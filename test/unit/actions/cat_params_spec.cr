@@ -53,4 +53,34 @@ describe "Cat request params (fake transport)" do
     client.cat.thread_pool({:thread_pool_patterns => "write,search"})
     client.recorder.last.path.should eq "_cat/thread_pool/write,search"
   end
+
+  it "accepts a list for the index, name and thread_pool_patterns path parts" do
+    client.cat.segments({:index => ["a", "b"]})
+    client.recorder.last.path.should eq "_cat/segments/a,b"
+
+    client.cat.templates({:name => ["logs-*", "metrics-*"]})
+    client.recorder.last.path.should eq "_cat/templates/logs-%2A,metrics-%2A"
+
+    client.cat.thread_pool({:thread_pool_patterns => ["write", "search"]})
+    client.recorder.last.path.should eq "_cat/thread_pool/write,search"
+  end
+
+  it "keeps the unfiltered paths when no path part is given" do
+    client.cat.segments
+    client.recorder.last.path.should eq "_cat/segments"
+    client.cat.templates
+    client.recorder.last.path.should eq "_cat/templates"
+    client.cat.thread_pool
+    client.recorder.last.path.should eq "_cat/thread_pool"
+  end
+
+  it "thread_pool rejects the removed full_id and size params" do
+    expect_raises(ArgumentError) { client.cat.thread_pool({:size => "k"}) }
+    expect_raises(ArgumentError) { client.cat.thread_pool({:full_id => true}) }
+  end
+
+  it "aliases still accepts local for Elasticsearch 8.x" do
+    client.cat.aliases({:local => true})
+    client.recorder.last.params["local"].should eq "true"
+  end
 end

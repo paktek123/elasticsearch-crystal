@@ -114,7 +114,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Legacy `indices.put_template` family (`/_template`) is deprecated by Elasticsearch in favour of composable templates.
 
 ### Removed
-- **Breaking:** cat params that are not in the 9.6 spec now raise `ArgumentError`: `local` on `cat.aliases`, `cat.count`, `cat.fielddata`, `cat.health`, `cat.indices`, `cat.nodes`, `cat.recovery` and `cat.shards`; `master_timeout` on `cat.count`, `cat.fielddata`, `cat.health` and `cat.recovery`; `node_id`, `parent_node` and `parent_task` on `cat.tasks` (use `nodes` and `parent_task_id`); `full_id` and `size` on `cat.thread_pool`.
 
 **BREAKING:** removes public methods (list below). The next release must be a minor version bump.
 
@@ -134,3 +133,4 @@ APIs that no longer exist in Elasticsearch 8/9 have been removed:
 - `indices.exists_type` (removed in 8.0). No replacement.
 - `indices.get_aliases`: the per-index `/{index}/_aliases` route is gone and is not in the 8/9 spec. Use `indices.get_alias`.
 - `nodes.shutdown` (removed in 2.0; Elasticsearch now has a separate node shutdown API). No replacement.
+- **Breaking:** cat params that are not in the 9.6 spec now raise `ArgumentError`: `local` on `cat.count`, `cat.fielddata`, `cat.health`, `cat.indices`, `cat.nodes`, `cat.recovery` and `cat.shards`; `master_timeout` on `cat.count`, `cat.fielddata`, `cat.health` and `cat.recovery`; `node_id`, `parent_node` and `parent_task` on `cat.tasks` (use `nodes` and `parent_task_id`); `full_id` and `size` on `cat.thread_pool`. `local` stays accepted on `cat.aliases` because Elasticsearch 8.19 still supports it (8.x only, removed in 9.0).
