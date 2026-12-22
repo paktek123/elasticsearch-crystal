@@ -89,6 +89,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
+- `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.templates` and `cat.thread_pool` build `name` / `thread_pool_patterns` into the path.
 
 - CI integration matrix now runs Elasticsearch 8.19.26, 9.4.10, 9.5.8 and 9.6.0. README gains a Compatibility section.
 - CI: added a non-blocking `crystal: nightly` build job, and the compile step now uses `--error-on-warnings` on Crystal `latest` and nightly (the `1.0.0` job keeps a plain compile).
@@ -138,3 +139,4 @@ APIs that no longer exist in Elasticsearch 8/9 have been removed:
 - `indices.exists_type` (removed in 8.0). No replacement.
 - `indices.get_aliases`: the per-index `/{index}/_aliases` route is gone and is not in the 8/9 spec. Use `indices.get_alias`.
 - `nodes.shutdown` (removed in 2.0; Elasticsearch now has a separate node shutdown API). No replacement.
+- **Breaking:** cat params that are not in the 9.6 spec now raise `ArgumentError`: `local` on `cat.count`, `cat.fielddata`, `cat.health`, `cat.indices`, `cat.nodes`, `cat.recovery` and `cat.shards`; `master_timeout` on `cat.count`, `cat.fielddata`, `cat.health` and `cat.recovery`; `node_id`, `parent_node` and `parent_task` on `cat.tasks` (use `nodes` and `parent_task_id`); `full_id` and `size` on `cat.thread_pool`. `local` stays accepted on `cat.aliases` because Elasticsearch 8.19 still supports it (8.x only, removed in 9.0).

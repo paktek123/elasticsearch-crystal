@@ -12,12 +12,13 @@ module Elasticsearch
         # @option arguments [Boolean] :help Return help information
         # @option arguments [Boolean] :v Verbose mode. Display column headers
         # @option arguments [List] :s Comma-separated list of column names or column aliases to sort by
+        # @option arguments [String] :bytes The unit used to display byte values (e.g. b, kb, mb, gb)
+        # @option arguments [String] :time The unit used to display time values (e.g. ms, s, m, h)
         #
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/cat-templates.html
         #
         def templates(arguments = {} of Symbol => String)
           valid_params = [
-            :name,
             :format,
             :local,
             :master_timeout,
@@ -25,11 +26,15 @@ module Elasticsearch
             :help,
             :v,
             :s,
+            :bytes,
+            :time,
           ]
+          name = arguments.delete(:name) || ""
+
           method = "GET"
           # The name filter is part of the path: GET _cat/templates/{name}
-          path = arguments.has_key?(:name) ? "_cat/templates/#{arguments[:name]}" : "_cat/templates"
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:name]
+          path = Utils.__pathify "_cat/templates", Utils.__listify(name)
+          params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
           perform_request(method, path, params, body).body

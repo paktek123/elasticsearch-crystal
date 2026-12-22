@@ -30,21 +30,24 @@ module Elasticsearch
         # @option arguments [List] :s Comma-separated list of column names or column aliases to sort by
         # @option arguments [String] :format The output format. Options: 'text', 'json'; default: 'text'
         # @option arguments [Boolean] :help Return information about headers
-        # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node
-        #                                    (default: false)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [String] :bytes The unit used to display byte values (e.g. b, kb, mb, gb)
+        # @option arguments [Boolean] :include_unloaded_segments If true, include information from segments that are not loaded into memory (default: false)
+        # @option arguments [String] :time The unit used to display time values (e.g. ms, s, m, h)
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/cat-nodes.html
         #
         def nodes(arguments = {} of Symbol => String)
           valid_params = [
             :full_id,
-            :local,
             :master_timeout,
             :h,
             :help,
             :v,
             :s,
+            :bytes,
+            :include_unloaded_segments,
+            :time,
           ]
 
           method = "GET"

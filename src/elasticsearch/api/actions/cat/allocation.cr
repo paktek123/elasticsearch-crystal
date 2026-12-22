@@ -38,6 +38,7 @@ module Elasticsearch
         # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node
         #                                    (default: false)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [String] :time The unit used to display time values (e.g. ms, s, m, h)
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/cat-allocation.html
         #
@@ -50,6 +51,7 @@ module Elasticsearch
             :help,
             :v,
             :s,
+            :time,
           ]
 
           node_id = arguments.delete(:node_id) || ""

@@ -139,26 +139,26 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| aliases | `bytes`, `error_trace`, `expand_wildcards`, `filter_path`, `format`, `human`, `pretty`, `time` | `local` |  |  |
-| allocation | `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` |  |  |  |
-| count | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `local`, `master_timeout` |  |  |
-| fielddata | `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `local`, `master_timeout` | `fields` |  |
-| health | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `local`, `master_timeout` |  |  |
+| aliases | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| allocation | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| count | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| fielddata | `error_trace`, `fields`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| health | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
 | help |  | `help` |  |  |
-| indices | `error_trace`, `expand_wildcards`, `filter_path`, `format`, `human`, `include_unloaded_segments`, `pretty`, `time` | `local` |  |  |
-| master | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` |  |  |  |
-| nodeattrs | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` |  |  |  |
-| nodes | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `include_unloaded_segments`, `pretty`, `time` | `local` |  |  |
-| pending_tasks | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` |  |  |  |
-| plugins | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `include_bootstrap`, `pretty`, `time` |  |  |  |
-| recovery | `active_only`, `detailed`, `error_trace`, `filter_path`, `format`, `human`, `index`, `pretty`, `time` | `local`, `master_timeout` |  |  |
-| repositories | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `local`, `pretty`, `time` |  |  |  |
-| segments | `allow_closed`, `allow_no_indices`, `error_trace`, `expand_wildcards`, `filter_path`, `format`, `human`, `ignore_throttled`, `ignore_unavailable`, `local`, `master_timeout`, `pretty`, `time` | `index` | `index` |  |
-| shards | `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `local` |  |  |
-| snapshots | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `ignore_unavailable`, `pretty`, `time` |  |  |  |
-| tasks | `bytes`, `error_trace`, `filter_path`, `human`, `nodes`, `parent_task_id`, `pretty`, `time`, `timeout`, `wait_for_completion` | `node_id`, `parent_node`, `parent_task` |  |  |
-| templates | `bytes`, `error_trace`, `filter_path`, `human`, `pretty`, `time` | `name` | `name` |  |
-| thread_pool | `bytes`, `error_trace`, `filter_path`, `format`, `human`, `pretty`, `time` | `full_id`, `size`, `thread_pool_patterns` | `thread_pool_patterns` |  |
+| indices | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| master | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| nodeattrs | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| nodes | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| pending_tasks | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| plugins | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| recovery | `error_trace`, `filter_path`, `format`, `human`, `index`, `pretty` |  |  |  |
+| repositories | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| segments | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| shards | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| snapshots | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
+| tasks | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| templates | `error_trace`, `filter_path`, `human`, `pretty` |  |  |  |
+| thread_pool | `error_trace`, `filter_path`, `format`, `human`, `pretty` |  |  |  |
 
 ## ccr
 

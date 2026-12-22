@@ -21,9 +21,6 @@ module Elasticsearch
         #
         #     puts client.cat.thread_pool h: 'host,ia,is,iq,ir,sa,ss,sq,sr', v: true
         #
-        # @option arguments [Boolean] :full_id Display the complete node ID
-        # @option arguments [String] :size The multiplier in which to display values
-        #                                  (Options: k, m, g, t, p)
         # @option arguments [List] :thread_pool_patterns A comma-separated list of regular expressions to filter
         #                                                the thread pools in the output
         # @option arguments [List] :h Comma-separated list of column names to display -- see the `help` argument
@@ -34,24 +31,27 @@ module Elasticsearch
         # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node
         #                                    (default: false)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [String] :bytes The unit used to display byte values (e.g. b, kb, mb, gb)
+        # @option arguments [String] :time The unit used to display time values (e.g. ms, s, m, h)
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/cat-thread-pool.html
         #
         def thread_pool(arguments = {} of Symbol => String)
           valid_params = [
-            :full_id,
-            :size,
             :local,
-            :thread_pool_patterns,
             :master_timeout,
             :h,
             :help,
             :v,
             :s,
+            :bytes,
+            :time,
           ]
 
+          thread_pool_patterns = arguments.delete(:thread_pool_patterns) || ""
+
           method = "GET"
-          path = "_cat/thread_pool"
+          path = Utils.__pathify "_cat/thread_pool", Utils.__listify(thread_pool_patterns)
           arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           params[:h] = Utils.__listify(params[:h].as(String)) if params.has_key?(:h)

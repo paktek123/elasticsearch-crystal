@@ -14,20 +14,38 @@ module Elasticsearch
         # @option arguments [Boolean] :help Return help information
         # @option arguments [Boolean] :v Verbose mode. Display column headers
         # @option arguments [List] :s Comma-separated list of column names or column aliases to sort by
+        # @option arguments [Boolean] :allow_closed Allow closed indices to be returned instead of raising an error (default: false)
+        # @option arguments [Boolean] :allow_no_indices Allow index expressions that resolve to no indices (default: true)
+        # @option arguments [String] :expand_wildcards The type of index that wildcard patterns can match, e.g. open,hidden
+        # @option arguments [Boolean] :ignore_throttled Ignore concrete, expanded or aliased indices when frozen (default: false)
+        # @option arguments [Boolean] :ignore_unavailable Ignore missing, closed or otherwise unavailable concrete targets (default: false)
+        # @option arguments [Boolean] :local Compute the list of selected nodes from the local cluster state instead of the master node's (default: false)
+        # @option arguments [Time] :master_timeout Period to wait for a connection to the master node (default: 30s)
+        # @option arguments [String] :time The unit used to display time values (e.g. ms, s, m, h)
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/cat-segments.html
         #
         def segments(arguments = {} of Symbol => String)
           valid_params = [
             :bytes,
-            :index,
             :h,
             :help,
             :v,
             :s,
+            :allow_closed,
+            :allow_no_indices,
+            :expand_wildcards,
+            :ignore_throttled,
+            :ignore_unavailable,
+            :local,
+            :master_timeout,
+            :time,
           ]
+          index = arguments.delete(:index) || ""
+
           method = "GET"
-          path = "_cat/segments"
+          path = Utils.__pathify "_cat/segments", Utils.__listify(index)
+          arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
