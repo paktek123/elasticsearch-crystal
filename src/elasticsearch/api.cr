@@ -86,6 +86,29 @@ module Elasticsearch
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
 
+      # Rebuilds the namespace clients from the current settings; used by `with_options`,
+      # so that a child client's namespaces carry the child's settings.
+      protected def reset_namespaces : Nil
+        @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
+        @cat = Elasticsearch::API::Cat::CatClient.new @settings
+        @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @eql = Elasticsearch::API::Eql::EqlClient.new @settings
+        @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
+        @features = Elasticsearch::API::Features::FeaturesClient.new @settings
+        @ilm = Elasticsearch::API::ILM::ILMClient.new @settings
+        @indices = Elasticsearch::API::Indices::IndicesClient.new @settings
+        @inference = Elasticsearch::API::Inference::InferenceClient.new @settings
+        @ingest = Elasticsearch::API::Ingest::IngestClient.new @settings
+        @license = Elasticsearch::API::License::LicenseClient.new @settings
+        @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
+        @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
+        @security = Elasticsearch::API::Security::SecurityClient.new @settings
+        @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
+        @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
+      end
+
       # The serializer class
       #
       def serializer

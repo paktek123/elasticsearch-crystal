@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `with_options` returns a child client that applies `headers`, `request_timeout`, `opaque_id` and `api_key` to every request, including through its namespaces; the parent is not modified. `api_key` replaces client-level credentials; over plain `http`, `api_key` and an `Authorization` header are refused unless the client has `:allow_insecure_auth => true`. `api_key` also replaces an `Authorization` header inherited through `:headers` (and cannot be combined with one in the same call); header names merge case-insensitively.
 - Added bulk helper (`Elasticsearch::Helpers::BulkIndexer`) with chunking by count and bytes, per-item error reporting and 429 retry with exponential backoff.
 - `get_reindex`, `list_reindex` and `cancel_reindex` on the top-level client for the reindex task management APIs (Elasticsearch 9.5+). `task_id` is required (blank, `.` and `..` are rejected) and percent-encoded; `wait_for_completion` and the other query params are sent.
 - `license` namespace: `get`, `post`, `delete`, `get_basic_status`, `get_trial_status`, `post_start_basic`, `post_start_trial`.
@@ -68,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Added the `make api-coverage` target that `API_COVERAGE.md` and the README refer to, regenerated the report from the 9.6 spec to remove duplicated summary rows, and added specs that fail when a namespace appears twice in the summary table.
 - A single client can now be shared across fibers running in parallel (e.g. `Fiber::ExecutionContext::Parallel`, Crystal 1.22+) without racing on lazy namespace client initialisation (#123).
 - PUT requests now send query parameters (previously dropped), without leaking `:body` or path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) into the query string.
 - `Utils.__escape` percent-encodes path segments (`/`, `?`, `#`, `%` and others) instead of HTML-escaping.
@@ -87,6 +89,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.templates` and `cat.thread_pool` build `name` / `thread_pool_patterns` into the path.
+
+- CI integration matrix now runs Elasticsearch 8.19.26, 9.4.10, 9.5.8 and 9.6.0. README gains a Compatibility section.
+- CI: added a non-blocking `crystal: nightly` build job, and the compile step now uses `--error-on-warnings` on Crystal `latest` and nightly (the `1.0.0` job keeps a plain compile).
 - `Elasticsearch::API::Client` now builds all of its namespace clients (`async_search`, `cat`, `cluster`, `eql`, `esql`, `features`, `ilm`, `indices`, `inference`, `ingest`, `license`, `migration`, `nodes`, `security`, `snapshot`, `sql`, `tasks`, `xpack`) eagerly in `initialize` instead of lazily memoizing them. `Client#close` now closes all of them.
 - Settings are deep-copied on construction (nested hashes such as `:headers` included), so changing the caller's hash afterwards does not affect a shared client.
 - Requests no longer open a new TCP connection each time; a broken reused connection is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is never replayed by the pool.
