@@ -92,6 +92,6 @@ describe ApiCoverage do
     summary = report.split(/^## /m, 2).first
     names = summary_namespaces.call(summary)
     names.should_not be_empty
-    names.group_by(&.itself).select { |_, v| v.size > 1 }.keys.should eq([] of String)
+    names.tally.select { |_, c| c > 1 }.keys.should eq([] of String)
   end
 end

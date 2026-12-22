@@ -16,12 +16,19 @@ jobs:
   build:
     name: Build (Crystal ${{ matrix.crystal }})
     runs-on: ${{ matrix.os }}
+    # A failing experimental (nightly) entry reports as successful to `needs`,
+    # so it can never fail the `CI passed` check.
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - crystal: latest
             os: ubuntu-latest
+          # Early warning for the next Crystal release; never blocks.
+          - crystal: nightly
+            os: ubuntu-latest
+            experimental: true
           # Minimum supported version; must track `crystal:` in shard.yml.
           # It needs PCRE1, which newer Ubuntu runners no longer ship.
           - crystal: "1.0.0"
@@ -40,9 +47,18 @@ jobs:
         if: matrix.crystal == 'latest'
         run: crystal tool format --check src test
       - name: Compile library
+        # Warnings differ on the minimum version, so only fail on them elsewhere.
+        if: matrix.crystal == '1.0.0'
         run: crystal build --no-codegen src/elasticsearch/api.cr
+      - name: Compile library (warnings are errors)
+        if: matrix.crystal != '1.0.0'
+        run: crystal build --no-codegen --error-on-warnings src/elasticsearch/api.cr
       - name: Run unit specs
         run: make unit-test
+      - name: Run unit specs (multi-threaded, execution contexts)
+        # Needs Fiber::ExecutionContext (Crystal 1.22+); the minimum-version job cannot build it.
+        if: matrix.crystal == 'latest'
+        run: make unit-test-mt
 
   integration:
     name: Integration (ES ${{ matrix.es }})
@@ -50,8 +66,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Policy: latest patch of 8.19 plus the two newest 9.x minors.
-        es: ["8.19.26", "9.5.7", "9.6.0"]
+        # Policy: latest patch of 8.19 plus every maintained 9.x minor (9.4 to 9.6).
+        es: ["8.19.26", "9.4.10", "9.5.8", "9.6.0"]
     services:
       elasticsearch:
         image: docker.elastic.co/elasticsearch/elasticsearch:${{ matrix.es }}

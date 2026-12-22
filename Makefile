@@ -1,5 +1,5 @@
 # Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
-.PHONY: install format build unit-test api-coverage run-secure-test run-test
+.PHONY: install format build unit-test unit-test-mt api-coverage run-secure-test run-test
 
 install:
 	shards install
@@ -20,6 +20,10 @@ unit-test:
 # e.g. make api-coverage ARGS="--branch 8.19".
 api-coverage:
 	crystal run scripts/api_coverage.cr -- $(ARGS)
+
+# The same unit specs with multi-threading and execution contexts enabled (Crystal 1.22+).
+unit-test-mt:
+	crystal spec -Dpreview_mt -Dexecution_context $$(find test/unit -type f \( -name '*_test.cr' -o -name '*_spec.cr' \) | sort)
 
 # Requires a secured cluster; runs when ELASTIC_PASSWORD is set.
 run-secure-test:
