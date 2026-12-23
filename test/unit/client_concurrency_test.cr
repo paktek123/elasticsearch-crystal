@@ -18,6 +18,16 @@ private def with_stub_server(&)
   end
 end
 
+# Fails, rather than hangs, when a request never returns.
+private def receive_in_time(done : Channel(Bool)) : Bool
+  select
+  when ok = done.receive
+    ok
+  when timeout(10.seconds)
+    raise "request did not finish within 10 seconds"
+  end
+end
+
 describe "Elasticsearch::API::Client sharing" do
   it "builds all namespace clients eagerly in initialize" do
     client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200})
@@ -109,7 +119,35 @@ describe "Elasticsearch::API::Client sharing" do
             done.send client.cat.indices.as(JSON::Any)["ok"].as_bool
           end
         end
-        n.times { done.receive.should be_true }
+        n.times { receive_in_time(done).should be_true }
+      end
+    end
+
+    it "uses one pool when parallel fibers make a fresh client's first requests" do
+      with_stub_server do |port|
+        context = Fiber::ExecutionContext::Parallel.new("es-first", 4)
+        n = 20
+        100.times do
+          client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :pool_size => 2})
+          done = Channel(Bool).new(n)
+          pools = Channel(Elasticsearch::Transport::Pool).new(n)
+          ready = Atomic(Int32).new(0)
+          n.times do
+            context.spawn do
+              # Hold each thread's first fiber until all 4 threads are running, so they race.
+              ready.add(1)
+              deadline = Time.utc + 100.milliseconds
+              while ready.get < 4 && Time.utc < deadline
+              end
+              pools.send client.cat.pool
+              done.send client.cat.indices.as(JSON::Any)["ok"].as_bool
+            end
+          end
+          first = pools.receive
+          (n - 1).times { pools.receive.should be(first) }
+          n.times { receive_in_time(done).should be_true }
+          client.close
+        end
       end
     end
   {% end %}

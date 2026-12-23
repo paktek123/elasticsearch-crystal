@@ -102,6 +102,7 @@ module Elasticsearch
 
       class Client
         @product_verified = false
+        @pool_lock = Mutex.new
         @settings : Settings
         @config : Config
 
@@ -217,21 +218,24 @@ module Elasticsearch
         # Same as `close`, under a name that no API action can shadow (`indices.close`
         # is the close-index API on the indices namespace client).
         def close_pool : Nil
-          @pool.try &.close
+          @pool_lock.synchronize { @pool }.try &.close
         end
 
         # Lazily built pool of persistent connections, see `:pool_size`,
-        # `:connect_timeout` and `:request_timeout` settings.
+        # `:connect_timeout` and `:request_timeout` settings. Built under a lock so that
+        # parallel first requests all get the same pool.
         def pool : Elasticsearch::Transport::Pool
-          # host, port and TLS come from `config`, so Cloud ID and https clients connect
-          # (and send their credentials) exactly as the unpooled transport did.
-          @pool ||= Elasticsearch::Transport::Pool.new(
-            config.host,
-            config.port,
-            (@settings[:pool_size]? || 10).to_s.to_i,
-            seconds(@settings[:connect_timeout]?),
-            seconds(@settings[:request_timeout]?),
-            config.tls_context)
+          @pool_lock.synchronize do
+            # host, port and TLS come from `config`, so Cloud ID and https clients connect
+            # (and send their credentials) exactly as the unpooled transport did.
+            @pool ||= Elasticsearch::Transport::Pool.new(
+              config.host,
+              config.port,
+              (@settings[:pool_size]? || 10).to_s.to_i,
+              seconds(@settings[:connect_timeout]?),
+              seconds(@settings[:request_timeout]?),
+              config.tls_context)
+          end
         end
 
         private def seconds(value) : Float64?
@@ -468,24 +472,26 @@ module Elasticsearch
             end
           end
 
-          lease = pool.checkout
+          # Read once: checkout, checkin and discard must act on the same pool.
+          connections = pool
+          lease = connections.checkout
           begin
-            response = attempt(lease, method, target, headers, body)
+            response = attempt(connections, lease, method, target, headers, body)
           rescue ex : IO::Error
             raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh || !IDEMPOTENT_METHODS.includes?(method)
-            lease = pool.checkout
-            response = attempt(lease, method, target, headers, body)
+            lease = connections.checkout
+            response = attempt(connections, lease, method, target, headers, body)
           end
-          pool.checkin(lease)
+          connections.checkin(lease)
           response
         end
 
         # Performs the request on the lease; on any exception the lease is
         # discarded (never leaked) and the exception re-raised.
-        private def attempt(lease, method, target, headers, body)
+        private def attempt(connections, lease, method, target, headers, body)
           lease.client.exec(method, target, headers, body)
         rescue ex
-          pool.discard(lease)
+          connections.discard(lease)
           raise ex
         end
       end

@@ -81,6 +81,13 @@ describe "Elasticsearch transport pool" do
     server.close
   end
 
+  it "rejects an invalid :pool_size with ArgumentError" do
+    [0, "many"].each do |size|
+      client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => 9200, :pool_size => size})
+      expect_raises(ArgumentError) { client.pool }
+    end
+  end
+
   it "close shuts pooled connections" do
     server, port = start_server { |ctx| json_ok(ctx) }
     client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port})
