@@ -603,7 +603,7 @@ client.cancel_reindex({:task_id => "node_id:123"})
 
 ## Thread safety
 
-A single `Elasticsearch::API::Client` may be shared across fibers and threads (including `Fiber::ExecutionContext::Parallel` on Crystal 1.22+). Namespace clients are created in `initialize` and settings are deep-copied on construction (nested hashes such as `:headers` included), so changing your hash afterwards does not affect the client. `client.settings` returns a redacted copy.
+A single `Elasticsearch::API::Client` may be shared across fibers and threads (including `Fiber::ExecutionContext::Parallel` on Crystal 1.22+). Namespace clients are created in `initialize` and settings are deep-copied on construction (nested hashes such as `:headers` included), so changing your hash afterwards does not affect the client. `client.settings` returns a redacted copy. The connection pool is created on first use under a lock, so parallel first requests share one pool of at most `:pool_size` connections.
 
 ## Roadmap
 
