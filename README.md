@@ -504,7 +504,18 @@ rows.first["name"].as_s
 csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
 ```
 
-URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format and async ES|QL are not supported, and `to_hashes` expects row-oriented (non-`columnar`) responses.
+URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_hashes` expects row-oriented (non-`columnar`) responses.
+
+For long-running queries use async ES|QL (8.13+; `async_query_stop` needs 8.18+):
+
+```crystal
+started = client.esql.async_query({:wait_for_completion_timeout => "1s", :keep_on_completion => true, :body => {"query" => "FROM idx | LIMIT 10"}}).as(JSON::Any)
+id = started["id"].as_s
+
+result = client.esql.async_query_get({:id => id, :wait_for_completion_timeout => "30s"}).as(JSON::Any)
+result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_running"].as_bool
+client.esql.async_query_delete({:id => id})
+```
 
 ## Custom headers and X-Opaque-Id
 

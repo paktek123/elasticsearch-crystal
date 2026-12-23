@@ -35,6 +35,54 @@ describe "ES|QL (fake transport)" do
     end
   end
 
+  describe "esql.async_query" do
+    it "POSTs to _query/async, with URL params apart from the body options" do
+      client.esql.async_query({:drop_null_columns => true, :wait_for_completion_timeout => "0s",
+                               :keep_alive => "1d", :keep_on_completion => false, :body => {"query" => "FROM i"}})
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "_query/async"
+      r.params.keys.map(&.to_s).should eq ["drop_null_columns"]
+      JSON.parse(r.body.to_s).should eq JSON.parse(%({"query":"FROM i","wait_for_completion_timeout":"0s","keep_alive":"1d","keep_on_completion":false}))
+    end
+
+    it "sends the body unchanged without body options" do
+      client.esql.async_query({:body => {"query" => "FROM i"}})
+      client.recorder.last.body.should eq %({"query":"FROM i"})
+    end
+
+    it "requires a body and rejects unknown params" do
+      expect_raises(ArgumentError, /body/) { client.esql.async_query }
+      expect_raises(ArgumentError) { client.esql.async_query({:bogus => "x", :body => {"query" => "FROM i"}}) }
+    end
+  end
+
+  describe "esql async query by id" do
+    it "builds the get, delete and stop requests with an escaped id" do
+      client.esql.async_query_get({:id => "a/b=", :wait_for_completion_timeout => "1s"})
+      client.esql.async_query_delete({:id => "a/b="})
+      client.esql.async_query_stop({:id => "a/b=", :drop_null_columns => true})
+      requests = client.recorder.requests
+      requests.map(&.method).should eq ["GET", "DELETE", "POST"]
+      requests.map(&.path).should eq ["_query/async/a%2Fb%3D", "_query/async/a%2Fb%3D", "_query/async/a%2Fb%3D/stop"]
+      requests[0].params["wait_for_completion_timeout"].should eq "1s"
+      requests[1].params.should be_empty
+    end
+
+    it "requires a usable id" do
+      expect_raises(ArgumentError, /id/) { client.esql.async_query_get }
+      expect_raises(ArgumentError, /id/) { client.esql.async_query_delete({:id => ""}) }
+      expect_raises(ArgumentError, /id/) { client.esql.async_query_stop({:id => ".."}) }
+      client.recorder.requests.should be_empty
+    end
+
+    it "rejects unknown params" do
+      expect_raises(ArgumentError) { client.esql.async_query_get({:id => "x", :bogus => "y"}) }
+      expect_raises(ArgumentError) { client.esql.async_query_delete({:id => "x", :bogus => "y"}) }
+      expect_raises(ArgumentError) { client.esql.async_query_stop({:id => "x", :bogus => "y"}) }
+    end
+  end
+
   describe "esql.to_hashes" do
     it "turns columns and values into hashes" do
       response = JSON.parse(%({"columns":[{"name":"a","type":"long"},{"name":"b","type":"keyword"}],"values":[[1,"x"],[2,"y"]]}))
