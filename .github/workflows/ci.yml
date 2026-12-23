@@ -9,13 +9,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # PR runs are superseded by newer pushes. Each master commit gets its own group, so it is never cancelled.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     name: Build (Crystal ${{ matrix.crystal }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     # A failing experimental (nightly) entry reports as successful to `needs`,
     # so it can never fail the `CI passed` check.
     continue-on-error: ${{ matrix.experimental == true }}
@@ -68,6 +70,7 @@ jobs:
   integration:
     name: Integration (ES ${{ matrix.es }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -111,6 +114,7 @@ jobs:
     if: always()
     needs: [build, integration]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Fail unless every job succeeded
         if: needs.build.result != 'success' || needs.integration.result != 'success'
