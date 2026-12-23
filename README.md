@@ -17,7 +17,7 @@ dependencies:
 
 ## Compatibility
 
-- Elasticsearch: 8.19 and 9.4 to 9.6 are tested in CI (8.19.26, 9.4.10, 9.5.8 and 9.6.0). Elasticsearch 7.x reached end of support on 2026-01-15 and is untested. See the [Elastic end of life dates](https://www.elastic.co/support/eol).
+- Elasticsearch: 8.19 and 9.4 to 9.6 are tested in CI (8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x reached end of support on 2026-01-15 and is untested. See the [Elastic end of life dates](https://www.elastic.co/support/eol).
 - Crystal: `>= 1.0.0, < 2.0.0`. CI tests 1.0.0 and the latest release (currently 1.22.3).
 
 ## Usage
@@ -624,7 +624,7 @@ Although there is a test suite of Elasticsearch there are bound to be many bugs.
 
 Contributions are welcome!
 
-- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.26`
+- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.27`
 
 - Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
 
