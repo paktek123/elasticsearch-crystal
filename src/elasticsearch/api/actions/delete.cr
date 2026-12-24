@@ -15,15 +15,14 @@ module Elasticsearch
       # @option arguments [Number,List] :ignore The list of HTTP errors to ignore; only `404` supported at the moment
       # @option arguments [String] :index The name of the index (*Required*)
       # @option arguments [String] :type The type of the document (*Required*)
-      # @option arguments [String] :consistency Specific write consistency setting for the operation
-      #                                         (options: one, quorum, all)
-      # @option arguments [String] :parent ID of parent document
       # @option arguments [Boolean] :refresh Refresh the index after performing the operation
-      # @option arguments [String] :replication Specific replication type (options: sync, async)
       # @option arguments [String] :routing Specific routing value
       # @option arguments [Time] :timeout Explicit operation timeout
       # @option arguments [Number] :version Explicit version number for concurrency control
       # @option arguments [String] :version_type Specific version type (options: internal, external, external_gte, force)
+      # @option arguments [Number] :if_primary_term Only perform the operation if the document has this primary term
+      # @option arguments [Number] :if_seq_no Only perform the operation if the document has this sequence number
+      # @option arguments [String] :wait_for_active_shards Number of shard copies that must be active before the operation
       #
       # @see http://elasticsearch.org/guide/reference/api/delete/
       #
@@ -33,14 +32,14 @@ module Elasticsearch
         end
 
         valid_params = [
-          :consistency,
-          :parent,
+          :if_primary_term,
+          :if_seq_no,
           :refresh,
-          :replication,
           :routing,
           :timeout,
           :version,
           :version_type,
+          :wait_for_active_shards,
         ]
 
         method = "DELETE"
