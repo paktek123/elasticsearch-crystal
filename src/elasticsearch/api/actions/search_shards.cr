@@ -17,6 +17,8 @@ module Elasticsearch
       #                                               (This includes `_all` or when no indices have been specified)
       # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices
       #                                              that are open, closed or both. (options: open, closed)
+      # @option arguments [Time] :master_timeout Timeout for the connection to the master node
+      # @option arguments [String] :_slice A comma-separated list of slice identifiers
       #
       # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/search-shards.html
       #
@@ -28,6 +30,8 @@ module Elasticsearch
           :ignore_unavailable,
           :allow_no_indices,
           :expand_wildcards,
+          :master_timeout,
+          :_slice,
         ]
         method = "GET"
         path = Utils.__pathify(Utils.__listify((arguments[:index]? || "").as(String)), "_search_shards")

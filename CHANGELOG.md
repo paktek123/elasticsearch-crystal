@@ -6,7 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** query params that are not in the Elasticsearch 9.6 spec are no longer accepted and now raise `ArgumentError` (#179):
+  - `search`: `fielddata_fields`, `fields`, `ignore_indices`, `lowercase_expanded_terms`, `query_cache`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`)
+  - `count`: `lowercase_expanded_terms`
+  - `explain`: `fields`, `lowercase_expanded_terms`, `parent`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`)
+  - `delete_by_query`: `size` (use `max_docs`), `_source`, `_source_include`, `_source_exclude`
+  - `update_by_query`: `size` (use `max_docs`), `consistency`, `explain`, `fields`, `fielddata_fields`, `lowercase_expanded_terms`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores`, `_source`, `_source_include`, `_source_exclude`
+  - `termvectors` and `mtermvectors`: `parent`
+
 ### Added
+- Query params from the Elasticsearch 9.6 spec for `search` (including `track_total_hits`, `allow_partial_search_results` and `_source_includes` / `_source_excludes`), `count` (`ignore_throttled`, `stats`, `terminate_after`), `explain` (`_source_includes` / `_source_excludes`), `delete_by_query` (`max_docs`), `update_by_query` (`max_docs`, `slices`, `wait_for_active_shards`), `termvectors` and `mtermvectors` (`version`, `version_type`) and `search_shards` (`master_timeout`, `_slice`). (#179)
 - `:error_trace` is accepted as a common query parameter, alongside `:filter_path`, `:human` and `:pretty`. (#219)
 - `:ca_fingerprint` setting (TLS, `https` only): pins the SHA-256 fingerprint (hex, colons optional, case-insensitive) of the server certificate or of a CA in its chain, as printed by a default Elasticsearch 8/9 setup. With a CA pin the server certificate must be issued by it, unexpired and match the host; a pinned server certificate is not checked for expiry or host. A failed handshake raises `Elasticsearch::ConnectionError`. Invalid values, and combining it with `:ca_file` or `:verify => false`, raise `ArgumentError`. (#126)
 - `cluster.put_component_template`, `get_component_template`, `delete_component_template` and `exists_component_template` (Elasticsearch 7.8+). (#220)

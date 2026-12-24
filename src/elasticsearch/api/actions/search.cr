@@ -76,18 +76,12 @@ module Elasticsearch
       # @option arguments [String] :df The field to use as default where no field prefix is given in the query string
       # @option arguments [Boolean] :explain Specify whether to return detailed information about score computation
       #                                      as part of a hit
-      # @option arguments [List] :fields A comma-separated list of fields to return as part of a hit
-      # @option arguments [List] :fielddata_fields A comma-separated list of fields to return as the field data
-      #                                            representation of a field for each hit
       # @option arguments [List] :docvalue_fields A comma-separated list of fields to return as the docvalue
       #                                           representation of a field for each hit
       # @option arguments [List] :stored_fields A comma-separated list of stored fields to return as part of a hit
       # @option arguments [Number] :from Starting offset (default: 0)
-      # @option arguments [String] :ignore_indices When performed on multiple indices, allows to ignore `missing` ones
-      #                                            (options: none, missing)
       # @option arguments [Boolean] :lenient Specify whether format-based query failures
       #                                      (such as providing text to a numeric field) should be ignored
-      # @option arguments [Boolean] :lowercase_expanded_terms Specify whether query terms should be lowercased
       # @option arguments [String] :preference Specify the node or shard the operation should be performed on
       #                                        (default: random)
       # @option arguments [String] :q Query in the Lucene query string syntax
@@ -100,12 +94,8 @@ module Elasticsearch
       #                                         dfs_query_then_fetch, dfs_query_and_fetch, count, scan)
       # @option arguments [Number] :size Number of hits to return (default: 10)
       # @option arguments [List] :sort A comma-separated list of <field>:<direction> pairs
-      # @option arguments [String] :source The URL-encoded request definition using the Query DSL
-      #                                    (instead of using request body)
       # @option arguments [String] :_source Specify whether the _source field should be returned,
       #                                     or a list of fields to return
-      # @option arguments [String] :_source_exclude A list of fields to exclude from the returned _source field
-      # @option arguments [String] :_source_include A list of fields to extract and return from the _source field
       # @option arguments [List] :stored_fields A comma-separated list of stored fields to return in the response
       # @option arguments [List] :stats Specific 'tag' of the request for logging and statistical purposes
       # @option arguments [String] :suggest_field Specify which field to use for suggestions
@@ -117,6 +107,20 @@ module Elasticsearch
       # @option arguments [Boolean] :typed_keys Specify whether aggregation and suggester names should be prefixed by their respective types in the response
       # @option arguments [Boolean] :version Specify whether to return document version as part of a hit
       # @option arguments [Number] :batched_reduce_size The number of shard results that should be reduced at once on the coordinating node. This value should be used as a protection mechanism to reduce the memory overhead per search request if the potential number of shards in the request can be large.
+      # @option arguments [List] :_source_excludes A list of fields to exclude from the returned _source field
+      # @option arguments [List] :_source_includes A list of fields to extract and return from the _source field
+      # @option arguments [Boolean] :_source_exclude_vectors Whether vectors are excluded from the returned _source
+      # @option arguments [Boolean] :allow_partial_search_results Whether to return partial results on shard failures or timeouts
+      # @option arguments [Boolean] :ccs_minimize_roundtrips Whether to minimize network round-trips in cross-cluster search
+      # @option arguments [Boolean] :force_synthetic_source Whether to force synthetic _source
+      # @option arguments [Boolean] :ignore_throttled Whether throttled indices are ignored
+      # @option arguments [Boolean] :include_named_queries_score Whether to include the scores of named queries
+      # @option arguments [Number] :max_concurrent_shard_requests Maximum concurrent shard requests per node
+      # @option arguments [Number] :pre_filter_shard_size Shard count threshold for the pre-filter round-trip
+      # @option arguments [Boolean] :rest_total_hits_as_int Whether to return hits.total as an integer
+      # @option arguments [Boolean] :seq_no_primary_term Whether to return the sequence number and primary term of hits
+      # @option arguments [Boolean] :track_scores Whether to calculate scores when not sorting on them
+      # @option arguments [Boolean|Number] :track_total_hits Whether, or up to which count, to track the total number of hits
       #
       # @return [Hash]
       #
@@ -139,31 +143,22 @@ module Elasticsearch
           :default_operator,
           :df,
           :explain,
-          :fielddata_fields,
           :docvalue_fields,
           :stored_fields,
-          :fields,
           :from,
-          :ignore_indices,
           :ignore_unavailable,
           :allow_no_indices,
           :expand_wildcards,
           :lenient,
-          :lowercase_expanded_terms,
           :preference,
           :q,
-          :query_cache,
           :request_cache,
           :routing,
           :scroll,
           :search_type,
           :size,
           :sort,
-          :source,
           :_source,
-          :_source_include,
-          :_source_exclude,
-          :stored_fields,
           :stats,
           :suggest_field,
           :suggest_mode,
@@ -174,6 +169,20 @@ module Elasticsearch
           :typed_keys,
           :version,
           :batched_reduce_size,
+          :_source_excludes,
+          :_source_includes,
+          :_source_exclude_vectors,
+          :allow_partial_search_results,
+          :ccs_minimize_roundtrips,
+          :force_synthetic_source,
+          :ignore_throttled,
+          :include_named_queries_score,
+          :max_concurrent_shard_requests,
+          :pre_filter_shard_size,
+          :rest_total_hits_as_int,
+          :seq_no_primary_term,
+          :track_scores,
+          :track_total_hits,
         ]
 
         method = "GET"

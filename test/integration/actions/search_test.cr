@@ -23,6 +23,12 @@ module Elasticsearch
                           }})
           subject.search({:index => "test_index", :q => "title:Test 1"})
         end
+
+        it "should track the total number of hits" do
+          subject.index({:index => "test_index", :id => "1", :refresh => true, :body => {"title" => "Test 1"}})
+          response = subject.search({:index => "test_index", :track_total_hits => true}).as(JSON::Any)
+          response["hits"]["total"]["relation"].as_s.should eq "eq"
+        end
       end
     end
   end
