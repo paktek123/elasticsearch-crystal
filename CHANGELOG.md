@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. `:scheme` setting (`"http"` or `"https"`); with credentials set it defaults to https, and plain http requires `:allow_insecure_auth => true` (#16).
 
 ### Fixed
+- `perform_request` no longer sends the default empty `{}` body on `GET`; Elasticsearch rejects a body on some endpoints, such as `GET /`. (#228)
 - Parallel first requests on one client could hang: the connection pool was created lazily without a lock, so each fiber could build its own. All requests now share one pool, and checking a connection in or out while the pool is being closed no longer raises `Channel::ClosedError`.
 - `BulkIndexer` no longer calls `Time.monotonic`, which is deprecated since Crystal 1.19; it uses `Time.instant` on Crystal 1.19+ and `Time.monotonic` on older versions. CI now fails on compiler warnings in the unit specs on Crystal `latest` (`make unit-test-strict`). (#207)
 - Added the `make api-coverage` target that `API_COVERAGE.md` and the README refer to, regenerated the report from the 9.6 spec to remove duplicated summary rows, and added specs that fail when a namespace appears twice in the summary table.
@@ -90,6 +91,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
+- CI runs the TLS, auth and `security` specs against security-enabled Elasticsearch 8.19 and 9.6 (`integration-secured` job). `make run-secure-test` now also runs `test/integration/security/` (no longer part of `make run-test`), configured through `ELASTIC_PASSWORD`, `ES_SECURE_HOST`, `ES_SECURE_PORT` and `ES_CA_FILE`; the `ES_SECURITY_TEST` switch is removed. (#228)
 - `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.templates` and `cat.thread_pool` build `name` / `thread_pool_patterns` into the path.
 
 - CI integration matrix now runs Elasticsearch 8.19.27, 9.4.10, 9.5.9 and 9.6.0. README gains a Compatibility section.
