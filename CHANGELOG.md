@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. `:scheme` setting (`"http"` or `"https"`); with credentials set it defaults to https, and plain http requires `:allow_insecure_auth => true` (#16).
 
 ### Fixed
+- `perform_request` no longer sends the default empty `{}` body on `GET`; Elasticsearch rejects a body on some endpoints, such as `GET /`. (#228)
 - Parallel first requests on one client could hang: the connection pool was created lazily without a lock, so each fiber could build its own. All requests now share one pool, and checking a connection in or out while the pool is being closed no longer raises `Channel::ClosedError`.
 - `BulkIndexer` no longer calls `Time.monotonic`, which is deprecated since Crystal 1.19; it uses `Time.instant` on Crystal 1.19+ and `Time.monotonic` on older versions. CI now fails on compiler warnings in the unit specs on Crystal `latest` (`make unit-test-strict`). (#207)
 - Added the `make api-coverage` target that `API_COVERAGE.md` and the README refer to, regenerated the report from the 9.6 spec to remove duplicated summary rows, and added specs that fail when a namespace appears twice in the summary table.

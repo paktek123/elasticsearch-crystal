@@ -74,6 +74,17 @@ describe "compatibility media types and product check" do
     end
   end
 
+  it "drops the default empty body on GET, so no body Content-Type is announced" do
+    headers = {"Content-Type" => COMPAT_JSON, "X-Elastic-Product" => "Elasticsearch"}
+    with_stub_server(headers) do |port, requests|
+      client = build_client(port, {:compatibility_version => 9})
+      client.perform_request("GET", "")
+
+      requests.first["Content-Type"]?.should be_nil
+      requests.first["Content-Length"]?.should be_nil
+    end
+  end
+
   it "uses the x-ndjson media type for bulk" do
     headers = {"Content-Type" => COMPAT_JSON, "X-Elastic-Product" => "Elasticsearch"}
     with_stub_server(headers) do |port, requests|
