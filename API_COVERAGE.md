@@ -7,7 +7,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | Namespace | Implemented | Missing | Client-only (not in spec) | Endpoints with param differences |
 |---|---|---|---|---|
 | _internal | 0 | 6 | 0 | 0 |
-| _root | 40 | 9 | 0 | 26 |
+| _root | 40 | 9 | 0 | 25 |
 | async_search | 4 | 0 | 0 | 1 |
 | autoscaling | 0 | 4 | 0 | 0 |
 | cat | 20 | 7 | 0 | 4 |
@@ -72,12 +72,12 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
 | bulk |  |  | `_slice` | `type` |
-| count | `ignore_throttled`, `stats`, `terminate_after` | `lowercase_expanded_terms` | `_slice` | `type` |
+| count |  |  | `_slice` | `type` |
 | create |  | `op_type` | `_slice`, `id`, `index` |  |
 | delete |  |  | `_slice` | `type` |
-| delete_by_query | `max_docs` | `_source`, `_source_exclude`, `_source_include`, `size` | `_slice` | `type` |
+| delete_by_query |  |  | `_slice` | `type` |
 | exists |  |  | `_slice` | `type` |
-| explain | `_source_excludes`, `_source_includes` | `_source_exclude`, `_source_include`, `fields`, `lowercase_expanded_terms`, `parent`, `source` | `_slice` |  |
+| explain |  |  | `_slice` |  |
 | field_caps |  |  | `index` |  |
 | get |  |  | `_slice` | `type` |
 | health_report |  |  | `feature` |  |
@@ -85,18 +85,17 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | mget |  |  | `_slice` |  |
 | msearch | `_slice`, `include_named_queries_score`, `index`, `project_routing` |  |  |  |
 | msearch_template | `project_routing` |  |  |  |
-| mtermvectors | `version`, `version_type` | `parent` | `_slice` |  |
+| mtermvectors |  |  | `_slice` |  |
 | open_point_in_time | `_slice` |  |  |  |
 | put_script | `context` |  |  |  |
 | reindex_rethrottle | `group_by` |  |  |  |
 | scroll | `scroll`, `scroll_id` |  |  | `scroll` |
-| search | `_source_exclude_vectors`, `_source_excludes`, `_source_includes`, `allow_partial_search_results`, `ccs_minimize_roundtrips`, `force_synthetic_source`, `ignore_throttled`, `include_named_queries_score`, `max_concurrent_shard_requests`, `pre_filter_shard_size`, `rest_total_hits_as_int`, `seq_no_primary_term`, `track_scores`, `track_total_hits` | `_source_exclude`, `_source_include`, `fielddata_fields`, `fields`, `ignore_indices`, `lowercase_expanded_terms`, `query_cache`, `source` | `_slice` | `type` |
-| search_shards | `_slice`, `master_timeout` |  |  |  |
+| search |  |  | `_slice` | `type` |
 | search_template | `ignore_throttled` |  | `_slice` |  |
 | terms_enum |  |  | `index` |  |
-| termvectors | `version`, `version_type` | `parent` | `_slice` | `endpoint` |
+| termvectors |  |  | `_slice` | `endpoint` |
 | update |  |  | `_slice` |  |
-| update_by_query | `max_docs`, `slices`, `wait_for_active_shards` | `_source`, `_source_exclude`, `_source_include`, `consistency`, `explain`, `fielddata_fields`, `fields`, `lowercase_expanded_terms`, `size`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores` | `_slice` | `type` |
+| update_by_query |  |  | `_slice` | `type` |
 
 ## async_search
 
