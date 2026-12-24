@@ -477,7 +477,8 @@ module Elasticsearch
             return e unless config.ca_fingerprint && e.message.try(&.starts_with?("SSL_connect"))
             Elasticsearch::ConnectionError.new("TLS handshake failed with :ca_fingerprint set. Check that it is the SHA-256 " \
                                                "fingerprint of the server certificate or of the CA that issued it, and that a " \
-                                               "certificate issued by that CA is unexpired and matches the host (#{e.message})", e)
+                                               "certificate issued by that CA is unexpired and matches the host, " \
+                                               "or the server rejected the client certificate (:client_cert) (#{e.message})", e)
           end
         end
 

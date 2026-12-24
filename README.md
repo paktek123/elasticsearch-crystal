@@ -330,6 +330,22 @@ can no longer be accessed. The client raises `ArgumentError`, without sending a 
 client.encryption.reset({:accept_data_loss => true}) # POST /_encryption/_reset
 ```
 
+### Snapshot and restore
+
+`client.snapshot` has `create_repository`, `get_repository`, `verify_repository`, `delete_repository`,
+`cleanup_repository`, `repository_analyze`, `repository_verify_integrity`, `create`, `clone`, `get`,
+`status`, `restore` and `delete`.
+
+```
+client.snapshot.clone({:repository => "backups", :snapshot => "snap1", :target_snapshot => "snap1-copy",
+                       :body => {"indices" => "my_index"}})
+client.snapshot.get({:repository => "backups", :snapshot => "_all", :sort => "name", :size => 10})
+client.snapshot.cleanup_repository({:repository => "backups"})
+client.snapshot.repository_analyze({:repository => "backups", :blob_count => 10, :max_blob_size => "1mb", :timeout => "120s"})
+# Elasticsearch 9.x only (technical preview)
+client.snapshot.repository_verify_integrity({:repository => "backups"})
+```
+
 ### EQL (Event Query Language)
 
 Supported on Elasticsearch 8.19.x and 9.x.
@@ -498,6 +514,8 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 | `:verify`   | Verify the server certificate (`true`/`false`)                           | `true`      |
 | `:ca_fingerprint` | SHA-256 fingerprint (hex, colons optional) of a certificate in the server's chain, e.g. the CA printed by the ES setup. Requires `https` | |
 | `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
+| `:client_cert` | Path to a PEM client certificate (followed by any intermediates) for mutual TLS |             |
+| `:client_key`  | Path to the unencrypted PEM private key of `:client_cert`             |             |
 
 Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
 
@@ -536,6 +554,18 @@ client = Elasticsearch::API::Client.new({
 
 # Development only: skip certificate verification
 client = Elasticsearch::API::Client.new({:url => "https://localhost:9200", :user => "elastic", :password => "...", :verify => false})
+```
+
+`:client_cert` and `:client_key` authenticate the client with a TLS certificate, e.g. through the Elasticsearch [PKI realm](https://www.elastic.co/docs/deploy-manage/users-roles/cluster-or-deployment-auth/pki), so no user or password is needed. Set both and use `https`. A missing half, plain `http` or a file that cannot be loaded raises `ArgumentError` when the client is built. The key must not be passphrase-protected (OpenSSL would prompt for the passphrase on the terminal).
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :scheme      => "https",
+  :host        => "localhost",
+  :ca_file     => "/path/to/http_ca.crt",
+  :client_cert => "/path/to/client.crt",
+  :client_key  => "/path/to/client.key",
+})
 ```
 
 Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded.
@@ -732,7 +762,9 @@ Although there is a test suite of Elasticsearch there are bound to be many bugs.
 
 Contributions are welcome!
 
-- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.27`
+- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false -e path.repo=/tmp docker.elastic.co/elasticsearch/elasticsearch:8.19.27`
+
+  The snapshot specs register `fs` repositories, so the cluster needs `path.repo` set (as above, and in CI).
 
 - Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
 

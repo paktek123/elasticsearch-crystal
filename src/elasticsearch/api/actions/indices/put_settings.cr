@@ -31,16 +31,15 @@ module Elasticsearch
         #                                               indices have been specified)
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that
         #                                              are open, closed or both. (options: open, closed)
-        # @option arguments [String] :ignore_indices When performed on multiple indices, allows to ignore
-        #                                            `missing` ones (options: none, missing) @until 1.0
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
-        # @option arguments [Boolean] :include_defaults Whether to return all default clusters setting
         # @option arguments [Boolean] :preserve_existing Whether to update existing settings.
         #                                                If set to `true` existing settings on an index remain
         #                                                unchanged, the default is `false`
         # @option arguments [Time] :master_timeout Specify timeout for connection to master
         # @option arguments [Boolean] :flat_settings Return settings in flat format (default: false)
+        # @option arguments [Boolean] :reopen Close and reopen the index to apply non-dynamic settings
+        # @option arguments [Time] :timeout Explicit operation timeout
         #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-update-settings/
         #
@@ -50,14 +49,14 @@ module Elasticsearch
           end
 
           valid_params = [
-            :ignore_indices,
             :ignore_unavailable,
-            :include_defaults,
             :allow_no_indices,
             :expand_wildcards,
             :preserve_existing,
             :master_timeout,
             :flat_settings,
+            :reopen,
+            :timeout,
           ]
 
           method = "PUT"

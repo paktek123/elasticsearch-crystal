@@ -24,8 +24,6 @@ module Elasticsearch
         #                                               indices have been specified)
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that
         #                                              are open, closed or both. (options: open, closed)
-        # @option arguments [String] :ignore_indices When performed on multiple indices, allows to ignore
-        #                                            `missing` ones (options: none, missing) @until 1.0
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
         #
@@ -33,7 +31,6 @@ module Elasticsearch
         #
         def refresh(arguments = {} of Symbol => String)
           valid_params = [
-            :ignore_indices,
             :ignore_unavailable,
             :allow_no_indices,
             :expand_wildcards,

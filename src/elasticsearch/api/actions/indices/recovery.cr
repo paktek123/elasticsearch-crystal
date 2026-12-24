@@ -20,6 +20,9 @@ module Elasticsearch
         # @option arguments [Boolean] :detailed Whether to display detailed information about shard recovery
         # @option arguments [Boolean] :active_only Display only those recoveries that are currently on-going
         # @option arguments [Boolean] :human Whether to return time and byte values in human readable format
+        # @option arguments [Boolean] :allow_no_indices Whether to ignore wildcard expressions that resolve to no indices
+        # @option arguments [String] :expand_wildcards Which kind of indices wildcard expressions expand to
+        # @option arguments [Boolean] :ignore_unavailable Whether to ignore missing or closed indices
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/indices-recovery.html
         #
@@ -28,6 +31,9 @@ module Elasticsearch
             :detailed,
             :active_only,
             :human,
+            :allow_no_indices,
+            :expand_wildcards,
+            :ignore_unavailable,
           ]
           method = "GET"
           path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_recovery"

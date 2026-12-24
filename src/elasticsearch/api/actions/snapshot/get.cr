@@ -20,6 +20,19 @@ module Elasticsearch
         # @option arguments [List] :snapshot A comma-separated list of snapshot names (*Required*)
         # @option arguments [Boolean] :ignore_unavailable Whether to ignore unavailable snapshots, defaults to #                                                 false which means a SnapshotMissingException is thrown
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [String] :after Pagination token from the `next` field of the previous response
+        # @option arguments [String] :from_sort_value Value of the sort column to start from
+        # @option arguments [Boolean] :include_repository Include the repository name in each snapshot
+        # @option arguments [Boolean] :index_details Include details of each index in the snapshot
+        # @option arguments [Boolean] :index_names Include the index names in each snapshot (ES 8.3+)
+        # @option arguments [Number] :offset Numeric offset to start from (not with `:after`)
+        # @option arguments [String] :order Sort order, `asc` or `desc`
+        # @option arguments [Number] :size Maximum number of snapshots to return
+        # @option arguments [String] :slm_policy_filter Comma-separated SLM policy name patterns
+        # @option arguments [String] :sort Column to sort by (default: `start_time`)
+        # @option arguments [String] :state Comma-separated snapshot states to return (ES 9.1+)
+        # @option arguments [Boolean] :verbose Include additional information; `false` does not support
+        #                                      sorting, pagination or SLM policy filtering
         # @option arguments [Number,List] :ignore The list of HTTP errors to ignore
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/modules-snapshots.html
@@ -30,8 +43,20 @@ module Elasticsearch
           end
 
           valid_params = [
+            :after,
+            :from_sort_value,
             :ignore_unavailable,
+            :include_repository,
+            :index_details,
+            :index_names,
             :master_timeout,
+            :offset,
+            :order,
+            :size,
+            :slm_policy_filter,
+            :sort,
+            :state,
+            :verbose,
           ]
 
           repository = arguments.delete(:repository)

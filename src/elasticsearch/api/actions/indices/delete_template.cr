@@ -14,6 +14,7 @@ module Elasticsearch
         #
         # @option arguments [String] :name The name of the template (*Required*)
         # @option arguments [Time] :timeout Explicit operation timeout
+        # @option arguments [Time] :master_timeout Timeout for connection to the master node
         #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-templates/
         #
@@ -21,7 +22,7 @@ module Elasticsearch
           if !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'name' missing")
           end
-          valid_params = [:timeout]
+          valid_params = [:timeout, :master_timeout]
 
           method = "DELETE"
           path = Utils.__pathify "_template", Utils.__escape(arguments[:name].as(String))

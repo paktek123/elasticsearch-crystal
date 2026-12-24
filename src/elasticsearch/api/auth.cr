@@ -86,7 +86,8 @@ module Elasticsearch
       end
 
       # Copy of the settings with credentials (:api_key, :bearer_token, :password,
-      # :headers values and userinfo in :url) replaced, safe to print.
+      # :headers values, userinfo in :url and PEM text given as :client_cert or
+      # :client_key) replaced, safe to print.
       def self.redact(settings)
         result = {} of Symbol => String
         settings.each do |key, value|
@@ -95,6 +96,8 @@ module Elasticsearch
                         elsif key == :headers && value.is_a?(Hash)
                           # Header values may carry credentials (Authorization, Cookie, ...): keep names only.
                           "{" + value.keys.map { |name| "#{name.to_s.inspect} => \"[REDACTED]\"" }.join(", ") + "}"
+                        elsif (key == :client_cert || key == :client_key) && pem_text?(value.to_s)
+                          "[REDACTED]"
                         elsif key == :url
                           value.to_s.gsub(/\/\/[^\/@]*@/, "//[REDACTED]@")
                         else
@@ -102,6 +105,11 @@ module Elasticsearch
                         end
         end
         result
+      end
+
+      # True when a setting that expects a file path holds PEM text instead.
+      def self.pem_text?(value : String) : Bool
+        value.includes?("-----BEGIN") || value.includes?('\n')
       end
 
       # Value for the Authorization header, or nil when no auth is configured.
