@@ -7,12 +7,12 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | Namespace | Implemented | Missing | Client-only (not in spec) | Endpoints with param differences |
 |---|---|---|---|---|
 | _internal | 0 | 6 | 0 | 0 |
-| _root | 40 | 9 | 0 | 27 |
+| _root | 40 | 9 | 0 | 26 |
 | async_search | 4 | 0 | 0 | 1 |
 | autoscaling | 0 | 4 | 0 | 0 |
 | cat | 20 | 7 | 0 | 4 |
 | ccr | 0 | 13 | 0 | 0 |
-| cluster | 12 | 4 | 0 | 6 |
+| cluster | 16 | 0 | 0 | 6 |
 | connector | 0 | 34 | 0 | 0 |
 | dangling_indices | 0 | 3 | 0 | 0 |
 | data_recovery | 0 | 6 | 0 | 0 |
@@ -71,19 +71,18 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| bulk | `_source_excludes`, `_source_includes`, `include_source_on_error`, `list_executed_pipelines`, `require_alias`, `require_data_stream` | `_source_exclude`, `_source_include`, `fields`, `type` | `_slice` |  |
+| bulk |  |  | `_slice` | `type` |
 | count | `ignore_throttled`, `stats`, `terminate_after` | `lowercase_expanded_terms` | `_slice` | `type` |
-| create | `include_source_on_error`, `pipeline`, `refresh`, `require_alias`, `require_data_stream`, `routing`, `timeout`, `version`, `version_type`, `wait_for_active_shards` |  | `_slice`, `id`, `index` |  |
-| delete | `if_primary_term`, `if_seq_no`, `wait_for_active_shards` | `consistency`, `parent`, `replication` | `_slice` | `type` |
+| create |  | `op_type` | `_slice`, `id`, `index` |  |
+| delete |  |  | `_slice` | `type` |
 | delete_by_query | `max_docs` | `_source`, `_source_exclude`, `_source_include`, `size` | `_slice` | `type` |
-| exists | `_source_excludes`, `_source_includes` | `_source_exclude`, `_source_include`, `parent` | `_slice` | `type` |
+| exists |  |  | `_slice` | `type` |
 | explain | `_source_excludes`, `_source_includes` | `_source_exclude`, `_source_include`, `fields`, `lowercase_expanded_terms`, `parent`, `source` | `_slice` |  |
 | field_caps |  |  | `index` |  |
-| get | `_source_exclude_vectors`, `_source_excludes`, `_source_includes`, `force_synthetic_source` | `_source_exclude`, `_source_include`, `_source_transform`, `fields`, `parent` | `_slice` | `type` |
-| get_source | `_source_excludes`, `_source_includes`, `version`, `version_type` | `_source_exclude`, `_source_include`, `fields`, `parent` |  |  |
+| get |  |  | `_slice` | `type` |
 | health_report |  |  | `feature` |  |
-| index | `if_primary_term`, `if_seq_no`, `include_source_on_error`, `require_alias`, `require_data_stream`, `wait_for_active_shards` | `consistency`, `parent`, `percolate`, `replication`, `timestamp`, `ttl` | `_slice` | `type` |
-| mget | `_source_excludes`, `_source_includes`, `force_synthetic_source` | `_source_exclude`, `_source_include`, `fields`, `parent` | `_slice` |  |
+| index |  |  | `_slice` | `type` |
+| mget |  |  | `_slice` |  |
 | msearch | `_slice`, `include_named_queries_score`, `index`, `project_routing` |  |  |  |
 | msearch_template | `project_routing` |  |  |  |
 | mtermvectors | `version`, `version_type` | `parent` | `_slice` |  |
@@ -96,7 +95,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | search_template | `ignore_throttled` |  | `_slice` |  |
 | terms_enum |  |  | `index` |  |
 | termvectors | `version`, `version_type` | `parent` | `_slice` | `endpoint` |
-| update | `_source_excludes`, `_source_includes`, `if_primary_term`, `if_seq_no`, `include_source_on_error`, `require_alias`, `wait_for_active_shards` | `_source_exclude`, `_source_include`, `consistency`, `fields`, `parent`, `percolate`, `replication`, `script`, `timestamp`, `ttl`, `version`, `version_type` | `_slice` |  |
+| update |  |  | `_slice` |  |
 | update_by_query | `max_docs`, `slices`, `wait_for_active_shards` | `_source`, `_source_exclude`, `_source_include`, `consistency`, `explain`, `fielddata_fields`, `fields`, `lowercase_expanded_terms`, `size`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores` | `_slice` | `type` |
 
 ## async_search
@@ -135,10 +134,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 `delete_auto_follow_pattern`, `follow`, `follow_info`, `follow_stats`, `forget_follower`, `get_auto_follow_pattern`, `pause_auto_follow_pattern`, `pause_follow`, `put_auto_follow_pattern`, `resume_auto_follow_pattern`, `resume_follow`, `stats`, `unfollow`
 
 ## cluster
-
-### Missing from client (4)
-
-`delete_component_template`, `exists_component_template`, `get_component_template`, `put_component_template`
 
 ### Param differences
 
