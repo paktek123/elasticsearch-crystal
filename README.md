@@ -519,15 +519,23 @@ Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
 ```crystal
 response = client.esql.query({:body => {"query" => "FROM idx | STATS c = COUNT(*) BY name"}}).as(JSON::Any)
 
-# Turn `columns` + `values` into Array(Hash(String, JSON::Any))
-rows = client.esql.to_hashes(response)
-rows.first["name"].as_s
+# Turn `columns` + `values` into one Hash per row, keyed by column name
+result = Elasticsearch::Helpers::ESQL.to_records(response)
+result[:columns].map { |column| column["name"].as_s } # => ["c", "name"]
+result[:records].first["name"].as_s
+
+# Or run the query and convert it in one call
+result = client.esql.query_records({:body => {"query" => "FROM idx | KEEP a, b"}})
+
+# A columnar response does not identify itself, so say so (query_records reads it from the body)
+response = client.esql.query({:body => {"query" => "FROM idx | KEEP a, b", "columnar" => true}})
+result = Elasticsearch::Helpers::ESQL.to_records(response, columnar: true)
 
 # Other formats (csv, tsv, txt) are returned as a raw String
 csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
 ```
 
-URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_hashes` expects row-oriented (non-`columnar`) responses.
+URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_records` needs a JSON response (it raises `ArgumentError` for csv/tsv/txt). With `drop_null_columns`, records hold only the columns listed in `columns`. `client.esql.to_hashes` returns just the rows of a non-`columnar` response.
 
 For long-running queries use async ES|QL (8.13+; `async_query_stop` needs 8.18+):
 

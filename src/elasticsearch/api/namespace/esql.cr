@@ -30,6 +30,16 @@ module Elasticsearch
         def to_hashes(response : JSON::Any) : Array(Hash(String, JSON::Any))
           Esql.to_hashes(response)
         end
+
+        # Runs a JSON ES|QL query and returns its columns and records. Takes the
+        # same arguments as `query`; a `"columnar": true` body is handled.
+        #
+        # See `Elasticsearch::Helpers::ESQL.to_records`.
+        def query_records(arguments = {} of Symbol => String)
+          response = query(arguments)
+          columnar = JSON.parse(arguments[:body]?.to_json).as_h?.try(&.["columnar"]?).try(&.as_bool?)
+          Elasticsearch::Helpers::ESQL.to_records(response, columnar: columnar || false)
+        end
       end
     end
   end
