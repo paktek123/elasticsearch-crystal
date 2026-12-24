@@ -317,7 +317,18 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+
+### Encryption (experimental, destructive)
+
+Elasticsearch 9.5+ only. `client.encryption.reset` destroys the project encryption key and generates a new one.
+**All data encrypted under the old key becomes permanently unrecoverable.** It is the recovery path for a key that
+can no longer be accessed. The client raises `ArgumentError`, without sending a request, unless
+`:accept_data_loss` is exactly `true`. `:master_timeout` and `:timeout` are also accepted.
+
+```
+client.encryption.reset({:accept_data_loss => true}) # POST /_encryption/_reset
+```
 
 ### EQL (Event Query Language)
 
@@ -456,7 +467,7 @@ doc = client.get_as(Book, {:index => "books", :id => "1"})
 doc.source.try &.title
 ```
 
-Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
 
 ### Async search
 
@@ -551,15 +562,29 @@ Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
 ```crystal
 response = client.esql.query({:body => {"query" => "FROM idx | STATS c = COUNT(*) BY name"}}).as(JSON::Any)
 
-# Turn `columns` + `values` into Array(Hash(String, JSON::Any))
-rows = client.esql.to_hashes(response)
-rows.first["name"].as_s
+# Turn `columns` + `values` into one Hash per row, keyed by column name
+result = Elasticsearch::Helpers::ESQL.to_records(response)
+result[:columns].map { |column| column["name"].as_s } # => ["c", "name"]
+result[:records].first["name"].as_s
+
+# Or run the query and convert it in one call
+result = client.esql.query_records({:body => {"query" => "FROM idx | KEEP a, b"}})
+
+# A columnar response does not identify itself, so say so (query_records reads it from the body)
+response = client.esql.query({:body => {"query" => "FROM idx | KEEP a, b", "columnar" => true}})
+result = Elasticsearch::Helpers::ESQL.to_records(response, columnar: true)
 
 # Other formats (csv, tsv, txt) are returned as a raw String
 csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
 ```
 
-URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_hashes` expects row-oriented (non-`columnar`) responses.
+URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_records` needs a JSON response (it raises `ArgumentError` for csv/tsv/txt). With `drop_null_columns`, records hold only the columns listed in `columns`. `client.esql.to_hashes` returns just the rows of a non-`columnar` response.
+
+Things to watch for with `to_records` and `query_records`:
+
+- Partial results: neither returns `is_partial`, and the server allows partial results by default. To detect them, call `query`, check `is_partial`, then call `to_records`; or pass `:allow_partial_results => false` (8.19 / 9.x).
+- Columnar responses: without `columnar: true`, `to_records` raises `ArgumentError` only when the row and column counts differ. When they are equal, the data is silently transposed.
+- Async queries: check that `is_running` is `false` first. A still-running result can have empty `columns` and `values`, which gives zero records.
 
 For long-running queries use async ES|QL (8.13+; `async_query_stop` needs 8.18+):
 
@@ -609,6 +634,25 @@ Indices and data streams created in 7.x must be migrated before moving to Elasti
 client.indices.migrate_reindex({:body => {"source" => {"index" => "my-data-stream"}, "mode" => "upgrade"}})
 ```
 
+
+## Transport
+
+`perform_request` reads the whole response body before returning. Give it a block to stream the body instead, for large exports and streaming endpoints:
+
+```crystal
+File.open("export.json", "w") do |file|
+  client.perform_request("GET", "my-index/_search", {"size" => "10000"}) do |response|
+    IO.copy(response.body_io, file)
+  end
+end
+```
+
+- The block receives an `HTTP::Client::Response` whose `body_io` has not been read; `body_io` is only valid inside the block. The method returns the block's value.
+- A 4xx/5xx status raises the same typed error as without a block, and the block is not called. A status listed in `:ignore` does not call it either, and the method returns `nil`.
+- Headers, authentication, `:opaque_id`, `:request_timeout` and the product check apply as usual. `:request_timeout` limits each read, not the whole stream.
+- A failure while reading `body_io` raises `Elasticsearch::ConnectionError` or `Elasticsearch::ConnectionTimeout`.
+- Responses without a body (`HEAD`, `204`) have no `body_io`, so it raises `NilAssertionError`. Use `response.body_io?` for requests that may get one.
+- The connection is held until the block ends. It is reused only if the body was read to the end (for chunked responses, until a read returns nothing, as with `gets_to_end`, `IO.copy` or a `while line = response.body_io.gets` loop); otherwise it is closed. A request made inside the block needs a second connection, so it blocks forever with `:pool_size => 1`.
 
 ## Connection settings
 
@@ -680,7 +724,7 @@ Right now this although covers most of the Elasticsearch API, still lacks certai
 
 ## API coverage
 
-See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch).
+See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch). Private, feature-flagged and serverless-only endpoints are listed separately rather than counted as missing, missing experimental and deprecated endpoints are marked, and the summary also counts the missing stable ones.
 
 ## Issues and Bugs
 

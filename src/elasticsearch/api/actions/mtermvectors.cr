@@ -26,7 +26,8 @@ module Elasticsearch
       # @option arguments [String] :realtime Specifies if requests are real-time as opposed to near-real-time
       #                                      (default: true)
       # @option arguments [String] :routing Specific routing value
-      # @option arguments [String] :parent Parent ID of documents
+      # @option arguments [Number] :version Specific document version the request is matched against
+      # @option arguments [String] :version_type Specific version type
       #
       # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/docs-multi-termvectors.html
       #
@@ -45,7 +46,8 @@ module Elasticsearch
           :preference,
           :realtime,
           :routing,
-          :parent,
+          :version,
+          :version_type,
         ]
 
         ids = arguments.delete(:ids)

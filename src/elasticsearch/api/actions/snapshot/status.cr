@@ -26,12 +26,15 @@ module Elasticsearch
             :master_timeout,
           ]
 
-          repository = arguments.delete(:repository)
-          snapshot = arguments.delete(:snapshot)
+          repository = Utils.__listify(arguments.delete(:repository) || "")
+          snapshot = Utils.__listify(arguments.delete(:snapshot) || "")
+          if repository.empty? && !snapshot.empty?
+            raise ArgumentError.new("Required argument 'repository' missing")
+          end
 
           method = "GET"
 
-          path = Utils.__pathify("_snapshot", Utils.__escape(repository.as(String)), Utils.__escape(snapshot.as(String)), "_status")
+          path = Utils.__pathify("_snapshot", repository, snapshot, "_status")
           arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

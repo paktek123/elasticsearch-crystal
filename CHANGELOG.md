@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `:client_cert` and `:client_key` settings (PEM file paths, `https` only) for TLS client certificate authentication (mutual TLS). Setting only one, using them with `http`, a key that does not match the certificate, or a file that cannot be loaded raises `ArgumentError`. Errors name a `:client_cert` / `:client_key` value only when it is an existing file, and PEM text given instead of a path is left out of `inspect` output. (#192)
+- `cluster`, `nodes`, `tasks`, `ingest` and `snapshot` APIs accept more query params of the 9.6 specification: `cluster.allocation_explain` (`current_node`, `index`, `primary`, `shard`, `master_timeout`), `cluster.get_settings` and `put_settings` (`master_timeout`, `timeout`), `cluster.health` (`expand_wildcards`, `wait_for_no_initializing_shards`), `cluster.state` (`allow_no_indices`, `wait_for_metadata_version`, `wait_for_timeout`), `cluster.stats` (`include_remotes`, and `node_id` as a path part), `nodes.hot_threads` (`ignore_idle_threads`, `sort`), `nodes.stats` (`include_unloaded_segments`), `ingest.get_pipeline` (`summary`), `ingest.put_pipeline` (`if_version`), `snapshot.create_repository` (`verify`), `snapshot.delete` (`wait_for_completion`), `tasks.cancel` (`nodes`, `parent_task_id`, `wait_for_completion`), `tasks.get` (`timeout`, `follow_relocations`) and `tasks.list` (`nodes`, `parent_task_id`, `timeout`). Availability depends on the server version. (#169)
+- `encryption` namespace with `encryption.reset` (Elasticsearch 9.5+, experimental). **Destructive:** it destroys the project encryption key, and data encrypted under it becomes unrecoverable. Raises `ArgumentError` without sending a request unless `:accept_data_loss` is exactly `true`. (#193)
+- Query params from the Elasticsearch 9.6 spec for `search` (including `track_total_hits`, `allow_partial_search_results` and `_source_includes` / `_source_excludes`), `count` (`ignore_throttled`, `stats`, `terminate_after`), `explain` (`_source_includes` / `_source_excludes`), `delete_by_query` (`max_docs`), `update_by_query` (`max_docs`, `slices`, `wait_for_active_shards`), `termvectors` and `mtermvectors` (`version`, `version_type`) and `search_shards` (`master_timeout`, `_slice`). (#179)
+- Typed responses for `update_as`, `delete_as`, `mget_as`, `delete_by_query_as` and `update_by_query_as`. `Types::GetResponse` gains `error` for failed `mget` items, and `found` now defaults to `false`. (#190)
+- Root document APIs accept the query params of the Elasticsearch 9.6 specification: `if_seq_no`, `if_primary_term`, `require_alias`, `require_data_stream`, `include_source_on_error`, `wait_for_active_shards`, `_source_includes`, `_source_excludes`, `force_synthetic_source`, `_source_exclude_vectors` and `list_executed_pipelines`, on the endpoints that support them among `index`, `create`, `update`, `delete`, `get`, `get_source`, `exists`, `mget` and `bulk`; `get_source` also accepts `version` and `version_type`. Availability depends on the server version. (#178)
+- `ml` namespace with the trained model APIs `put_trained_model`, `get_trained_models`, `get_trained_models_stats`, `delete_trained_model`, `put_trained_model_alias` and `delete_trained_model_alias` (Elasticsearch 8.x and 9.x). (#211)
+- Block form of `perform_request` that yields the response before its body is read, for streaming large or incremental responses. Errors, `:ignore`, headers, authentication, `:request_timeout` and the product check work as without a block. (#197)
+- `Elasticsearch::Helpers::ESQL.to_records` turns a JSON ES|QL response (row or `columnar: true` layout, with or without `drop_null_columns`) into its column list and one Hash per row, and `esql.query_records` runs a query and returns the same (Elasticsearch 8.19 / 9.x). (#199)
 - `:error_trace` is accepted as a common query parameter, alongside `:filter_path`, `:human` and `:pretty`. (#219)
 - `:ca_fingerprint` setting (TLS, `https` only): pins the SHA-256 fingerprint (hex, colons optional, case-insensitive) of the server certificate or of a CA in its chain, as printed by a default Elasticsearch 8/9 setup. With a CA pin the server certificate must be issued by it, unexpired and match the host; a pinned server certificate is not checked for expiry or host. A failed handshake raises `Elasticsearch::ConnectionError`. Invalid values, and combining it with `:ca_file` or `:verify => false`, raise `ArgumentError`. (#126)
 - `cluster.put_component_template`, `get_component_template`, `delete_component_template` and `exists_component_template` (Elasticsearch 7.8+). (#220)
@@ -73,6 +81,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. `:scheme` setting (`"http"` or `"https"`); with credentials set it defaults to https, and plain http requires `:allow_insecure_auth => true` (#16).
 
 ### Fixed
+- `cluster.allocation_explain` no longer raises `KeyError` when called without `:body`. (#169)
+- `cluster.state` with `:index` but no `:metric` now requests `_cluster/state/_all/{index}` instead of sending the index in the metric position; `:metric` and `:index` also accept Arrays. (#169)
+- `nodes.stats` no longer also sends `:metric`, `:index_metric` and `:node_id` as query params, and uses the `indices` metric when only `:index_metric` is given. (#169)
+- `snapshot.status` can be called without `:snapshot`, or without both `:repository` and `:snapshot`, instead of raising `TypeCastError`. (#169)
 - `perform_request` no longer sends the default empty `{}` body on `GET`; Elasticsearch rejects a body on some endpoints, such as `GET /`. (#228)
 - Parallel first requests on one client could hang: the connection pool was created lazily without a lock, so each fiber could build its own. All requests now share one pool, and checking a connection in or out while the pool is being closed no longer raises `Channel::ClosedError`.
 - `BulkIndexer` no longer calls `Time.monotonic`, which is deprecated since Crystal 1.19; it uses `Time.instant` on Crystal 1.19+ and `Time.monotonic` on older versions. CI now fails on compiler warnings in the unit specs on Crystal `latest` (`make unit-test-strict`). (#207)
@@ -95,6 +107,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
+- API coverage report: private, feature-flagged and serverless-only endpoints are no longer counted as missing and are listed in a separate section; missing experimental and deprecated endpoints are marked, and the summary table has a "Missing (stable)" column. (#174)
 - The API coverage report no longer lists common query parameters as missing from the client, or client-only options as query parameters. (#219)
 - CI runs the TLS, auth and `security` specs against security-enabled Elasticsearch 8.19 and 9.6 (`integration-secured` job). `make run-secure-test` now also runs `test/integration/security/` (no longer part of `make run-test`), configured through `ELASTIC_PASSWORD`, `ES_SECURE_HOST`, `ES_SECURE_PORT` and `ES_CA_FILE`; the `ES_SECURITY_TEST` switch is removed. (#228)
 - `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.templates` and `cat.thread_pool` build `name` / `thread_pool_patterns` into the path.
@@ -129,6 +142,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Legacy `indices.put_template` family (`/_template`) is deprecated by Elasticsearch in favour of composable templates.
 
 ### Removed
+- **Breaking:** params absent from the 9.6 specification were removed (#169): `cluster.health` `wait_for_relocating_shards` (use `wait_for_no_relocating_shards`); `cluster.state` `index_templates`; `cluster.stats` `flat_settings`; `nodes.info` `_all`, `http`, `jvm`, `network`, `os`, `plugins`, `process`, `settings`, `thread_pool` and `transport` (use `metric`); `tasks.cancel` `node_id`, `parent_node` and `parent_task`; `tasks.list` `node_id`, `parent_node`, `parent_task` and `task_id` (use `nodes`, `parent_task_id` and `tasks.get`). Passing any of them raises `ArgumentError`.
+- **Breaking:** query params that are not in the 9.6 specification now raise `ArgumentError` (#178):
+  - `index` and `create`: `consistency`, `parent`, `percolate`, `replication`, `timestamp`, `ttl`. `create` also rejects `if_seq_no` and `if_primary_term`.
+  - `update`: `consistency`, `fields`, `parent`, `percolate`, `replication`, `script` (send it in `:body`), `timestamp`, `ttl`, `version`, `version_type` (use `if_seq_no` and `if_primary_term`).
+  - `delete`: `consistency`, `parent`, `replication`.
+  - `get`: `fields` (use `stored_fields`), `parent`, `_source_include`, `_source_exclude`, `_source_transform`.
+  - `get_source`: `fields`, `parent`, `_source_include`, `_source_exclude`.
+  - `exists`: `parent`, `_source_include`, `_source_exclude`.
+  - `mget` and `bulk`: `fields`, `_source_include`, `_source_exclude`; `mget` also `parent`.
+  - Use `_source_includes` and `_source_excludes` in place of the singular names.
 
 **BREAKING:** removes public methods (list below). The next release must be a minor version bump.
 
@@ -149,3 +172,10 @@ APIs that no longer exist in Elasticsearch 8/9 have been removed:
 - `indices.get_aliases`: the per-index `/{index}/_aliases` route is gone and is not in the 8/9 spec. Use `indices.get_alias`.
 - `nodes.shutdown` (removed in 2.0; Elasticsearch now has a separate node shutdown API). No replacement.
 - **Breaking:** cat params that are not in the 9.6 spec now raise `ArgumentError`: `local` on `cat.count`, `cat.fielddata`, `cat.health`, `cat.indices`, `cat.nodes`, `cat.recovery` and `cat.shards`; `master_timeout` on `cat.count`, `cat.fielddata`, `cat.health` and `cat.recovery`; `node_id`, `parent_node` and `parent_task` on `cat.tasks` (use `nodes` and `parent_task_id`); `full_id` and `size` on `cat.thread_pool`. `local` stays accepted on `cat.aliases` because Elasticsearch 8.19 still supports it (8.x only, removed in 9.0).
+- **Breaking:** query params that are not in the Elasticsearch 9.6 spec are no longer accepted and now raise `ArgumentError` (#179):
+  - `search`: `fielddata_fields`, `fields`, `ignore_indices`, `lowercase_expanded_terms`, `query_cache`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`)
+  - `count`: `lowercase_expanded_terms`
+  - `explain`: `fields`, `lowercase_expanded_terms`, `parent`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`)
+  - `delete_by_query`: `size` (use `max_docs`), `_source`, `_source_include`, `_source_exclude`
+  - `update_by_query`: `size` (use `max_docs`), `consistency`, `explain`, `fields`, `fielddata_fields`, `lowercase_expanded_terms`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores`, `_source`, `_source_include`, `_source_exclude`
+  - `termvectors` and `mtermvectors`: `parent`

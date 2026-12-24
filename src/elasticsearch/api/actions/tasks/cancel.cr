@@ -5,24 +5,27 @@ module Elasticsearch
         # Cancel a specific task
         #
         # @option arguments [Number] :task_id Cancel the task with specified id
-        # @option arguments [List] :node_id A comma-separated list of node IDs or names to limit the returned
-        #                                   information; use `_local` to return information from the node
-        #                                   you're connecting to, leave empty to get information from all nodes
+        # @option arguments [List] :nodes A comma-separated list of node IDs or names to limit the cancellation;
+        #                                 leave empty for all nodes
         # @option arguments [List] :actions A comma-separated list of actions that should be returned.
         #                                   Leave empty to return all.
-        # @option arguments [String] :parent_node Cancel tasks with specified parent node.
-        # @option arguments [Number] :parent_task Cancel tasks with specified parent task id.
-        #                                         Set to -1 to cancel all.
+        # @option arguments [String] :parent_task_id Cancel tasks with specified parent task id (node_id:task_number)
+        # @option arguments [Boolean] :wait_for_completion Wait until the tasks have stopped (default: false)
         #
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/tasks-cancel.html
         #
         def cancel(arguments = {} of Symbol => String)
           valid_params = [
-            :node_id,
             :actions,
-            :parent_node,
-            :parent_task,
+            :nodes,
+            :parent_task_id,
+            :wait_for_completion,
           ]
+
+          # `node_id` is a common param and would be dropped silently, cancelling on every node
+          if arguments.has_key?(:node_id)
+            raise ArgumentError.new("URL parameter 'node_id' is not supported, use 'nodes'")
+          end
 
           arguments = arguments.clone
 

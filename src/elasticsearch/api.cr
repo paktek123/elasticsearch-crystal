@@ -4,6 +4,7 @@ require "json"
 require "./api/namespace/common"
 require "./api/utils"
 require "./helpers/bulk"
+require "./helpers/esql"
 
 require "./api/actions/**"
 require "./types/*"
@@ -25,7 +26,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks`
+    # `cat`, `cluster`, `encryption`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -40,6 +41,7 @@ module Elasticsearch
       include Elasticsearch::API::Cluster
       include Elasticsearch::API::Nodes
       include Elasticsearch::API::Indices
+      include Elasticsearch::API::Encryption
       include Elasticsearch::API::Eql
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Security
@@ -54,6 +56,7 @@ module Elasticsearch
       include Elasticsearch::API::Migration
       include Elasticsearch::API::Features
       include Elasticsearch::API::Esql
+      include Elasticsearch::API::ML
 
       # Read-only copy of the settings with credentials redacted. The client reads
       # its settings once at construction, so changing them afterwards has no effect.
@@ -69,6 +72,7 @@ module Elasticsearch
         @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @encryption = Elasticsearch::API::Encryption::EncryptionClient.new @settings
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
@@ -78,6 +82,7 @@ module Elasticsearch
         @ingest = Elasticsearch::API::Ingest::IngestClient.new @settings
         @license = Elasticsearch::API::License::LicenseClient.new @settings
         @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
+        @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
@@ -92,6 +97,7 @@ module Elasticsearch
         @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @encryption = Elasticsearch::API::Encryption::EncryptionClient.new @settings
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
@@ -101,6 +107,7 @@ module Elasticsearch
         @ingest = Elasticsearch::API::Ingest::IngestClient.new @settings
         @license = Elasticsearch::API::License::LicenseClient.new @settings
         @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
+        @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
@@ -118,7 +125,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @cluster, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @nodes, @security, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
+        {@async_search, @cat, @cluster, @encryption, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @security, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -131,6 +138,10 @@ module Elasticsearch
 
       def cluster
         @cluster
+      end
+
+      def encryption
+        @encryption
       end
 
       def eql
@@ -167,6 +178,10 @@ module Elasticsearch
 
       def migration
         @migration
+      end
+
+      def ml
+        @ml
       end
 
       def nodes

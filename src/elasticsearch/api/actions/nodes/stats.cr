@@ -31,6 +31,7 @@ module Elasticsearch
         #                                            (supports wildcards)
         # @option arguments [List] :fields A comma-separated list of fields for `fielddata` and `completion` index
         #                                  metrics (supports wildcards)
+        # @option arguments [Boolean] :include_unloaded_segments Include segment stats of unloaded segments
         # @option arguments [Boolean] :include_segment_file_sizes Whether to report the aggregated disk usage of each one of the Lucene index files. Only applies if segment stats are requested. (default: false)
         # @option arguments [Boolean] :groups A comma-separated list of search groups for `search` index metric
         # @option arguments [Boolean] :human Whether to return time and byte values in human-readable format
@@ -43,13 +44,11 @@ module Elasticsearch
         #
         def stats(arguments = {} of Symbol => String)
           valid_params = [
-            :metric,
-            :index_metric,
-            :node_id,
             :completion_fields,
             :fielddata_fields,
             :fields,
             :include_segment_file_sizes,
+            :include_unloaded_segments,
             :groups,
             :human,
             :level,
@@ -59,29 +58,15 @@ module Elasticsearch
 
           method = "GET"
 
-          if arguments.has_key? :node_id
-            node_id = arguments[:node_id]
-          else
-            node_id = ""
-          end
+          # Path parts: taken out of the arguments so they are not also sent as query params
+          arguments = arguments.dup
+          node_id = Utils.__listify(arguments.delete(:node_id) || "")
+          metric = Utils.__listify(arguments.delete(:metric) || "")
+          index_metric = Utils.__listify(arguments.delete(:index_metric) || "")
+          # `index_metric` only applies to the `indices` metric and follows it in the path
+          metric = "indices" if metric.empty? && !index_metric.empty?
 
-          if arguments.has_key? :metric
-            metric = arguments[:metric]
-          else
-            metric = ""
-          end
-
-          if arguments.has_key? :index_metric
-            index_metric = arguments[:index_metric]
-          else
-            index_metric = ""
-          end
-
-          path = Utils.__pathify "_nodes",
-            Utils.__listify(node_id),
-            "stats",
-            Utils.__listify(metric),
-            Utils.__listify(index_metric)
+          path = Utils.__pathify "_nodes", node_id, "stats", metric, index_metric
 
           params = Utils.__validate_and_extract_params arguments, valid_params
 

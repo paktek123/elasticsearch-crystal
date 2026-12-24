@@ -35,6 +35,7 @@ describe "Elasticsearch::API::Client sharing" do
     client.@async_search.should_not be_nil
     client.@cat.should_not be_nil
     client.@cluster.should_not be_nil
+    client.@encryption.should_not be_nil
     client.@eql.should_not be_nil
     client.@esql.should_not be_nil
     client.@features.should_not be_nil

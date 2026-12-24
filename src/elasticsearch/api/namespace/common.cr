@@ -2,6 +2,7 @@ require "http/client"
 require "json"
 require "../../errors"
 require "../../transport/pool"
+require "../../transport/stream_body"
 require "../auth"
 require "../version"
 require "../errors"
@@ -318,6 +319,62 @@ module Elasticsearch
         end
 
         def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
+          target, request_headers, send_body, request_timeout, ignore = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
+
+          response = exchange(method.to_s, target, request_headers, send_body, request_timeout)
+
+          verify_product(response)
+
+          final_response = Client.parse_response(response, method)
+          log_warnings(final_response.warnings)
+
+          raise_on_error(final_response, ignore)
+
+          final_response
+        rescue e : IO::Error | OpenSSL::SSL::Error
+          raise transport_error(e)
+        end
+
+        # Streaming form: yields the `HTTP::Client::Response` before its body has been
+        # read, so read it from `response.body_io`, which is only valid inside the block.
+        # Returns the value of the block.
+        #
+        # 4xx/5xx responses are read and raised as by the non-block form, without calling
+        # the block; a status listed in `:ignore` does not call it either and returns nil.
+        # Failures while reading `body_io` raise `ConnectionTimeout` or `ConnectionError`;
+        # other exceptions from the block are not rewritten.
+        #
+        # The connection is held until the block ends. It goes back to the pool if the body
+        # was read to the end, and is closed otherwise.
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, &)
+          target, request_headers, send_body, request_timeout, ignore = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
+          from_block = false
+
+          exchange_stream(method.to_s, target, request_headers, send_body, request_timeout) do |response|
+            verify_product(response)
+            log_warnings(Response.parse_warnings(response.headers.get?("Warning")))
+
+            if response.status_code >= 400
+              error = HTTP::Client::Response.new(response.status, response.body_io?.try(&.gets_to_end), response.headers)
+              raise_on_error(Client.parse_response(error, method), ignore)
+              nil
+            else
+              begin
+                yield response
+              rescue ex
+                from_block = true
+                raise ex
+              end
+            end
+          end
+        rescue e : IO::Error | OpenSSL::SSL::Error
+          # The caller's own exceptions pass through untouched
+          raise e if from_block
+          raise transport_error(e)
+        end
+
+        # Builds what both forms of `perform_request` send.
+        private def prepare_request(method, path, params, body, headers : Hash(String, String)?, opaque_id : String?, ndjson : Bool)
           query_params = {} of String => String
           ignore = [] of Int32
           request_timeout = nil.as(Float64?)
@@ -373,27 +430,26 @@ module Elasticsearch
             request_headers["Authorization"] = auth
           end
 
-          response = exchange(method.to_s, target, request_headers, send_body, request_timeout)
+          {target, request_headers, send_body, request_timeout, ignore}
+        end
 
-          verify_product(response)
+        private def log_warnings(warnings : Array(String))
+          warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
+        end
 
-          final_response = Client.parse_response(response, method)
-          final_response.warnings.each { |w| Elasticsearch::Log.warn { "Elasticsearch deprecation warning: #{w}" } }
-
-          raise_on_error(final_response, ignore)
-
-          final_response
-        rescue e : IO::TimeoutError
-          raise Elasticsearch::ConnectionTimeout.new(e.message, e)
-        rescue e : IO::Error
-          raise Elasticsearch::ConnectionError.new(e.message, e)
-        rescue e : OpenSSL::SSL::Error
-          # Only handshake failures of a pinned connection are rewritten.
-          raise e unless config.ca_fingerprint && e.message.try(&.starts_with?("SSL_connect"))
-          raise Elasticsearch::ConnectionError.new("TLS handshake failed with :ca_fingerprint set. Check that it is the SHA-256 " \
-                                                   "fingerprint of the server certificate or of the CA that issued it, and that a " \
-                                                   "certificate issued by that CA is unexpired and matches the host, " \
-                                                   "or the server rejected the client certificate (:client_cert) (#{e.message})", e)
+        # Maps a socket or TLS failure to the error the caller sees.
+        private def transport_error(e : Exception) : Exception
+          case e
+          when IO::TimeoutError then Elasticsearch::ConnectionTimeout.new(e.message, e)
+          when IO::Error        then Elasticsearch::ConnectionError.new(e.message, e)
+          else
+            # Only handshake failures of a pinned connection are rewritten.
+            return e unless config.ca_fingerprint && e.message.try(&.starts_with?("SSL_connect"))
+            Elasticsearch::ConnectionError.new("TLS handshake failed with :ca_fingerprint set. Check that it is the SHA-256 " \
+                                               "fingerprint of the server certificate or of the CA that issued it, and that a " \
+                                               "certificate issued by that CA is unexpired and matches the host, " \
+                                               "or the server rejected the client certificate (:client_cert) (#{e.message})", e)
+          end
         end
 
         # Raises a typed Elasticsearch::ApiError for 4xx/5xx responses,
@@ -494,6 +550,68 @@ module Elasticsearch
         rescue ex
           connections.discard(lease)
           raise ex
+        end
+
+        # Streaming counterpart of `exchange`, with the same timeout and retry rules.
+        # A request is never retried once the response has been yielded.
+        private def exchange_stream(method : String, target : String, headers, body, request_timeout : Float64?, &)
+          if request_timeout
+            client = pool.new_client(request_timeout)
+            begin
+              return client.exec(method, target, headers, body) do |response|
+                stream = response.body_io?.try { |io| Elasticsearch::Transport::StreamBody.new(io) }
+                begin
+                  yield streaming_response(response, stream)
+                ensure
+                  stream.try &.close
+                end
+              end
+            ensure
+              client.close
+            end
+          end
+
+          connections = pool
+          retried = false
+          loop do
+            lease = connections.checkout
+            started = false
+            stream = nil
+            failure = nil
+            begin
+              result = lease.client.exec(method, target, headers, body) do |response|
+                started = true
+                stream = response.body_io?.try { |io| Elasticsearch::Transport::StreamBody.new(io) }
+                begin
+                  yield streaming_response(response, stream)
+                rescue ex
+                  failure = ex
+                  nil
+                end
+              end
+              # Raised out here: an exception leaving the block given to `exec` makes
+              # the stdlib (1.21+) replay a request sent on a reused connection.
+              failure.try { |e| raise e }
+              return result
+            rescue ex : IO::Error
+              raise ex if started || retried || lease.fresh || ex.is_a?(IO::TimeoutError) || !IDEMPOTENT_METHODS.includes?(method)
+              retried = true
+            ensure
+              # Also runs on `break` or `return` from the caller's block. Unread bytes
+              # would corrupt the next response, so such a connection is not reused.
+              if started && (stream.nil? || stream.consumed?)
+                connections.checkin(lease)
+              else
+                connections.discard(lease)
+              end
+              stream.try &.close
+            end
+          end
+        end
+
+        private def streaming_response(response : HTTP::Client::Response, stream : IO?) : HTTP::Client::Response
+          HTTP::Client::Response.new(response.status, headers: response.headers,
+            status_message: response.status_message, version: response.version, body_io: stream)
         end
       end
     end

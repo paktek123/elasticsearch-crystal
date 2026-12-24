@@ -16,6 +16,7 @@ module Elasticsearch
         # @option arguments [Hash] :body The repository definition (*Required*)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
         # @option arguments [Time] :timeout Explicit operation timeout
+        # @option arguments [Boolean] :verify Whether to verify the repository after creation (default: true)
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/modules-snapshots.html#_repositories
         #
@@ -24,9 +25,9 @@ module Elasticsearch
             raise ArgumentError.new("Required argument 'body' or 'repository' missing")
           end
           valid_params = [
-            :repository,
             :master_timeout,
             :timeout,
+            :verify,
           ]
 
           repository = arguments.delete(:repository) || ""

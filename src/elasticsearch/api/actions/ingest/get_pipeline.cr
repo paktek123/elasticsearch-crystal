@@ -6,6 +6,7 @@ module Elasticsearch
         #
         # @option arguments [String] :id Comma separated list of pipeline ids (wildcards supported).
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [Boolean] :summary Return pipelines without their definitions (default: false)
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/plugins/master/ingest.html
         #
@@ -15,6 +16,7 @@ module Elasticsearch
           end
           valid_params = [
             :master_timeout,
+            :summary,
           ]
           method = "GET"
           path = Utils.__pathify "_ingest/pipeline", Utils.__escape(arguments[:id].as(String))
