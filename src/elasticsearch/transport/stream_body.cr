@@ -1,3 +1,4 @@
+require "compress/gzip"
 require "openssl"
 require "../errors"
 
@@ -16,14 +17,14 @@ module Elasticsearch
         check_open
         return 0 if slice.empty?
         count = guard { @source.read(slice) }.to_i32
-        @eof = true if count == 0
+        finish if count == 0
         count
       end
 
       def peek : Bytes?
         check_open
         bytes = guard { @source.peek }
-        @eof = true if bytes && bytes.empty?
+        finish if bytes && bytes.empty?
         bytes
       end
 
@@ -42,11 +43,21 @@ module Elasticsearch
         @eof || (source.is_a?(IO::Sized) && source.read_remaining == 0)
       end
 
+      # The source has nothing more to give. With a `Content-Length` that can also
+      # mean the connection closed early, which is an error and not the end.
+      private def finish : Nil
+        source = @source
+        if source.is_a?(IO::Sized) && source.read_remaining > 0
+          raise Elasticsearch::ConnectionError.new("Connection closed with #{source.read_remaining} bytes of the response body unread")
+        end
+        @eof = true
+      end
+
       private def guard(&)
         yield
       rescue e : IO::TimeoutError
         raise Elasticsearch::ConnectionTimeout.new(e.message, e)
-      rescue e : IO::Error | OpenSSL::SSL::Error
+      rescue e : IO::Error | OpenSSL::SSL::Error | Compress::Deflate::Error | Compress::Gzip::Error
         raise Elasticsearch::ConnectionError.new(e.message, e)
       end
     end

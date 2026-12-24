@@ -594,6 +594,7 @@ end
 - A 4xx/5xx status raises the same typed error as without a block, and the block is not called. A status listed in `:ignore` does not call it either, and the method returns `nil`.
 - Headers, authentication, `:opaque_id`, `:request_timeout` and the product check apply as usual. `:request_timeout` limits each read, not the whole stream.
 - A failure while reading `body_io` raises `Elasticsearch::ConnectionError` or `Elasticsearch::ConnectionTimeout`.
+- Responses without a body (`HEAD`, `204`) have no `body_io`, so it raises `NilAssertionError`. Use `response.body_io?` for requests that may get one.
 - The connection is held until the block ends. It is reused only if the body was read to the end (for chunked responses, until a read returns nothing, as with `gets_to_end`, `IO.copy` or a `while line = response.body_io.gets` loop); otherwise it is closed. A request made inside the block needs a second connection, so it blocks forever with `:pool_size => 1`.
 
 ## Connection settings

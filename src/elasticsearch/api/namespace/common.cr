@@ -575,12 +575,22 @@ module Elasticsearch
             lease = connections.checkout
             started = false
             stream = nil
+            failure = nil
             begin
-              return lease.client.exec(method, target, headers, body) do |response|
+              result = lease.client.exec(method, target, headers, body) do |response|
                 started = true
                 stream = response.body_io?.try { |io| Elasticsearch::Transport::StreamBody.new(io) }
-                yield streaming_response(response, stream)
+                begin
+                  yield streaming_response(response, stream)
+                rescue ex
+                  failure = ex
+                  nil
+                end
               end
+              # Raised out here: an exception leaving the block given to `exec` makes
+              # the stdlib (1.21+) replay a request sent on a reused connection.
+              failure.try { |e| raise e }
+              return result
             rescue ex : IO::Error
               raise ex if started || retried || lease.fresh || ex.is_a?(IO::TimeoutError) || !IDEMPOTENT_METHODS.includes?(method)
               retried = true
