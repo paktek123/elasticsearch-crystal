@@ -36,7 +36,57 @@ INHERIT_SCHEMA = <<-JSON
 ]}
 JSON
 
+AVAILABILITY_SCHEMA = <<-JSON
+{"endpoints":[
+ {"name":"a.stable","availability":{"stack":{"stability":"stable","since":"8.1.0"},"serverless":{"visibility":"private"}}},
+ {"name":"a.beta","availability":{"stack":{"stability":"beta","visibility":"public"}}},
+ {"name":"a.experimental","availability":{"stack":{"stability":"experimental"}}},
+ {"name":"a.deprecated","availability":{"stack":{}},"deprecation":{"version":"8.11.0","description":""}},
+ {"name":"a.private","availability":{"stack":{"visibility":"private"}}},
+ {"name":"a.flagged","availability":{"stack":{"visibility":"feature_flag","stability":"experimental"}}},
+ {"name":"b.serverless","availability":{"serverless":{"stability":"experimental","visibility":"public"}}}
+],
+"types":[]}
+JSON
+
 describe ApiCoverage do
+  availability = ApiCoverage.parse_spec(AVAILABILITY_SCHEMA)
+
+  it "parses stack visibility, stability, since and deprecation" do
+    s = availability["a.stable"]
+    {s.stack_visibility, s.stability, s.since, s.deprecation}.should eq({"public", "stable", "8.1.0", nil})
+    d = availability["a.deprecated"]
+    {d.stability, d.since, d.deprecation}.should eq({"stable", nil, "8.11.0"})
+    availability["a.private"].stack_visibility.should eq("private")
+    availability["b.serverless"].stack_visibility.should be_nil
+  end
+
+  it "excludes private, feature-flagged and serverless-only endpoints from missing" do
+    r = ApiCoverage.diff(availability, [] of ApiCoverage::ClientEndpoint)
+    r["a"].missing.should eq(["beta", "deprecated", "experimental", "stable"])
+    r["a"].missing_stable.should eq(2)
+    r["a"].excluded.should eq({"private" => "private", "flagged" => "feature flag"})
+    r["b"].missing.should be_empty
+    r["b"].excluded.should eq({"serverless" => "serverless-only"})
+  end
+
+  it "marks missing endpoints and lists excluded ones at the end of the report" do
+    report = ApiCoverage.markdown(ApiCoverage.diff(availability, [] of ApiCoverage::ClientEndpoint), "9.6")
+    report.should contain("| Namespace | Implemented | Missing | Missing (stable) |")
+    report.should contain("| a | 0 | 4 | 2 | 0 | 0 |")
+    report.should contain("| b | 0 | 0 | 0 | 0 | 0 |")
+    report.should contain("`beta`, `deprecated` (deprecated), `experimental` (experimental), `stable`\n")
+    report.should end_with("- a: `flagged` (feature flag), `private` (private)\n- b: `serverless` (serverless-only)\n")
+    report.should contain("\n## Excluded (private / serverless-only)\n")
+  end
+
+  it "counts an implemented private endpoint as implemented, not excluded" do
+    client = [ApiCoverage.parse_client_file("a", "private.cr", "def private(arguments)\nend").not_nil!]
+    r = ApiCoverage.diff(availability, client)["a"]
+    r.implemented.should eq(["private"])
+    r.excluded.keys.should eq(["flagged"])
+  end
+
   it "includes inherited and behavior query params, tolerating cycles" do
     ApiCoverage.parse_spec(INHERIT_SCHEMA)["cat.thing"].query.should eq(Set{"own", "from_base", "from_loop", "human", "pretty"})
   end
@@ -71,7 +121,7 @@ describe ApiCoverage do
     d = r["_root"].diffs.first
     d.spec_only_query.should eq(["size"])
     d.client_only_query.should eq(["explain"])
-    ApiCoverage.markdown(r, "9.5").should contain("| _root | 1 | 1 | 0 | 1 |")
+    ApiCoverage.markdown(r, "9.5").should contain("| _root | 1 | 1 | 1 | 0 | 1 |")
   end
 
   it "reads the common query params from the client source, without client-only options" do
