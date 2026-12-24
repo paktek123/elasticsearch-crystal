@@ -39,7 +39,9 @@ module Elasticsearch
       #                                string
       # @option arguments [Boolean] :lenient Specify whether format-based query failures (such as providing text
       #                                      to a numeric field) should be ignored
-      # @option arguments [Boolean] :lowercase_expanded_terms Specify whether query terms should be lowercased
+      # @option arguments [Boolean] :ignore_throttled Whether throttled indices are ignored
+      # @option arguments [List] :stats Tags of the request for logging and statistical purposes (Elasticsearch 9.x only)
+      # @option arguments [Number] :terminate_after Maximum number of documents to collect for each shard
       #
       # @see http://elasticsearch.org/guide/reference/api/count/
       #
@@ -66,7 +68,9 @@ module Elasticsearch
           :default_operator,
           :df,
           :lenient,
-          :lowercase_expanded_terms,
+          :ignore_throttled,
+          :stats,
+          :terminate_after,
         ]
 
         method = "GET"
