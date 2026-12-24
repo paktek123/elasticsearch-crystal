@@ -317,7 +317,18 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+
+### Encryption (experimental, destructive)
+
+Elasticsearch 9.5+ only. `client.encryption.reset` destroys the project encryption key and generates a new one.
+**All data encrypted under the old key becomes permanently unrecoverable.** It is the recovery path for a key that
+can no longer be accessed. The client raises `ArgumentError`, without sending a request, unless
+`:accept_data_loss` is exactly `true`. `:master_timeout` and `:timeout` are also accepted.
+
+```
+client.encryption.reset({:accept_data_loss => true}) # POST /_encryption/_reset
+```
 
 ### EQL (Event Query Language)
 

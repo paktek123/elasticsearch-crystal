@@ -25,7 +25,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks`
+    # `cat`, `cluster`, `encryption`, `indices`, `ingest`, `nodes`, `snapshot` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -40,6 +40,7 @@ module Elasticsearch
       include Elasticsearch::API::Cluster
       include Elasticsearch::API::Nodes
       include Elasticsearch::API::Indices
+      include Elasticsearch::API::Encryption
       include Elasticsearch::API::Eql
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Security
@@ -69,6 +70,7 @@ module Elasticsearch
         @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @encryption = Elasticsearch::API::Encryption::EncryptionClient.new @settings
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
@@ -92,6 +94,7 @@ module Elasticsearch
         @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @encryption = Elasticsearch::API::Encryption::EncryptionClient.new @settings
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
@@ -118,7 +121,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @cluster, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @nodes, @security, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
+        {@async_search, @cat, @cluster, @encryption, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @nodes, @security, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -131,6 +134,10 @@ module Elasticsearch
 
       def cluster
         @cluster
+      end
+
+      def encryption
+        @encryption
       end
 
       def eql
