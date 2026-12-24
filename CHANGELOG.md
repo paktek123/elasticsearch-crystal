@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `cluster.put_component_template`, `get_component_template`, `delete_component_template` and `exists_component_template` (Elasticsearch 7.8+). (#220)
 - `esql.async_query`, `esql.async_query_get`, `esql.async_query_delete` (Elasticsearch 8.13+) and `esql.async_query_stop` (8.18+). (#89)
 - `with_options` returns a child client that applies `headers`, `request_timeout`, `opaque_id` and `api_key` to every request, including through its namespaces; the parent is not modified. `api_key` replaces client-level credentials; over plain `http`, `api_key` and an `Authorization` header are refused unless the client has `:allow_insecure_auth => true`. `api_key` also replaces an `Authorization` header inherited through `:headers` (and cannot be combined with one in the same call); header names merge case-insensitively.
 - Added bulk helper (`Elasticsearch::Helpers::BulkIndexer`) with chunking by count and bytes, per-item error reporting and 429 retry with exponential backoff.
