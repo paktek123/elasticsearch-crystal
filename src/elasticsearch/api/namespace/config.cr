@@ -2,6 +2,11 @@ require "base64"
 require "openssl"
 require "uri"
 
+lib LibCrypto
+  # Certificates the peer presented during verification (OpenSSL 1.1+/3).
+  fun x509_store_ctx_get0_untrusted = X509_STORE_CTX_get0_untrusted(ctx : X509_STORE_CTX) : Void*
+end
+
 module Elasticsearch
   module API
     module Common
@@ -17,6 +22,10 @@ module Elasticsearch
       # * `:user`, `:password` - credentials for HTTP basic authentication
       # * `:ca_file`  - path to a CA certificate bundle used to verify the server
       # * `:verify`   - verify the server certificate (default `true`)
+      # * `:ca_fingerprint` - SHA-256 fingerprint (hex, colons optional, case-insensitive)
+      #   of a certificate in the server's chain, e.g. the CA printed by the ES setup.
+      #   Requires `https`. When set, the handshake passes only if a presented certificate
+      #   matches; CA trust (`:ca_file`, the system store) and the hostname are not checked.
       # * `:allow_insecure_auth` - allow credentials over plain `http` (default `false`)
       #
       # `:ca_file` is trusted in addition to the system CA store, it does not
@@ -30,6 +39,9 @@ module Elasticsearch
       # Credentials are never included in `inspect` / `to_s` output or in
       # exceptions raised by this class.
       class Config
+        # Digest length of SHA-256, the only fingerprint algorithm accepted.
+        FINGERPRINT_SIZE = 32
+
         getter scheme : String
         getter host : String
         getter port : Int32
@@ -38,6 +50,7 @@ module Elasticsearch
         getter? verify : Bool
 
         @password : String?
+        @ca_fingerprint : Bytes?
         @effective : Settings
 
         # Converts any symbol-keyed hash (e.g. `{:host => "localhost", :port => 9200}`,
@@ -98,6 +111,10 @@ module Elasticsearch
           @password = effective[:password]?.try(&.to_s)
           @ca_file = effective[:ca_file]?.try(&.to_s)
           @verify = bool_from(effective[:verify]?)
+          @ca_fingerprint = fingerprint_from(effective[:ca_fingerprint]?)
+          if @ca_fingerprint && @scheme != "https"
+            raise ArgumentError.new("`:ca_fingerprint` requires the https scheme")
+          end
 
           if @scheme == "https" && !@verify
             Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
@@ -129,15 +146,54 @@ module Elasticsearch
           "Basic #{Base64.strict_encode("#{user}:#{@password}")}"
         end
 
+        # The configured `:ca_fingerprint` as lowercase hex, nil when not set.
+        def ca_fingerprint : String?
+          @ca_fingerprint.try { |bytes| bytes.hexstring }
+        end
+
         # Builds the TLS context for https connections, nil for plain http.
+        #
+        # With `:ca_fingerprint` the context accepts a chain only when one of its
+        # certificates has the pinned SHA-256 digest (see `fingerprint_match?`).
         def tls_context : OpenSSL::SSL::Context::Client?
           return nil unless https?
           context = OpenSSL::SSL::Context::Client.new
+          if pinned = @ca_fingerprint
+            context.verify_mode = OpenSSL::SSL::VerifyMode::PEER
+            # The digest bytes are owned by this config. The pool keeps the config's
+            # client alive, so the pointer stays valid for the context's lifetime.
+            LibSSL.ssl_ctx_set_cert_verify_callback(context.to_unsafe,
+              ->(store : LibCrypto::X509_STORE_CTX, arg : Void*) { Config.fingerprint_match?(store, arg) },
+              pinned.to_unsafe.as(Void*))
+            return context
+          end
           if ca = @ca_file
             context.ca_certificates = ca
           end
           context.verify_mode = OpenSSL::SSL::VerifyMode::NONE unless @verify
           context
+        end
+
+        # Certificate verify callback body for `:ca_fingerprint`. Passes (1) when the
+        # current certificate or one the peer presented has the pinned SHA-256 digest.
+        # `pinned` points to FINGERPRINT_SIZE bytes; it is a plain function so that it
+        # can be passed to OpenSSL as a C callback.
+        def self.fingerprint_match?(store : LibCrypto::X509_STORE_CTX, pinned : Void*) : Int32
+          expected = Bytes.new(pinned.as(UInt8*), FINGERPRINT_SIZE)
+          candidates = [] of LibCrypto::X509
+          if current = LibCrypto.x509_store_ctx_get_current_cert(store)
+            candidates << current
+          end
+          if presented = LibCrypto.x509_store_ctx_get0_untrusted(store)
+            LibCrypto.sk_num(presented).times { |i| candidates << LibCrypto.sk_value(presented, i).as(LibCrypto::X509) }
+          end
+          digest = Bytes.new(FINGERPRINT_SIZE)
+          candidates.each do |cert|
+            length = FINGERPRINT_SIZE
+            next unless LibCrypto.x509_digest(cert, LibCrypto.evp_sha256, digest.to_unsafe, pointerof(length)) == 1
+            return 1 if digest == expected
+          end
+          0
         end
 
         def inspect(io : IO) : Nil
@@ -151,6 +207,16 @@ module Elasticsearch
 
         def to_s(io : IO) : Nil
           inspect(io)
+        end
+
+        # Parses `:ca_fingerprint`: 64 hex digits, colons optional, any case.
+        private def fingerprint_from(value) : Bytes?
+          return nil if value.nil?
+          hex = value.to_s.delete(':').downcase
+          unless hex.matches?(/\A[0-9a-f]{64}\z/)
+            raise ArgumentError.new("Invalid :ca_fingerprint (expected 64 hex digits, colons optional)")
+          end
+          hex.hexbytes
         end
 
         private def port_from(value) : Int32?
