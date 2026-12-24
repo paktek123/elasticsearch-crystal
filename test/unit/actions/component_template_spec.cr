@@ -61,6 +61,17 @@ describe "Cluster component templates (fake transport)" do
     client.recorder.last.path.should eq "_component_template/a%2Fb"
   end
 
+  it "rejects blank, dot and dot-dot names before sending a request" do
+    ["", "  ", ".", ".."].each do |bad|
+      expect_raises(ArgumentError) { client.cluster.put_component_template({:name => bad, :body => {} of String => String}) }
+      expect_raises(ArgumentError) { client.cluster.delete_component_template({:name => bad}) }
+      expect_raises(ArgumentError) { client.cluster.exists_component_template({:name => bad}) }
+    end
+    expect_raises(ArgumentError) { client.cluster.get_component_template({:name => "."}) }
+    expect_raises(ArgumentError) { client.cluster.get_component_template({:name => "c1,.."}) }
+    client.recorder.requests.should be_empty
+  end
+
   it "raises when required arguments are missing" do
     expect_raises(ArgumentError) { client.cluster.put_component_template({:body => {} of String => String, :cause => "x"}) }
     expect_raises(ArgumentError) { client.cluster.put_component_template({:name => "c1"}) }

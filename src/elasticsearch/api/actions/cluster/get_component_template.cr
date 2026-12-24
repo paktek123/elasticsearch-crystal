@@ -7,7 +7,7 @@ module Elasticsearch
           valid_params = [:flat_settings, :settings_filter, :include_defaults, :local, :master_timeout]
 
           method = "GET"
-          path = Utils.__pathify "_component_template", Utils.__listify(arguments[:name]?.try { |n| n.is_a?(Array) ? n.map(&.to_s) : n.to_s } || "")
+          path = Utils.__pathify "_component_template", arguments[:name]?.try { |n| Utils.__encode_name_list(n) } || ""
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

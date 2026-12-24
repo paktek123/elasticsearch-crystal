@@ -10,7 +10,7 @@ module Elasticsearch
           valid_params = [:local, :master_timeout]
 
           method = "HEAD"
-          path = Utils.__pathify "_component_template", Utils.__escape(arguments[:name].as(String))
+          path = Utils.__pathify "_component_template", Utils.__path_segment(arguments[:name], "name")
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
