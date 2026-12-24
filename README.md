@@ -317,7 +317,18 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+
+### Encryption (experimental, destructive)
+
+Elasticsearch 9.5+ only. `client.encryption.reset` destroys the project encryption key and generates a new one.
+**All data encrypted under the old key becomes permanently unrecoverable.** It is the recovery path for a key that
+can no longer be accessed. The client raises `ArgumentError`, without sending a request, unless
+`:accept_data_loss` is exactly `true`. `:master_timeout` and `:timeout` are also accepted.
+
+```
+client.encryption.reset({:accept_data_loss => true}) # POST /_encryption/_reset
+```
 
 ### EQL (Event Query Language)
 
@@ -699,7 +710,7 @@ Right now this although covers most of the Elasticsearch API, still lacks certai
 
 ## API coverage
 
-See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch).
+See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch). Private, feature-flagged and serverless-only endpoints are listed separately rather than counted as missing, missing experimental and deprecated endpoints are marked, and the summary also counts the missing stable ones.
 
 ## Issues and Bugs
 

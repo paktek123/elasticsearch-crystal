@@ -14,7 +14,7 @@ module Elasticsearch
         #
         # @example Get settings for indices beginning with foo
         #
-        #     client.indices.get_settings prefix: 'foo'
+        #     client.indices.get_settings index: 'foo*'
         #
         # @example Get settings for an index named _myindex_
         #

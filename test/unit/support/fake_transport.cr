@@ -95,6 +95,13 @@ module Elasticsearch
       end
     end
 
+    class FakeEncryptionClient < Elasticsearch::API::Encryption::EncryptionClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeEqlClient < Elasticsearch::API::Eql::EqlClient
       include FakeTransport
 
@@ -165,6 +172,27 @@ module Elasticsearch
       end
     end
 
+    class FakeNodesClient < Elasticsearch::API::Nodes::NodesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeSnapshotClient < Elasticsearch::API::Snapshot::SnapshotClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeTasksClient < Elasticsearch::API::Tasks::TasksClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeClient < Elasticsearch::API::Client
       include FakeTransport
 
@@ -181,6 +209,10 @@ module Elasticsearch
 
       def cluster
         @fake_cluster ||= FakeClusterClient.new(@settings, recorder)
+      end
+
+      def encryption
+        @fake_encryption ||= FakeEncryptionClient.new(@settings, recorder)
       end
 
       def eql
@@ -225,6 +257,18 @@ module Elasticsearch
 
       def xpack
         @fake_xpack ||= FakeXpackClient.new(@settings, recorder)
+      end
+
+      def nodes
+        @fake_nodes ||= FakeNodesClient.new(@settings, recorder)
+      end
+
+      def snapshot
+        @fake_snapshot ||= FakeSnapshotClient.new(@settings, recorder)
+      end
+
+      def tasks
+        @fake_tasks ||= FakeTasksClient.new(@settings, recorder)
       end
     end
   end

@@ -15,7 +15,6 @@ module Elasticsearch
             raise ArgumentError.new("Required argument 'repository' missing")
           end
           valid_params = [
-            :repository,
             :master_timeout,
             :timeout,
           ]

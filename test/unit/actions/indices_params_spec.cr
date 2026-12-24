@@ -24,11 +24,11 @@ describe "Indices API query params (fake transport)" do
   end
 
   it "passes include_auto_calibration and vector_formats on segments" do
-    client.indices.segments({:index => "i", :include_auto_calibration => true, :vector_formats => "bbq"})
+    client.indices.segments({:index => "i", :include_auto_calibration => true, :vector_formats => true})
     r = client.recorder.last
     r.path.should eq "i/_segments"
     r.params["include_auto_calibration"].should eq "true"
-    r.params["vector_formats"].should eq "bbq"
+    r.params["vector_formats"].should eq "true"
   end
 
   it "sends the query params of put_template" do
@@ -36,6 +36,13 @@ describe "Indices API query params (fake transport)" do
     r = client.recorder.last
     r.path.should eq "_template/t"
     r.params.should eq({"create" => "true", "master_timeout" => "5s"})
+  end
+
+  it "still passes ignore_unavailable and allow_no_indices on stats" do
+    client.indices.stats({:index => "i", :ignore_unavailable => true, :allow_no_indices => false})
+    r = client.recorder.last
+    r.path.should eq "i/_stats"
+    r.params.should eq({"ignore_unavailable" => "true", "allow_no_indices" => "false"})
   end
 
   it "rejects removed params" do

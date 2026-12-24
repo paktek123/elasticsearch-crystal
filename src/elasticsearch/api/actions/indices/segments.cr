@@ -16,9 +16,9 @@ module Elasticsearch
         #                                              that are open, closed or both. (options: open, closed)
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
-        # @option arguments [Boolean] :verbose Whether to include detailed memory usage by Lucene (default: false)
+        # @option arguments [Boolean] :verbose Whether to include detailed memory usage by Lucene (default: false) (8.x only, deprecated, no effect)
         # @option arguments [Boolean] :include_auto_calibration Include auto-calibration information (9.6+ only)
-        # @option arguments [String] :vector_formats Vector formats to report on (9.6+ only)
+        # @option arguments [Boolean] :vector_formats Include the vector formats used by each segment's fields (8.15+)
         #
         # @see http://elasticsearch.org/guide/reference/api/admin-indices-segments/
         #

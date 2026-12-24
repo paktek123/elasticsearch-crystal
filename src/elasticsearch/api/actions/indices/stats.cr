@@ -64,6 +64,10 @@ module Elasticsearch
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that
         #                                              are open, closed or both. (options: open, closed)
         #
+        # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into
+        #                                               no concrete indices
+        # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
+        #                                                 unavailable (missing, closed, etc)
         # @option arguments [Boolean] :include_segment_file_sizes Whether to report the aggregated disk usage of each one of the Lucene index files. Only applies if segment stats are requested. (default: false)
         # @option arguments [Boolean] :forbid_closed_indices Whether closed indices are excluded
         # @option arguments [Boolean] :include_auto_calibration Include auto-calibration information (9.6+ only)
@@ -99,6 +103,9 @@ module Elasticsearch
             :forbid_closed_indices,
             :include_auto_calibration,
             :include_unloaded_segments,
+            # Not in the specification, but still read by the server.
+            :allow_no_indices,
+            :ignore_unavailable,
           ]
 
           method = "GET"

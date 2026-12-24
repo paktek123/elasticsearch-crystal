@@ -15,11 +15,11 @@ module Elasticsearch
         #
         # @example Clear the field data structure only
         #
-        #     client.indices.clear_cache field_data: true
+        #     client.indices.clear_cache fielddata: true
         #
         # @example Clear only specific field in the field data structure
         #
-        #     client.indices.clear_cache field_data: true, fields: 'created_at', filter_cache: false, id_cache: false
+        #     client.indices.clear_cache fielddata: true, fields: 'created_at'
         #
         # @option arguments [List] :index A comma-separated list of index name to limit the operation
         # @option arguments [Boolean] :fielddata Clear field data

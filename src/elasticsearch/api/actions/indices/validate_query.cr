@@ -59,9 +59,9 @@ module Elasticsearch
         #                                the query string
         # @option arguments [Boolean] :lenient Specify whether format-based query failures (such as providing
         #                                      text to a numeric field) should be ignored
-        # @option arguments [String] :_slice Slice identifier for sliced indices (9.6+ only)
+        # @option arguments [String] :_slice Slice identifier for sliced indices (9.5+, behind the `slice_indexing` feature flag)
         # @option arguments [Boolean] :all_shards Validate on all shards instead of one random shard per index
-        # @option arguments [String] :routing Custom routing value
+        # @option arguments [String] :routing Custom routing value (9.5+)
         #
         # @see http://www.elasticsearch.org/guide/reference/api/validate/
         #

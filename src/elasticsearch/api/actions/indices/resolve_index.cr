@@ -9,7 +9,7 @@ module Elasticsearch
         #                                              (options: open, closed, hidden, none, all)
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when unavailable
         # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard expression resolves to no indices
-        # @option arguments [String] :mode Comma-separated index modes to filter by (9.6+ only)
+        # @option arguments [String] :mode Comma-separated index modes to filter by (9.2+)
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/indices-resolve-index-api.html
         #

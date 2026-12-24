@@ -22,8 +22,8 @@ module Elasticsearch
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
         # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node
-        #                                    (default: false)
-        # @option arguments [Time] :master_timeout Timeout for connection to the master node (9.6+ only)
+        #                                    (default: false) (8.x only)
+        # @option arguments [Time] :master_timeout Timeout for connection to the master node (9.x only)
         #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-aliases/
         #
