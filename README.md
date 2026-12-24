@@ -710,7 +710,7 @@ Right now this although covers most of the Elasticsearch API, still lacks certai
 
 ## API coverage
 
-See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch).
+See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch). Private, feature-flagged and serverless-only endpoints are listed separately rather than counted as missing, missing experimental and deprecated endpoints are marked, and the summary also counts the missing stable ones.
 
 ## Issues and Bugs
 
