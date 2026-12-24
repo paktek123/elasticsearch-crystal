@@ -90,6 +90,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
+- CI runs the TLS, auth and `security` specs against security-enabled Elasticsearch 8.19 and 9.6 (`integration-secured` job). `make run-secure-test` now also runs `test/integration/security/` (no longer part of `make run-test`), configured through `ELASTIC_PASSWORD`, `ES_SECURE_HOST`, `ES_SECURE_PORT` and `ES_CA_FILE`; the `ES_SECURITY_TEST` switch is removed. (#228)
 - `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.templates` and `cat.thread_pool` build `name` / `thread_pool_patterns` into the path.
 
 - CI integration matrix now runs Elasticsearch 8.19.27, 9.4.10, 9.5.9 and 9.6.0. README gains a Compatibility section.

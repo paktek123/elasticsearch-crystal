@@ -486,7 +486,7 @@ client = Elasticsearch::API::Client.new({:url => "https://elastic:#{ENV["ELASTIC
 client = Elasticsearch::API::Client.new({:url => "https://localhost:9200", :user => "elastic", :password => "...", :verify => false})
 ```
 
-Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded. API key, bearer token and Cloud ID authentication are not supported yet.
+Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded.
 
 Supported with Elasticsearch 7.x (secured), 8.x and 9.x.
 ## ES|QL
@@ -642,6 +642,17 @@ Contributions are welcome!
 - Point the tests at a different cluster with `ES_CRYSTAL_TEST_URL` (default `http://localhost:9250`), e.g. `ES_CRYSTAL_TEST_URL=http://es.internal:9200 make run-test`. Use `http://`: the client does not support https yet. The specs wait for the cluster to reach yellow status before starting, and delete all non-system indices, templates and snapshot repositories after every spec, so **never point it at a cluster holding data you care about**. The wipe refuses to run against a non-local host unless `ES_TEST_ALLOW_REMOTE=1` is set. The cluster must not require authentication.
 
 - Run the test suite interested in `crystal spec test/integration/cat/*` (or everything with `make run-test`)
+
+- Run the TLS, auth and `security` specs against a security-enabled cluster (default port 9200):
+
+  ```
+  docker run -d --name es-secured -p 9200:9200 -e ELASTIC_PASSWORD=changeme -e discovery.type=single-node docker.elastic.co/elasticsearch/elasticsearch:8.19.27
+  # once the cluster has started
+  docker cp es-secured:/usr/share/elasticsearch/config/certs/http_ca.crt .
+  ELASTIC_PASSWORD=changeme ES_CA_FILE=$PWD/http_ca.crt make run-secure-test
+  ```
+
+  `ES_SECURE_HOST` (default `localhost`) and `ES_SECURE_PORT` (default `9200`) select the cluster. Without `ES_CA_FILE`, certificate verification is skipped for a local host, and the specs are pending for any other host.
 
 - Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 

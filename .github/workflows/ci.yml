@@ -109,14 +109,60 @@ jobs:
       - name: Run integration specs
         run: make run-test
 
+  # Same specs a default install needs: security on, so HTTPS and the `elastic` user.
+  integration-secured:
+    name: Integration secured (ES ${{ matrix.es }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        es: ["8.19.27", "9.6.0"]
+    env:
+      # Throwaway password for the container that lives only as long as this job.
+      ELASTIC_PASSWORD: ci-throwaway-password
+      ES_SECURE_HOST: localhost
+      ES_SECURE_PORT: "9200"
+      ES_CA_FILE: ${{ github.workspace }}/http_ca.crt
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1.10.0
+        with:
+          crystal: latest
+      - name: Install dependencies
+        run: shards install
+      - name: Start Elasticsearch
+        run: |
+          docker run -d --name es-secured -p 9200:9200 \
+            -e ELASTIC_PASSWORD -e discovery.type=single-node -e ES_JAVA_OPTS="-Xms512m -Xmx512m" \
+            docker.elastic.co/elasticsearch/elasticsearch:${{ matrix.es }}
+      - name: Wait for Elasticsearch
+        # The CA is generated on first start, so copying it is retried too.
+        run: |
+          for i in $(seq 1 30); do
+            if docker cp es-secured:/usr/share/elasticsearch/config/certs/http_ca.crt "$ES_CA_FILE" &&
+              curl -fsS --cacert "$ES_CA_FILE" -u "elastic:$ELASTIC_PASSWORD" \
+                "https://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=10s"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Elasticsearch did not become healthy" >&2
+          docker logs es-secured
+          exit 1
+      - name: Run secured integration specs
+        run: make run-secure-test
+
   # The one check branch protection requires, so matrix changes don't need a rule change.
   ci-passed:
     name: CI passed
     if: always()
-    needs: [build, integration]
+    needs: [build, integration, integration-secured]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless every job succeeded
-        if: needs.build.result != 'success' || needs.integration.result != 'success'
+        if: needs.build.result != 'success' || needs.integration.result != 'success' || needs.integration-secured.result != 'success'
         run: exit 1

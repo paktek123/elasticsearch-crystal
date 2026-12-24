@@ -28,14 +28,16 @@ api-coverage:
 unit-test-mt:
 	crystal spec -Dpreview_mt -Dexecution_context $$(find test/unit -type f \( -name '*_test.cr' -o -name '*_spec.cr' \) | sort)
 
-# Requires a secured cluster; runs when ELASTIC_PASSWORD is set.
+# Requires a secured cluster (see README "Contribute"); specs are pending unless ELASTIC_PASSWORD is set.
 run-secure-test:
-	crystal spec test/integration/secured/*
+	@status=0; for dir in secured security; do \
+		echo "== $$dir"; crystal spec test/integration/$$dir/*.cr || status=1; \
+	done; exit $$status
 
 # Requires Elasticsearch listening on localhost:9250 (see README "Contribute").
 # Explicit file globs are needed: `crystal spec <dir>` only picks up *_spec.cr
 # files, and these specs are named *_test.cr.
 run-test:
-	@status=0; for dir in actions async_search cat cluster eql esql features helpers ilm indices ingest inference license migration nodes security snapshot tasks sql xpack; do \
+	@status=0; for dir in actions async_search cat cluster eql esql features helpers ilm indices ingest inference license migration nodes snapshot tasks sql xpack; do \
 		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
 	done; exit $$status

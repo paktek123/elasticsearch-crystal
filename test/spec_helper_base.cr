@@ -47,6 +47,40 @@ module Elasticsearch
       Client.new(settings)
     end
 
+    # Why the secured specs cannot run with this environment, or nil when they can.
+    def self.secured_skip_reason : String?
+      return "ELASTIC_PASSWORD not set" unless ENV["ELASTIC_PASSWORD"]?.presence
+      return if ENV["ES_CA_FILE"]?.presence || LOCAL_HOSTS.includes?(secured_host)
+      "set ES_CA_FILE for a non-local host"
+    end
+
+    private def self.secured_host : String
+      ENV["ES_SECURE_HOST"]?.presence || "localhost"
+    end
+
+    # Client for a security-enabled cluster (https, basic auth as `elastic`), built from
+    # ELASTIC_PASSWORD, ES_SECURE_HOST (default localhost), ES_SECURE_PORT (default 9200)
+    # and ES_CA_FILE (path to http_ca.crt). Certificate verification is only disabled
+    # for a local host without ES_CA_FILE. Returns nil when `secured_skip_reason` is set.
+    # `password` overrides ELASTIC_PASSWORD, e.g. to test rejected credentials.
+    def self.secured_client(password : String? = nil) : Client?
+      return if secured_skip_reason
+
+      settings = Elasticsearch::API::Common::Settings{
+        :scheme   => "https",
+        :host     => secured_host,
+        :port     => (ENV["ES_SECURE_PORT"]?.presence || "9200").to_i,
+        :user     => "elastic",
+        :password => password || ENV["ELASTIC_PASSWORD"],
+      }
+      if ca = ENV["ES_CA_FILE"]?.presence
+        settings[:ca_file] = ca
+      else
+        settings[:verify] = false
+      end
+      Client.new(settings)
+    end
+
     # Raw request against the test cluster, independent of the client under test.
     # Any path prefix in the URL (e.g. a proxy at http://host/es) is kept.
     def self.request(method : String, path : String) : HTTP::Client::Response
