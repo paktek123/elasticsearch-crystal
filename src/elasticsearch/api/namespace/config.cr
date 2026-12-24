@@ -2,9 +2,38 @@ require "base64"
 require "openssl"
 require "uri"
 
+# Bindings used by `:ca_fingerprint`, declared only when the stdlib lacks them.
 lib LibCrypto
-  # Certificates the peer presented during verification (OpenSSL 1.1+/3).
-  fun x509_store_ctx_get0_untrusted = X509_STORE_CTX_get0_untrusted(ctx : X509_STORE_CTX) : Void*
+  {% unless LibCrypto.has_method?(:x509_digest) %}
+    fun x509_digest = X509_digest(x509 : X509, evp_md : EVP_MD, hash : UInt8*, len : Int32*) : Int32
+  {% end %}
+  {% unless LibCrypto.has_method?(:x509_store_ctx_get0_cert) %}
+    fun x509_store_ctx_get0_cert = X509_STORE_CTX_get0_cert(ctx : X509_STORE_CTX) : X509
+  {% end %}
+  {% unless LibCrypto.has_method?(:x509_store_ctx_get0_untrusted) %}
+    fun x509_store_ctx_get0_untrusted = X509_STORE_CTX_get0_untrusted(ctx : X509_STORE_CTX) : Void*
+  {% end %}
+  {% unless LibCrypto.has_method?(:x509_store_ctx_set0_trusted_stack) %}
+    fun x509_store_ctx_set0_trusted_stack = X509_STORE_CTX_set0_trusted_stack(ctx : X509_STORE_CTX, stack : Void*)
+  {% end %}
+  {% unless LibCrypto.has_method?(:x509_store_ctx_set_flags) %}
+    fun x509_store_ctx_set_flags = X509_STORE_CTX_set_flags(ctx : X509_STORE_CTX, flags : LibC::ULong)
+  {% end %}
+  # The stack functions were renamed in OpenSSL 1.1.0; LibreSSL keeps the old names.
+  {% unless LibCrypto.has_method?(:sk_new_null) %}
+    {% if compare_versions(OPENSSL_VERSION, "1.1.0") >= 0 %}
+      fun sk_new_null = OPENSSL_sk_new_null : Void*
+    {% else %}
+      fun sk_new_null : Void*
+    {% end %}
+  {% end %}
+  {% unless LibCrypto.has_method?(:sk_push) %}
+    {% if compare_versions(OPENSSL_VERSION, "1.1.0") >= 0 %}
+      fun sk_push = OPENSSL_sk_push(st : Void*, data : Void*) : Int32
+    {% else %}
+      fun sk_push(st : Void*, data : Void*) : Int32
+    {% end %}
+  {% end %}
 end
 
 module Elasticsearch
@@ -24,8 +53,11 @@ module Elasticsearch
       # * `:verify`   - verify the server certificate (default `true`)
       # * `:ca_fingerprint` - SHA-256 fingerprint (hex, colons optional, case-insensitive)
       #   of a certificate in the server's chain, e.g. the CA printed by the ES setup.
-      #   Requires `https`. When set, the handshake passes only if a presented certificate
-      #   matches; CA trust (`:ca_file`, the system store) and the hostname are not checked.
+      #   Requires `https`; cannot be combined with `:ca_file` or `:verify => false`.
+      #   The system CA store is not consulted. A pin of the server certificate accepts
+      #   exactly that certificate (expiry and hostname are not checked). A pin of a CA
+      #   requires the server certificate to be issued by it, unexpired and valid for
+      #   the hostname.
       # * `:allow_insecure_auth` - allow credentials over plain `http` (default `false`)
       #
       # `:ca_file` is trusted in addition to the system CA store, it does not
@@ -41,6 +73,20 @@ module Elasticsearch
       class Config
         # Digest length of SHA-256, the only fingerprint algorithm accepted.
         FINGERPRINT_SIZE = 32
+
+        # `X509_V_FLAG_PARTIAL_CHAIN`: lets a pinned intermediate act as trust anchor.
+        PARTIAL_CHAIN_FLAG = 0x80000
+
+        # TLS context for `:ca_fingerprint`. It holds the pinned digest so that the
+        # bytes live as long as the OpenSSL context that points to them.
+        class PinnedContext < OpenSSL::SSL::Context::Client
+          def initialize(@pinned : Bytes)
+            super()
+            LibSSL.ssl_ctx_set_cert_verify_callback(to_unsafe,
+              ->(store : LibCrypto::X509_STORE_CTX, arg : Void*) { Config.verify_pinned(store, arg) },
+              @pinned.to_unsafe.as(Void*))
+          end
+        end
 
         getter scheme : String
         getter host : String
@@ -115,6 +161,12 @@ module Elasticsearch
           if @ca_fingerprint && @scheme != "https"
             raise ArgumentError.new("`:ca_fingerprint` requires the https scheme")
           end
+          if @ca_fingerprint && !@verify
+            raise ArgumentError.new("`:ca_fingerprint` cannot be combined with `:verify => false`")
+          end
+          if @ca_fingerprint && @ca_file
+            raise ArgumentError.new("`:ca_fingerprint` cannot be combined with `:ca_file`")
+          end
 
           if @scheme == "https" && !@verify
             Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
@@ -153,20 +205,14 @@ module Elasticsearch
 
         # Builds the TLS context for https connections, nil for plain http.
         #
-        # With `:ca_fingerprint` the context accepts a chain only when one of its
-        # certificates has the pinned SHA-256 digest (see `fingerprint_match?`).
+        # With `:ca_fingerprint` the certificate chain is checked against the pinned
+        # certificate only (see `verify_pinned`).
         def tls_context : OpenSSL::SSL::Context::Client?
           return nil unless https?
-          context = OpenSSL::SSL::Context::Client.new
           if pinned = @ca_fingerprint
-            context.verify_mode = OpenSSL::SSL::VerifyMode::PEER
-            # The digest bytes are owned by this config. The pool keeps the config's
-            # client alive, so the pointer stays valid for the context's lifetime.
-            LibSSL.ssl_ctx_set_cert_verify_callback(context.to_unsafe,
-              ->(store : LibCrypto::X509_STORE_CTX, arg : Void*) { Config.fingerprint_match?(store, arg) },
-              pinned.to_unsafe.as(Void*))
-            return context
+            return PinnedContext.new(pinned)
           end
+          context = OpenSSL::SSL::Context::Client.new
           if ca = @ca_file
             context.ca_certificates = ca
           end
@@ -174,26 +220,47 @@ module Elasticsearch
           context
         end
 
-        # Certificate verify callback body for `:ca_fingerprint`. Passes (1) when the
-        # current certificate or one the peer presented has the pinned SHA-256 digest.
+        # Certificate verify callback body for `:ca_fingerprint`; returns 1 to accept.
         # `pinned` points to FINGERPRINT_SIZE bytes; it is a plain function so that it
         # can be passed to OpenSSL as a C callback.
-        def self.fingerprint_match?(store : LibCrypto::X509_STORE_CTX, pinned : Void*) : Int32
+        #
+        # The server certificate is accepted when it has the pinned SHA-256 digest.
+        # Otherwise the presented certificate with that digest becomes the only trust
+        # anchor and OpenSSL verifies the server certificate against it, including
+        # signatures, validity period and hostname.
+        def self.verify_pinned(store : LibCrypto::X509_STORE_CTX, pinned : Void*) : Int32
           expected = Bytes.new(pinned.as(UInt8*), FINGERPRINT_SIZE)
-          candidates = [] of LibCrypto::X509
-          if current = LibCrypto.x509_store_ctx_get_current_cert(store)
-            candidates << current
-          end
-          if presented = LibCrypto.x509_store_ctx_get0_untrusted(store)
-            LibCrypto.sk_num(presented).times { |i| candidates << LibCrypto.sk_value(presented, i).as(LibCrypto::X509) }
-          end
-          digest = Bytes.new(FINGERPRINT_SIZE)
-          candidates.each do |cert|
-            length = FINGERPRINT_SIZE
-            next unless LibCrypto.x509_digest(cert, LibCrypto.evp_sha256, digest.to_unsafe, pointerof(length)) == 1
-            return 1 if digest == expected
+          leaf = LibCrypto.x509_store_ctx_get0_cert(store)
+          return 1 if digest_matches?(leaf, expected)
+
+          presented = LibCrypto.x509_store_ctx_get0_untrusted(store)
+          return 0 unless presented
+          LibCrypto.sk_num(presented).times do |i|
+            cert = LibCrypto.sk_value(presented, i).as(LibCrypto::X509)
+            return verify_with_anchor(store, cert) if digest_matches?(cert, expected)
           end
           0
+        end
+
+        private def self.digest_matches?(cert : LibCrypto::X509, expected : Bytes) : Bool
+          digest = Bytes.new(FINGERPRINT_SIZE)
+          length = FINGERPRINT_SIZE
+          LibCrypto.x509_digest(cert, LibCrypto.evp_sha256, digest.to_unsafe, pointerof(length)) == 1 && digest == expected
+        end
+
+        private def self.verify_with_anchor(store : LibCrypto::X509_STORE_CTX, anchor : LibCrypto::X509) : Int32
+          trusted = LibCrypto.sk_new_null
+          return 0 unless trusted
+          begin
+            return 0 if LibCrypto.sk_push(trusted, anchor.as(Void*)) == 0
+            LibCrypto.x509_store_ctx_set0_trusted_stack(store, trusted)
+            LibCrypto.x509_store_ctx_set_flags(store, PARTIAL_CHAIN_FLAG)
+            LibCrypto.x509_verify_cert(store) == 1 ? 1 : 0
+          ensure
+            LibCrypto.x509_store_ctx_set0_trusted_stack(store, Pointer(Void).null)
+            # Frees the stack only; the certificate belongs to the handshake.
+            LibCrypto.sk_free(trusted)
+          end
         end
 
         def inspect(io : IO) : Nil

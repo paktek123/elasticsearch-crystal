@@ -472,7 +472,12 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 
 Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
 
-`:ca_fingerprint` pins a certificate instead of trusting a CA: the handshake passes only if a certificate the server presents has that SHA-256 digest. CA trust (`:ca_file` and the system store) and the hostname are not checked when it is set, so compare the value with the one printed by your own cluster setup. A mismatch fails the connection with an SSL error.
+`:ca_fingerprint` pins a certificate instead of trusting a CA file or the system store, so compare the value with the one printed by your own cluster setup. It cannot be combined with `:ca_file` or `:verify => false` (`ArgumentError`). What is checked depends on which certificate is pinned:
+
+* A CA (or intermediate) the server sends with its chain: the server certificate must be issued by it, be within its validity period and match the hostname.
+* The server certificate itself: exactly that certificate is accepted. **Its expiry and hostname are not checked.**
+
+A failed check raises `Elasticsearch::ConnectionError` with a message that names `:ca_fingerprint`.
 
 ```crystal
 require "elasticsearch-crystal/elasticsearch/api"

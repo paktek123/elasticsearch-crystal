@@ -33,7 +33,7 @@ describe "Secured cluster with ca_fingerprint" do
         :password       => password,
         :ca_fingerprint => "00" * 32,
       })
-      expect_raises(Exception) { wrong.info }
+      expect_raises(Elasticsearch::ConnectionError, /:ca_fingerprint/) { wrong.info }
     end
   end
 end
