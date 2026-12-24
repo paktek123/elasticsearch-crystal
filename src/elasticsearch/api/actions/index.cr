@@ -33,39 +33,23 @@ module Elasticsearch
       #     client.index index: 'myindex', type: 'mytype', id: '1', body: { title: 'TEST' }, refresh: true
       #     client.search index: 'myindex', q: 'title:test'
       #
-      # @example Create a document with a specific expiration time (TTL)
-      #
-      #     # Decrease the default housekeeping interval first:
-      #     client.cluster.put_settings body: { transient: { 'indices.ttl.interval' => '1s' } }
-      #
-      #     # Enable the `_ttl` property for all types within the index
-      #     client.indices.create index: 'myindex', body: { mappings: { mytype: { _ttl: { enabled: true } }  } }
-      #
-      #     client.index index: 'myindex', type: 'mytype', id: '1', body: { title: 'TEST' }, ttl: '5s'
-      #
-      #     sleep 3 and client.get index: 'myindex', type: 'mytype', id: '1'
-      #     # => {"_index"=>"myindex" ... "_source"=>{"title"=>"TEST"}}
-      #
-      #     sleep 3 and client.get index: 'myindex', type: 'mytype', id: '1'
-      #     # => Elasticsearch::Transport::Transport::Errors::NotFound: [404] ...
-      #
       # @option arguments [String] :id Document ID (optional, will be auto-generated if missing)
       # @option arguments [String] :index The name of the index (*Required*)
       # @option arguments [String] :type The type of the document (*Required*)
       # @option arguments [Hash] :body The document
-      # @option arguments [String] :consistency Explicit write consistency setting for the operation
-      #                                         (options: one, quorum, all)
       # @option arguments [String] :op_type Explicit operation type (options: index, create)
-      # @option arguments [String] :parent ID of the parent document
-      # @option arguments [String] :percolate Percolator queries to execute while indexing the document
       # @option arguments [Boolean] :refresh Refresh the index after performing the operation
-      # @option arguments [String] :replication Specific replication type (options: sync, async)
       # @option arguments [String] :routing Specific routing value
       # @option arguments [Time] :timeout Explicit operation timeout
-      # @option arguments [Time] :timestamp Explicit timestamp for the document
-      # @option arguments [Duration] :ttl Expiration time for the document
       # @option arguments [Number] :version Explicit version number for concurrency control
       # @option arguments [String] :version_type Specific version type (options: internal, external, external_gte, force)
+      # @option arguments [Number] :if_primary_term Only perform the operation if the document has this primary term
+      # @option arguments [Number] :if_seq_no Only perform the operation if the document has this sequence number
+      # @option arguments [Boolean] :include_source_on_error Include the document source in parsing error messages
+      # @option arguments [String] :pipeline The ingest pipeline ID to preprocess the document with
+      # @option arguments [Boolean] :require_alias Require the target to be an index alias
+      # @option arguments [Boolean] :require_data_stream Require the target to be a data stream
+      # @option arguments [String] :wait_for_active_shards Number of shard copies that must be active before the operation
       #
       # @see http://elasticsearch.org/guide/reference/api/index_/
       #
@@ -84,19 +68,19 @@ module Elasticsearch
         end
 
         valid_params = [
-          :consistency,
+          :if_primary_term,
+          :if_seq_no,
+          :include_source_on_error,
           :op_type,
-          :parent,
-          :percolate,
           :pipeline,
           :refresh,
-          :replication,
+          :require_alias,
+          :require_data_stream,
           :routing,
           :timeout,
-          :timestamp,
-          :ttl,
           :version,
           :version_type,
+          :wait_for_active_shards,
         ]
 
         if arguments.has_key? :id

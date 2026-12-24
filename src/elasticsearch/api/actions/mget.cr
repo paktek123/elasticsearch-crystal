@@ -22,14 +22,12 @@ module Elasticsearch
       #
       # @example Get only specific fields from documents
       #
-      #     client.mget index: 'myindex', type: 'mytype', body: { ids: ['1', '2', '3'] }, fields: ['title']
+      #     client.mget index: 'myindex', type: 'mytype', body: { ids: ['1', '2', '3'] }, stored_fields: ['title']
       #
       # @option arguments [String] :index The name of the index
       # @option arguments [String] :type The type of the document
       # @option arguments [Hash] :body Document identifiers; can be either `docs` (containing full document information)
       #                                or `ids` (when index and type is provided in the URL (*Required*)
-      # @option arguments [List] :fields A comma-separated list of fields to return in the response
-      # @option arguments [String] :parent The ID of the parent document
       # @option arguments [String] :preference Specify the node or shard the operation should be performed on
       #                                        (default: random)
       # @option arguments [Boolean] :realtime Specify whether to perform the operation in realtime or search mode
@@ -37,9 +35,10 @@ module Elasticsearch
       # @option arguments [String] :routing Specific routing value
       # @option arguments [String] :_source Specify whether the _source field should be returned,
       #                                     or a list of fields to return
-      # @option arguments [String] :_source_exclude A list of fields to exclude from the returned _source field
-      # @option arguments [String] :_source_include A list of fields to extract and return from the _source field
       # @option arguments [List] :stored_fields A comma-separated list of stored fields to return in the response
+      # @option arguments [Boolean] :force_synthetic_source Use synthetic source, to test synthetic source behaviour
+      # @option arguments [String] :_source_excludes A list of fields to exclude from the returned _source field
+      # @option arguments [String] :_source_includes A list of fields to extract and return from the _source field
       #
       # @see http://elasticsearch.org/guide/reference/api/multi-get/
       #
@@ -49,15 +48,14 @@ module Elasticsearch
         end
 
         valid_params = [
-          :fields,
-          :parent,
+          :force_synthetic_source,
           :preference,
           :realtime,
           :refresh,
           :routing,
           :_source,
-          :_source_include,
-          :_source_exclude,
+          :_source_excludes,
+          :_source_includes,
           :stored_fields,
         ]
 
