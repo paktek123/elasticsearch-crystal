@@ -12,7 +12,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | autoscaling | 0 | 4 | 0 | 0 |
 | cat | 20 | 7 | 0 | 4 |
 | ccr | 0 | 13 | 0 | 0 |
-| cluster | 16 | 0 | 0 | 6 |
+| cluster | 16 | 0 | 0 | 0 |
 | connector | 0 | 34 | 0 | 0 |
 | dangling_indices | 0 | 3 | 0 | 0 |
 | data_recovery | 0 | 6 | 0 | 0 |
@@ -26,13 +26,13 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | ilm | 11 | 0 | 0 | 1 |
 | indices | 58 | 13 | 0 | 33 |
 | inference | 9 | 35 | 0 | 9 |
-| ingest | 4 | 8 | 0 | 2 |
+| ingest | 4 | 8 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 |
 | logstash | 0 | 3 | 0 | 0 |
 | migration | 3 | 0 | 0 | 0 |
-| ml | 0 | 73 | 0 | 0 |
+| ml | 6 | 67 | 0 | 6 |
 | monitoring | 0 | 1 | 0 | 0 |
-| nodes | 5 | 2 | 0 | 2 |
+| nodes | 5 | 2 | 0 | 0 |
 | profiling | 0 | 4 | 0 | 0 |
 | project | 0 | 6 | 0 | 0 |
 | prometheus | 0 | 8 | 0 | 0 |
@@ -44,12 +44,12 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | shutdown | 0 | 3 | 0 | 0 |
 | simulate | 0 | 1 | 0 | 0 |
 | slm | 0 | 9 | 0 | 0 |
-| snapshot | 9 | 4 | 0 | 4 |
+| snapshot | 9 | 4 | 0 | 1 |
 | sql | 6 | 0 | 0 | 1 |
 | ssl | 0 | 1 | 0 | 0 |
 | streams | 0 | 3 | 0 | 0 |
 | synonyms | 0 | 7 | 0 | 0 |
-| tasks | 3 | 0 | 0 | 3 |
+| tasks | 3 | 0 | 0 | 0 |
 | text_structure | 0 | 4 | 0 | 0 |
 | transform | 0 | 13 | 0 | 0 |
 | watcher | 0 | 13 | 0 | 0 |
@@ -134,17 +134,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 `delete_auto_follow_pattern`, `follow`, `follow_info`, `follow_stats`, `forget_follower`, `get_auto_follow_pattern`, `pause_auto_follow_pattern`, `pause_follow`, `put_auto_follow_pattern`, `resume_auto_follow_pattern`, `resume_follow`, `stats`, `unfollow`
 
 ## cluster
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| allocation_explain | `current_node`, `index`, `master_timeout`, `primary`, `shard` |  |  |  |
-| get_settings | `master_timeout`, `timeout` |  |  |  |
-| health | `expand_wildcards`, `wait_for_no_initializing_shards` | `wait_for_relocating_shards` |  |  |
-| put_settings | `master_timeout`, `timeout` |  |  |  |
-| state | `allow_no_indices`, `wait_for_metadata_version`, `wait_for_timeout` | `index_templates`, `metric` | `metric` |  |
-| stats | `include_remotes` | `flat_settings` | `node_id` |  |
 
 ## connector
 
@@ -276,13 +265,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 `delete_geoip_database`, `delete_ip_location_database`, `geo_ip_stats`, `get_geoip_database`, `get_ip_location_database`, `processor_grok`, `put_geoip_database`, `put_ip_location_database`
 
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| get_pipeline | `summary` |  |  |  |
-| put_pipeline | `if_version` |  |  |  |
-
 ## license
 
 ## logstash
@@ -295,9 +277,20 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## ml
 
-### Missing from client (73)
+### Missing from client (67)
 
-`clear_trained_model_deployment_cache`, `close_job`, `delete_calendar`, `delete_calendar_event`, `delete_calendar_job`, `delete_data_frame_analytics`, `delete_datafeed`, `delete_expired_data`, `delete_filter`, `delete_forecast`, `delete_job`, `delete_model_snapshot`, `delete_trained_model`, `delete_trained_model_alias`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job`, `forecast`, `get_buckets`, `get_calendar_events`, `get_calendars`, `get_categories`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `get_datafeed_stats`, `get_datafeeds`, `get_filters`, `get_influencers`, `get_job_stats`, `get_jobs`, `get_memory_stats`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `get_trained_models`, `get_trained_models_stats`, `infer_trained_model`, `info`, `open_job`, `post_calendar_events`, `post_data`, `preview_data_frame_analytics`, `preview_datafeed`, `put_calendar`, `put_calendar_job`, `put_data_frame_analytics`, `put_datafeed`, `put_filter`, `put_job`, `put_trained_model`, `put_trained_model_alias`, `put_trained_model_definition_part`, `put_trained_model_vocabulary`, `reset_job`, `revert_model_snapshot`, `set_upgrade_mode`, `start_data_frame_analytics`, `start_datafeed`, `start_trained_model_deployment`, `stop_data_frame_analytics`, `stop_datafeed`, `stop_trained_model_deployment`, `update_data_frame_analytics`, `update_datafeed`, `update_filter`, `update_job`, `update_model_snapshot`, `update_trained_model_deployment`, `upgrade_job_snapshot`, `validate`, `validate_detector`
+`clear_trained_model_deployment_cache`, `close_job`, `delete_calendar`, `delete_calendar_event`, `delete_calendar_job`, `delete_data_frame_analytics`, `delete_datafeed`, `delete_expired_data`, `delete_filter`, `delete_forecast`, `delete_job`, `delete_model_snapshot`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job`, `forecast`, `get_buckets`, `get_calendar_events`, `get_calendars`, `get_categories`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `get_datafeed_stats`, `get_datafeeds`, `get_filters`, `get_influencers`, `get_job_stats`, `get_jobs`, `get_memory_stats`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `infer_trained_model`, `info`, `open_job`, `post_calendar_events`, `post_data`, `preview_data_frame_analytics`, `preview_datafeed`, `put_calendar`, `put_calendar_job`, `put_data_frame_analytics`, `put_datafeed`, `put_filter`, `put_job`, `put_trained_model_definition_part`, `put_trained_model_vocabulary`, `reset_job`, `revert_model_snapshot`, `set_upgrade_mode`, `start_data_frame_analytics`, `start_datafeed`, `start_trained_model_deployment`, `stop_data_frame_analytics`, `stop_datafeed`, `stop_trained_model_deployment`, `update_data_frame_analytics`, `update_datafeed`, `update_filter`, `update_job`, `update_model_snapshot`, `update_trained_model_deployment`, `upgrade_job_snapshot`, `validate`, `validate_detector`
+
+### Param differences
+
+| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
+|---|---|---|---|---|
+| delete_trained_model |  | `model_id` | `model_id` |  |
+| delete_trained_model_alias |  | `model_alias`, `model_id` | `model_alias`, `model_id` |  |
+| get_trained_models |  | `model_id` | `model_id` |  |
+| get_trained_models_stats |  | `model_id` | `model_id` |  |
+| put_trained_model |  | `model_id` | `model_id` |  |
+| put_trained_model_alias |  | `model_alias`, `model_id` | `model_alias`, `model_id` |  |
 
 ## monitoring
 
@@ -310,13 +303,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 ### Missing from client (2)
 
 `clear_repositories_metering_archive`, `get_repositories_metering_info`
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| hot_threads | `ignore_idle_threads`, `sort` |  |  |  |
-| stats | `include_unloaded_segments` | `index_metric`, `metric`, `node_id` | `index_metric`, `metric`, `node_id` |  |
 
 ## profiling
 
@@ -394,10 +380,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| create_repository | `verify` | `repository` | `repository` |  |
-| delete | `wait_for_completion` |  |  |  |
 | get | `after`, `from_sort_value`, `include_repository`, `index_details`, `index_names`, `offset`, `order`, `size`, `slm_policy_filter`, `sort`, `state`, `verbose` |  |  |  |
-| verify_repository |  | `repository` | `repository` |  |
 
 ## sql
 
@@ -426,14 +409,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 `delete_synonym`, `delete_synonym_rule`, `get_synonym`, `get_synonym_rule`, `get_synonyms_sets`, `put_synonym`, `put_synonym_rule`
 
 ## tasks
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| cancel | `nodes`, `parent_task_id`, `wait_for_completion` | `node_id`, `parent_node`, `parent_task` |  |  |
-| get | `follow_relocations`, `timeout` |  |  |  |
-| list | `nodes`, `parent_task_id`, `timeout` | `node_id`, `parent_node`, `parent_task` |  | `task_id` |
 
 ## text_structure
 

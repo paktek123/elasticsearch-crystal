@@ -13,8 +13,9 @@ module Elasticsearch
         # @option arguments [List] :metric Limit the information returned to the specified metrics
         #                                 (options: _all, blocks, index_templates, metadata, nodes, routing_table,
         #                                  master_node, version)
-        # @option arguments [List] :index_templates A comma separated list to return specific index templates when
-        #                                           returning metadata
+        # @option arguments [Boolean] :allow_no_indices Whether a wildcard expression matching no indices is allowed
+        # @option arguments [Number] :wait_for_metadata_version Wait for the metadata version to reach this value
+        # @option arguments [Time] :wait_for_timeout How long to wait for `wait_for_metadata_version`
         # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node
         #                                    (default: false)
         # @option arguments [Time] :master_timeout Specify timeout for connection to master
@@ -26,32 +27,26 @@ module Elasticsearch
         # @see http://elasticsearch.org/guide/reference/api/admin-cluster-state/
         #
         def state(arguments = {} of Symbol => String)
-          index = arguments.delete(:index) || ""
-          metric = arguments.delete(:metric) || ""
+          arguments = arguments.dup
+          index = Utils.__listify(arguments.delete(:index) || "")
+          metric = Utils.__listify(arguments.delete(:metric) || "")
+          # `index` is the second path segment, so it needs a metric in front of it
+          metric = "_all" if metric.empty? && !index.empty?
 
           valid_params = [
-            :metric,
-            :index_templates,
             :local,
             :master_timeout,
             :flat_settings,
             :expand_wildcards,
             :ignore_unavailable,
+            :allow_no_indices,
+            :wait_for_metadata_version,
+            :wait_for_timeout,
           ]
 
           method = "GET"
-          path = "_cluster/state"
-
-          path = Utils.__pathify "_cluster/state",
-            Utils.__listify(metric.as(String)),
-            Utils.__listify(index.as(String))
-
+          path = Utils.__pathify "_cluster/state", metric, index
           params = Utils.__validate_and_extract_params arguments, valid_params
-
-          [:index_templates].each do |key|
-            params[key] = Utils.__listify(params[key]) if params.has_key?(key)
-          end
-
           body = nil
 
           perform_request(method, path, params, body).body

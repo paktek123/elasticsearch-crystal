@@ -21,7 +21,7 @@ module Elasticsearch
         #
         # @option arguments [String] :repository A repository name (*Required*)
         # @option arguments [String] :snapshot A snapshot name (*Required*)
-        # @option arguments [Hash] :body Details of what to restore
+        # @option arguments [Hash] :body Details of what to restore (on 9.6+ may include `restore_over_existing`)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
         # @option arguments [Boolean] :wait_for_completion Should this request wait until the operation has completed before returning
         #

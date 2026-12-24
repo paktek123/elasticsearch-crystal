@@ -20,6 +20,8 @@ module Elasticsearch
         # @option arguments [Number] :threads Specify the number of threads to provide information for (default: 3)
         # @option arguments [String] :type The type to sample (default: cpu) (options: cpu, wait, block)
         # @option arguments [Time] :timeout Explicit operation timeout
+        # @option arguments [Boolean] :ignore_idle_threads Don't show threads known to be idle (default: true)
+        # @option arguments [String] :sort Sort order for `cpu` type (options: cpu, total)
         #
         # @return [String]
         #
@@ -32,6 +34,8 @@ module Elasticsearch
             :threads,
             :type,
             :timeout,
+            :ignore_idle_threads,
+            :sort,
           ]
 
           if arguments.has_key? :node_id
