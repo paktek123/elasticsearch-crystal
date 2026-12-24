@@ -109,11 +109,16 @@ client.close_point_in_time({:body => {"id" => pit_id}})
 Composable index templates (Elasticsearch 7.8+) are the replacement for the legacy `indices.put_template` family (`/_template`), which is deprecated.
 
 ```
-client.indices.put_index_template({:name => "logs", :body => {"index_patterns" => ["logs-*"], "template" => {"settings" => {"number_of_shards" => 1}}}})
+client.cluster.put_component_template({:name => "logs-settings", :body => {"template" => {"settings" => {"number_of_shards" => 1}}}})
+client.indices.put_index_template({:name => "logs", :body => {"index_patterns" => ["logs-*"], "composed_of" => ["logs-settings"]}})
 client.indices.get_index_template({:name => "logs"})
 client.indices.exists_index_template({:name => "logs"})
 client.indices.simulate_index_template({:name => "logs-2024"})
 client.indices.delete_index_template({:name => "logs"})
+
+client.cluster.get_component_template({:name => "logs-settings"})
+client.cluster.exists_component_template({:name => "logs-settings"})
+client.cluster.delete_component_template({:name => "logs-settings"}) # after the index templates using it
 ```
 
 Supported namespaces: `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks` and `ilm` (index lifecycle management: `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `explain_lifecycle`, `remove_policy`, `retry`, `move_to_step`, `get_status`, `start`, `stop`, `migrate_to_data_tiers`).
