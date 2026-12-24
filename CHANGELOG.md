@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `:ca_fingerprint` setting (TLS, `https` only): pins the SHA-256 fingerprint (hex, colons optional, case-insensitive) of the server certificate or of a CA in its chain, as printed by a default Elasticsearch 8/9 setup. With a CA pin the server certificate must be issued by it, unexpired and match the host; a pinned server certificate is not checked for expiry or host. A failed handshake raises `Elasticsearch::ConnectionError`. Invalid values, and combining it with `:ca_file` or `:verify => false`, raise `ArgumentError`. (#126)
 - `cluster.put_component_template`, `get_component_template`, `delete_component_template` and `exists_component_template` (Elasticsearch 7.8+). (#220)
 - `esql.async_query`, `esql.async_query_get`, `esql.async_query_delete` (Elasticsearch 8.13+) and `esql.async_query_stop` (8.18+). (#89)
 - `with_options` returns a child client that applies `headers`, `request_timeout`, `opaque_id` and `api_key` to every request, including through its namespaces; the parent is not modified. `api_key` replaces client-level credentials; over plain `http`, `api_key` and an `Authorization` header are refused unless the client has `:allow_insecure_auth => true`. `api_key` also replaces an `Authorization` header inherited through `:headers` (and cannot be combined with one in the same call); header names merge case-insensitively.

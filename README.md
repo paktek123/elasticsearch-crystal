@@ -467,9 +467,17 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 | `:password` | Password for HTTP basic authentication                                   |             |
 | `:ca_file`  | Path to a CA certificate (e.g. `http_ca.crt` of a default ES 8/9 install) |             |
 | `:verify`   | Verify the server certificate (`true`/`false`)                           | `true`      |
+| `:ca_fingerprint` | SHA-256 fingerprint (hex, colons optional) of a certificate in the server's chain, e.g. the CA printed by the ES setup. Requires `https` | |
 | `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
 
 Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
+
+`:ca_fingerprint` pins a certificate instead of trusting a CA file or the system store, so compare the value with the one printed by your own cluster setup. It cannot be combined with `:ca_file` or `:verify => false` (`ArgumentError`). What is checked depends on which certificate is pinned:
+
+* A CA (or intermediate) the server sends with its chain: the server certificate must be issued by it, be within its validity period and match the hostname.
+* The server certificate itself: exactly that certificate is accepted. **Its expiry and hostname are not checked.**
+
+A failed check raises `Elasticsearch::ConnectionError` with a message that names `:ca_fingerprint`.
 
 ```crystal
 require "elasticsearch-crystal/elasticsearch/api"
@@ -486,6 +494,16 @@ client = Elasticsearch::API::Client.new({
 
 # Or use a URL
 client = Elasticsearch::API::Client.new({:url => "https://elastic:#{ENV["ELASTIC_PASSWORD"]}@localhost:9200", :ca_file => "/path/to/http_ca.crt"})
+
+# Pin the cluster certificate fingerprint instead of a CA file (no CA file needed)
+client = Elasticsearch::API::Client.new({
+  :scheme          => "https",
+  :host            => "localhost",
+  :port            => 9200,
+  :user            => "elastic",
+  :password        => ENV["ELASTIC_PASSWORD"],
+  :ca_fingerprint  => "AB:CD:...", # SHA-256 of the CA or server certificate
+})
 
 # Development only: skip certificate verification
 client = Elasticsearch::API::Client.new({:url => "https://localhost:9200", :user => "elastic", :password => "...", :verify => false})
