@@ -12,7 +12,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | autoscaling | 0 | 4 | 0 | 0 |
 | cat | 20 | 7 | 0 | 4 |
 | ccr | 0 | 13 | 0 | 0 |
-| cluster | 16 | 0 | 0 | 6 |
+| cluster | 16 | 0 | 0 | 0 |
 | connector | 0 | 34 | 0 | 0 |
 | dangling_indices | 0 | 3 | 0 | 0 |
 | data_recovery | 0 | 6 | 0 | 0 |
@@ -26,13 +26,13 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | ilm | 11 | 0 | 0 | 1 |
 | indices | 58 | 13 | 0 | 33 |
 | inference | 9 | 35 | 0 | 9 |
-| ingest | 4 | 8 | 0 | 2 |
+| ingest | 4 | 8 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 |
 | logstash | 0 | 3 | 0 | 0 |
 | migration | 3 | 0 | 0 | 0 |
 | ml | 6 | 67 | 0 | 6 |
 | monitoring | 0 | 1 | 0 | 0 |
-| nodes | 5 | 2 | 0 | 2 |
+| nodes | 5 | 2 | 0 | 0 |
 | profiling | 0 | 4 | 0 | 0 |
 | project | 0 | 6 | 0 | 0 |
 | prometheus | 0 | 8 | 0 | 0 |
@@ -44,12 +44,12 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | shutdown | 0 | 3 | 0 | 0 |
 | simulate | 0 | 1 | 0 | 0 |
 | slm | 0 | 9 | 0 | 0 |
-| snapshot | 9 | 4 | 0 | 4 |
+| snapshot | 9 | 4 | 0 | 1 |
 | sql | 6 | 0 | 0 | 1 |
 | ssl | 0 | 1 | 0 | 0 |
 | streams | 0 | 3 | 0 | 0 |
 | synonyms | 0 | 7 | 0 | 0 |
-| tasks | 3 | 0 | 0 | 3 |
+| tasks | 3 | 0 | 0 | 0 |
 | text_structure | 0 | 4 | 0 | 0 |
 | transform | 0 | 13 | 0 | 0 |
 | watcher | 0 | 13 | 0 | 0 |
@@ -133,17 +133,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 `delete_auto_follow_pattern`, `follow`, `follow_info`, `follow_stats`, `forget_follower`, `get_auto_follow_pattern`, `pause_auto_follow_pattern`, `pause_follow`, `put_auto_follow_pattern`, `resume_auto_follow_pattern`, `resume_follow`, `stats`, `unfollow`
 
 ## cluster
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| allocation_explain | `current_node`, `index`, `master_timeout`, `primary`, `shard` |  |  |  |
-| get_settings | `master_timeout`, `timeout` |  |  |  |
-| health | `expand_wildcards`, `wait_for_no_initializing_shards` | `wait_for_relocating_shards` |  |  |
-| put_settings | `master_timeout`, `timeout` |  |  |  |
-| state | `allow_no_indices`, `wait_for_metadata_version`, `wait_for_timeout` | `index_templates`, `metric` | `metric` |  |
-| stats | `include_remotes` | `flat_settings` | `node_id` |  |
 
 ## connector
 
@@ -275,13 +264,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 `delete_geoip_database`, `delete_ip_location_database`, `geo_ip_stats`, `get_geoip_database`, `get_ip_location_database`, `processor_grok`, `put_geoip_database`, `put_ip_location_database`
 
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| get_pipeline | `summary` |  |  |  |
-| put_pipeline | `if_version` |  |  |  |
-
 ## license
 
 ## logstash
@@ -320,13 +302,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 ### Missing from client (2)
 
 `clear_repositories_metering_archive`, `get_repositories_metering_info`
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| hot_threads | `ignore_idle_threads`, `sort` |  |  |  |
-| stats | `include_unloaded_segments` | `index_metric`, `metric`, `node_id` | `index_metric`, `metric`, `node_id` |  |
 
 ## profiling
 
@@ -404,10 +379,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| create_repository | `verify` | `repository` | `repository` |  |
-| delete | `wait_for_completion` |  |  |  |
 | get | `after`, `from_sort_value`, `include_repository`, `index_details`, `index_names`, `offset`, `order`, `size`, `slm_policy_filter`, `sort`, `state`, `verbose` |  |  |  |
-| verify_repository |  | `repository` | `repository` |  |
 
 ## sql
 
@@ -436,14 +408,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 `delete_synonym`, `delete_synonym_rule`, `get_synonym`, `get_synonym_rule`, `get_synonyms_sets`, `put_synonym`, `put_synonym_rule`
 
 ## tasks
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| cancel | `nodes`, `parent_task_id`, `wait_for_completion` | `node_id`, `parent_node`, `parent_task` |  |  |
-| get | `follow_relocations`, `timeout` |  |  |  |
-| list | `nodes`, `parent_task_id`, `timeout` | `node_id`, `parent_node`, `parent_task` |  | `task_id` |
 
 ## text_structure
 

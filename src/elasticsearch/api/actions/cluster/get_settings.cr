@@ -18,6 +18,8 @@ module Elasticsearch
           valid_params = [
             :flat_settings,
             :include_defaults,
+            :master_timeout,
+            :timeout,
           ]
 
           method = "GET"

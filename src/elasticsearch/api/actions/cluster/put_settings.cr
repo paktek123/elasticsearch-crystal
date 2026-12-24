@@ -14,7 +14,7 @@ module Elasticsearch
         # @see http://elasticsearch.org/guide/reference/api/admin-cluster-update-settings/
         #
         def put_settings(arguments = {} of Symbol => String)
-          valid_params = [:flat_settings]
+          valid_params = [:flat_settings, :master_timeout, :timeout]
 
           method = "PUT"
           path = "_cluster/settings"

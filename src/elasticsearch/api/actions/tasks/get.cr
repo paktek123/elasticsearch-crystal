@@ -6,11 +6,13 @@ module Elasticsearch
         #
         # @option arguments [String] :task_id Return the task with specified id (node_id:task_number)
         # @option arguments [Boolean] :wait_for_completion Wait for the matching tasks to complete (default: false)
+        # @option arguments [Time] :timeout Explicit operation timeout
+        # @option arguments [Boolean] :follow_relocations Follow the task if it was relocated to another node
         #
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/tasks.html
         #
         def get(arguments = {} of Symbol => String)
-          valid_params = [:wait_for_completion]
+          valid_params = [:wait_for_completion, :timeout, :follow_relocations]
 
           arguments = arguments.clone
 

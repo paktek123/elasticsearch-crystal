@@ -21,8 +21,9 @@ module Elasticsearch
         # @option arguments [Time] :timeout Explicit operation timeout
         # @option arguments [Number] :wait_for_active_shards Wait until the specified number of shards is active
         # @option arguments [Number] :wait_for_nodes Wait until the specified number of nodes is available
-        # @option arguments [Number] :wait_for_relocating_shards Wait until the specified number of relocating
-        #                                                        shards is finished
+        # @option arguments [String] :expand_wildcards Which indices wildcard expressions expand to
+        # @option arguments [Boolean] :wait_for_no_initializing_shards Whether to wait until there are no
+        #                                                              initializing shards in the cluster
         # @option arguments [Boolean] :wait_for_no_relocating_shards Whether to wait until there are no relocating
         #                                                            shards in the cluster
         # @option arguments [String] :wait_for_status Wait until cluster is in a specific state
@@ -36,13 +37,14 @@ module Elasticsearch
           index = arguments.delete(:index) || ""
 
           valid_params = [
+            :expand_wildcards,
             :level,
             :local,
             :master_timeout,
             :timeout,
             :wait_for_active_shards,
             :wait_for_nodes,
-            :wait_for_relocating_shards,
+            :wait_for_no_initializing_shards,
             :wait_for_no_relocating_shards,
             :wait_for_status,
             :wait_for_events,
