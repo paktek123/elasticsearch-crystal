@@ -49,7 +49,6 @@ module Elasticsearch
         # @option arguments [Boolean] :indexing Return information about indexing operations
         # @option arguments [String] :level Return stats aggregated at cluster, index or shard level
         #                                   (Options: cluster, indices, shards)
-        # @option arguments [List] :types A comma-separated list of document types to include in the `indexing` info
         # @option arguments [Boolean] :merge Return information about merge operations
         # @option arguments [List] :metric Limit the information returned the specific metrics
         #                                  (_all, completion, docs, fielddata, filter_cache, flush, get,
@@ -62,15 +61,17 @@ module Elasticsearch
         # @option arguments [Boolean] :suggest Return information about suggest statistics
         # @option arguments [Boolean] :store Return information about the size of the index
         # @option arguments [Boolean] :warmer Return information about warmers
-        # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
-        #                                                 unavailable (missing, closed, etc)
-        # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into
-        #                                               no concrete indices. (This includes `_all` string or when no
-        #                                               indices have been specified)
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that
         #                                              are open, closed or both. (options: open, closed)
         #
+        # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into
+        #                                               no concrete indices
+        # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
+        #                                                 unavailable (missing, closed, etc)
         # @option arguments [Boolean] :include_segment_file_sizes Whether to report the aggregated disk usage of each one of the Lucene index files. Only applies if segment stats are requested. (default: false)
+        # @option arguments [Boolean] :forbid_closed_indices Whether closed indices are excluded
+        # @option arguments [Boolean] :include_auto_calibration Include auto-calibration information (9.6+ only)
+        # @option arguments [Boolean] :include_unloaded_segments Include segments that are not loaded into memory
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/current/indices-stats.html
         #
@@ -97,12 +98,14 @@ module Elasticsearch
             :fielddata_fields,
             :groups,
             :level,
-            :types,
-            :ignore_indices,
-            :ignore_unavailable,
-            :allow_no_indices,
             :expand_wildcards,
             :include_segment_file_sizes,
+            :forbid_closed_indices,
+            :include_auto_calibration,
+            :include_unloaded_segments,
+            # Not in the specification, but still read by the server.
+            :allow_no_indices,
+            :ignore_unavailable,
           ]
 
           method = "GET"

@@ -37,6 +37,10 @@ module Elasticsearch
         #                                                   deleted documents
         # @option arguments [Boolean] :flush Specify whether the index should be flushed after performing the operation
         #                                    (default: true)
+        # @option arguments [Boolean] :allow_no_indices Whether to ignore wildcard expressions that resolve to no indices
+        # @option arguments [String] :expand_wildcards Which kind of indices wildcard expressions expand to
+        # @option arguments [Boolean] :ignore_unavailable Whether to ignore missing or closed indices
+        # @option arguments [Boolean] :wait_for_completion Whether to wait for the request to complete
         #
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/indices-forcemerge.html
         #
@@ -45,6 +49,10 @@ module Elasticsearch
             :max_num_segments,
             :only_expunge_deletes,
             :flush,
+            :allow_no_indices,
+            :expand_wildcards,
+            :ignore_unavailable,
+            :wait_for_completion,
           ]
 
           method = "POST"

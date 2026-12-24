@@ -19,6 +19,7 @@ module Elasticsearch
         # @option arguments [String] :name The name of the alias to be created or updated
         # @option arguments [Hash] :body The settings for the alias, such as `routing` or `filter`
         # @option arguments [Time] :timeout Explicit timestamp for the document
+        # @option arguments [Time] :master_timeout Timeout for connection to the master node
         #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-aliases/
         #
@@ -26,7 +27,7 @@ module Elasticsearch
           if !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'name' missing")
           end
-          valid_params = [:timeout]
+          valid_params = [:timeout, :master_timeout]
 
           method = "PUT"
 

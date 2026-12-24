@@ -14,21 +14,22 @@ module Elasticsearch
         #                                               string or when no indices have been specified)
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices
         #                                              that are open, closed or both. (options: open, closed)
-        # @option arguments [String] :ignore_indices When performed on multiple indices, allows to ignore
-        #                                            `missing` ones (options: none, missing) @until 1.0
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
-        # @option arguments [Boolean] :verbose Whether to include detailed memory usage by Lucene (default: false)
+        # @option arguments [Boolean] :verbose Whether to include detailed memory usage by Lucene (default: false) (8.x only, deprecated, no effect)
+        # @option arguments [Boolean] :include_auto_calibration Include auto-calibration information (9.6+ only)
+        # @option arguments [Boolean] :vector_formats Include the vector formats used by each segment's fields (8.15+)
         #
         # @see http://elasticsearch.org/guide/reference/api/admin-indices-segments/
         #
         def segments(arguments = {} of Symbol => String)
           valid_params = [
-            :ignore_indices,
             :ignore_unavailable,
             :allow_no_indices,
             :expand_wildcards,
             :verbose,
+            :include_auto_calibration,
+            :vector_formats,
           ]
 
           method = "GET"

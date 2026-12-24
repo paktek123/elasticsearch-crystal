@@ -9,6 +9,7 @@ module Elasticsearch
         # @option arguments [String] :name The name of the template (*Required*)
         # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node (default: false)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [Boolean] :flat_settings Return settings in flat format
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/indices-templates.html
         #
@@ -16,7 +17,7 @@ module Elasticsearch
           if !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'name' missing")
           end
-          valid_params = [:local, :master_timeout]
+          valid_params = [:local, :master_timeout, :flat_settings]
 
           method = "HEAD"
           path = Utils.__pathify "_template", Utils.__escape(arguments[:name].as(String))

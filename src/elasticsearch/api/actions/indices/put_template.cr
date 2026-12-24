@@ -14,9 +14,8 @@ module Elasticsearch
         # @option arguments [Boolean] :create Whether the index template should only be added for a new one, #                                     or can also replace an existing one (default: false)
         # @option arguments [Number] :order The order for this template when merging multiple matching ones
         #                                   (higher numbers are merged later, overriding the lower numbers)
-        # @option arguments [Time] :timeout Explicit operation timeout
         # @option arguments [Time] :master_timeout Specify timeout for connection to master
-        # @option arguments [Boolean] :flat_settings Return settings in flat format (default: false)
+        # @option arguments [String] :cause User-defined reason for the change
         #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-templates/
         #
@@ -24,21 +23,14 @@ module Elasticsearch
           if !arguments.has_key?(:name) || !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'name' or 'body' missing")
           end
-          valid_params = [:create, :order, :timeout]
-
-          if arguments.has_key? :create
-            arguments[:create] = ""
-          end
-
-          if arguments.has_key? :flat_settings
-            arguments[:flat_settings] = ""
-          end
+          valid_params = [:create, :order, :cause, :master_timeout]
 
           method = "PUT"
           path = Utils.__pathify "_template", Utils.__escape(arguments[:name].as(String))
+          params = Utils.__validate_and_extract_params arguments, valid_params
           body = arguments[:body]
 
-          perform_request(method, path, {} of String => String, body).body
+          perform_request(method, path, params, body).body
         end
       end
     end
