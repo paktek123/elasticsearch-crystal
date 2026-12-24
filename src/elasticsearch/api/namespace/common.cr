@@ -441,14 +441,20 @@ module Elasticsearch
           {target, request_headers, wire_body, request_timeout, ignore}
         end
 
-        # The `:compression` setting (default false): gzip request bodies.
+        # The `:compression` setting (default false): gzip request bodies. Raises
+        # `ArgumentError` unless it is true, false, "true", "false" or nil.
         #
         # Responses need no handling here. No `Accept-Encoding` header is set on purpose:
         # `HTTP::Client` then sends `gzip, deflate` itself and decompresses the response,
         # whether or not `:compression` is enabled. It stops decompressing when the
         # header is set explicitly.
         private def compression? : Bool
-          @settings[:compression]?.to_s == "true"
+          case value = @settings[:compression]?
+          when true, "true"        then true
+          when false, "false", nil then false
+          else
+            raise ArgumentError.new(":compression must be true or false, got #{value.inspect}")
+          end
         end
 
         private def compress_body(body : String) : Bytes

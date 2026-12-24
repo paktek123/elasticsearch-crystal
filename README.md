@@ -662,14 +662,14 @@ client = Elasticsearch::API::Client.new({
 
 ## Compression
 
-Set `:compression => true` (default `false`) to gzip request bodies, including bulk and msearch NDJSON, and send them with `Content-Encoding: gzip`. This saves bandwidth on large requests at the cost of some CPU.
+Set `:compression => true` (default `false`) to gzip request bodies, including bulk and msearch NDJSON, and send them with `Content-Encoding: gzip`. This saves bandwidth on large requests at the cost of some CPU. Any value other than `true`, `false`, `"true"`, `"false"` or `nil` raises `ArgumentError` on the first request.
 
 ```crystal
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :compression => true})
 ```
 
-- Compressed responses need no setting: Crystal's `HTTP::Client` sends `Accept-Encoding: gzip, deflate` and decompresses the response before the client parses it, with or without `:compression`. Elasticsearch compresses responses when `http.compression` is enabled.
-- If you set an `Accept-Encoding` header yourself, `HTTP::Client` no longer decompresses, so the response body arrives as sent by the server.
+- Compressed responses need no setting: Crystal's `HTTP::Client` sends `Accept-Encoding: gzip, deflate` and decompresses the response before the client parses it, with or without `:compression`. Elasticsearch compresses responses when `http.compression` is enabled (the default over plain HTTP; off by default when HTTPS is enabled). Request compression is not affected by that setting.
+- If you set an `Accept-Encoding` header yourself, `HTTP::Client` no longer decompresses, and the normal form of `perform_request` raises on a gzip response. Set `Accept-Encoding` only with the streaming (block) form, where the body arrives as sent by the server.
 - Empty bodies are not compressed, nor are bodies of requests that already carry a `Content-Encoding` header.
 
 ## Documentation

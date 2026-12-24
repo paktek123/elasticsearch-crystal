@@ -1,8 +1,10 @@
 require "../spec_helper_base"
 require "compress/gzip"
-require "http/server"
+require "http"
+require "socket"
 
-# Runs against a local HTTP::Server, no Elasticsearch needed.
+# Runs against a local TCP server, no Elasticsearch needed. Not HTTP::Server: before
+# Crystal 1.22 it gunzips request bodies and drops their Content-Encoding header.
 private class Received
   property headers = HTTP::Headers.new
   property body = Bytes.empty
@@ -13,22 +15,36 @@ private class Received
   end
 end
 
+private def serve(socket : TCPSocket, received : Received, status : Int32)
+  while socket.gets # request line
+    HTTP.parse_headers_and_body(socket, decompress: false) do |headers, body|
+      received.headers = headers
+      io = IO::Memory.new
+      IO.copy(body, io) if body
+      received.body = io.to_slice
+    end
+    payload = IO::Memory.new
+    Compress::Gzip::Writer.open(payload, &.print(%({"errors":false})))
+    socket << "HTTP/1.1 " << status << " Status\r\nContent-Type: application/json\r\n"
+    socket << "Content-Encoding: gzip\r\nContent-Length: " << payload.bytesize << "\r\n\r\n"
+    socket.write(payload.to_slice)
+    socket.flush
+  end
+rescue IO::Error
+  # The client closed the connection
+ensure
+  socket.close
+end
+
 private def with_server(settings = {:compression => true}, status = 200, &)
   received = Received.new
-  server = HTTP::Server.new do |ctx|
-    received.headers = ctx.request.headers
-    io = IO::Memory.new
-    ctx.request.body.try { |body| IO.copy(body, io) }
-    received.body = io.to_slice
-    ctx.response.status_code = status
-    ctx.response.content_type = "application/json"
-    ctx.response.headers["Content-Encoding"] = "gzip"
-    Compress::Gzip::Writer.open(ctx.response.output, &.print(%({"errors":false})))
+  server = TCPServer.new("127.0.0.1", 0)
+  spawn do
+    while socket = server.accept?
+      spawn serve(socket, received, status)
+    end
   end
-  address = server.bind_tcp("127.0.0.1", 0)
-  spawn { server.listen }
-  Fiber.yield
-  client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => address.port}.merge(settings))
+  client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => server.local_address.port}.merge(settings))
   begin
     yield client, received
   ensure
@@ -67,6 +83,25 @@ describe "Compression" do
       client.bulk({:index => "test", :body => BULK_BODY})
       received.headers["Content-Encoding"]?.should be_nil
       String.new(received.body).should eq(NDJSON)
+    end
+  end
+
+  it "accepts true and false as strings" do
+    with_server({:compression => "true"}) do |client, received|
+      client.perform_request("POST", "_search", body: {"size" => 1})
+      received.headers["Content-Encoding"].should eq("gzip")
+    end
+    with_server({:compression => "false"}) do |client, received|
+      client.perform_request("POST", "_search", body: {"size" => 1})
+      received.headers["Content-Encoding"]?.should be_nil
+    end
+  end
+
+  it "rejects other :compression values" do
+    [1, "True", "yes", "gzip"].each do |value|
+      with_server({:compression => value}) do |client, _|
+        expect_raises(ArgumentError, ":compression") { client.perform_request("GET", "_search") }
+      end
     end
   end
 
