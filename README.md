@@ -330,6 +330,22 @@ can no longer be accessed. The client raises `ArgumentError`, without sending a 
 client.encryption.reset({:accept_data_loss => true}) # POST /_encryption/_reset
 ```
 
+### Snapshot and restore
+
+`client.snapshot` has `create_repository`, `get_repository`, `verify_repository`, `delete_repository`,
+`cleanup_repository`, `repository_analyze`, `repository_verify_integrity`, `create`, `clone`, `get`,
+`status`, `restore` and `delete`.
+
+```
+client.snapshot.clone({:repository => "backups", :snapshot => "snap1", :target_snapshot => "snap1-copy",
+                       :body => {"indices" => "my_index"}})
+client.snapshot.get({:repository => "backups", :snapshot => "_all", :sort => "name", :size => 10})
+client.snapshot.cleanup_repository({:repository => "backups"})
+client.snapshot.repository_analyze({:repository => "backups", :blob_count => 10, :max_blob_size => "1mb", :timeout => "120s"})
+# Elasticsearch 9.x only (technical preview)
+client.snapshot.repository_verify_integrity({:repository => "backups"})
+```
+
 ### EQL (Event Query Language)
 
 Supported on Elasticsearch 8.19.x and 9.x.
@@ -734,7 +750,9 @@ Although there is a test suite of Elasticsearch there are bound to be many bugs.
 
 Contributions are welcome!
 
-- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.19.27`
+- Run a local Elasticsearch on port 9250: `docker run -d -p 9250:9200 -e discovery.type=single-node -e xpack.security.enabled=false -e path.repo=/tmp docker.elastic.co/elasticsearch/elasticsearch:8.19.27`
+
+  The snapshot specs register `fs` repositories, so the cluster needs `path.repo` set (as above, and in CI).
 
 - Run the offline unit specs (no Elasticsearch needed) with `make unit-test`
 
