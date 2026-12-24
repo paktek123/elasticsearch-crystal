@@ -6,7 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+- **Breaking:** `indices.*` actions no longer accept query params that are not in the Elasticsearch specification; passing one now raises `ArgumentError`. (#168)
+  - `ignore_indices`: `close`, `exists`, `exists_alias`, `flush`, `get_alias`, `get_field_mapping`, `get_mapping`, `get_settings`, `open`, `put_mapping`, `put_settings`, `refresh`, `segments`, `stats`
+  - `update_all_types`: `create`, `put_mapping`
+  - `operation_threading`: `shard_stores`, `validate_query`
+  - `field_data`, `recycler`, `request_cache`: `clear_cache`
+  - `full`, `refresh`: `flush`
+  - `prefix`: `get_settings` (also no longer used as a path segment)
+  - `ignore_conflicts`: `put_mapping`
+  - `include_defaults`: `put_settings`
+  - `timeout`, `flat_settings`: `put_template`
+  - `wait_for_no_relocating_shards`: `shrink`
+  - `types`: `stats`
+  - `lowercase_expanded_terms`: `validate_query`
+
+### Fixed
+- `indices.put_template` now sends its query params (`create`, `order`, `cause`, `master_timeout`); before, none reached Elasticsearch. Unknown params now raise `ArgumentError` (**breaking**). (#168)
+
 ### Added
+- `indices.*` actions accept the query params of the Elasticsearch 9.6 specification (#168): `master_timeout` (`close`, `delete`, `delete_alias`, `delete_template`, `exists_alias`, `get`, `get_alias`, `get_mapping`, `get_settings`, `open`, `put_alias`, `put_template`, `update_aliases`); `wait_for_active_shards` (`close`, `open`); `allow_no_indices`, `expand_wildcards`, `ignore_unavailable` (`delete`, `forcemerge`, `recovery`); `flat_settings` (`exists`, `exists_template`); `include_defaults` (`exists`); `wait_if_ongoing` (`flush`); `wait_for_completion` (`forcemerge`); `features` (`get`); `write_index_only` (`put_mapping`); `reopen`, `timeout` (`put_settings`); `cause` (`put_template`); `dry_run`, `lazy` (`rollover`); `forbid_closed_indices`, `include_unloaded_segments` (`stats`); `all_shards`, `routing` (`validate_query`). Version notes: `include_managed_fields` (`get_index_template`) and `include_auto_calibration` (`segments`, `stats`) are 9.6+; `vector_formats` (`segments`) is 8.15+; `mode` (`resolve_index`) is 9.2+; `routing` (`validate_query`) is 9.5+; `_slice` (`validate_query`) is 9.5+ behind the `slice_indexing` feature flag; `master_timeout` on `exists_alias` and `get_alias` is 9.x only.
 - `:client_cert` and `:client_key` settings (PEM file paths, `https` only) for TLS client certificate authentication (mutual TLS). Setting only one, using them with `http`, a key that does not match the certificate, or a file that cannot be loaded raises `ArgumentError`. Errors name a `:client_cert` / `:client_key` value only when it is an existing file, and PEM text given instead of a path is left out of `inspect` output. (#192)
 - `cluster`, `nodes`, `tasks`, `ingest` and `snapshot` APIs accept more query params of the 9.6 specification: `cluster.allocation_explain` (`current_node`, `index`, `primary`, `shard`, `master_timeout`), `cluster.get_settings` and `put_settings` (`master_timeout`, `timeout`), `cluster.health` (`expand_wildcards`, `wait_for_no_initializing_shards`), `cluster.state` (`allow_no_indices`, `wait_for_metadata_version`, `wait_for_timeout`), `cluster.stats` (`include_remotes`, and `node_id` as a path part), `nodes.hot_threads` (`ignore_idle_threads`, `sort`), `nodes.stats` (`include_unloaded_segments`), `ingest.get_pipeline` (`summary`), `ingest.put_pipeline` (`if_version`), `snapshot.create_repository` (`verify`), `snapshot.delete` (`wait_for_completion`), `tasks.cancel` (`nodes`, `parent_task_id`, `wait_for_completion`), `tasks.get` (`timeout`, `follow_relocations`) and `tasks.list` (`nodes`, `parent_task_id`, `timeout`). Availability depends on the server version. (#169)
 - `encryption` namespace with `encryption.reset` (Elasticsearch 9.5+, experimental). **Destructive:** it destroys the project encryption key, and data encrypted under it becomes unrecoverable. Raises `ArgumentError` without sending a request unless `:accept_data_loss` is exactly `true`. (#193)

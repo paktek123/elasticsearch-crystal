@@ -19,6 +19,8 @@ module Elasticsearch
         #                                    human-readable format (default: false)
         # @option arguments [Boolean] :include_defaults Whether to return all default setting
         #                                               for each of the indices (default:false)
+        # @option arguments [String] :features Comma-separated index features to return (aliases, mappings, settings)
+        # @option arguments [Time] :master_timeout Timeout for connection to the master node
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/indices-get-index.html
         #
@@ -35,6 +37,8 @@ module Elasticsearch
             :flat_settings,
             :human,
             :include_defaults,
+            :features,
+            :master_timeout,
           ]
 
           method = "GET"
