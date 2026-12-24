@@ -28,6 +28,16 @@ describe Elasticsearch::Helpers::ESQL do
     records(COLUMNAR, columnar: true)[:records].should eq expected
   end
 
+  it "raises for a non-square columnar response without the flag" do
+    expect_raises(ArgumentError, /pass columnar: true/) { records(COLUMNAR) }
+  end
+
+  it "cannot detect a square columnar response without the flag, so transposes it" do
+    square = %({"columns":[{"name":"a"},{"name":"b"}],"values":[[1,2],[10,20]]})
+    records(square)[:records].should eq JSON.parse(%([{"a":1,"b":2},{"a":10,"b":20}])).as_a.map(&.as_h)
+    records(square, columnar: true)[:records].should eq JSON.parse(%([{"a":1,"b":10},{"a":2,"b":20}])).as_a.map(&.as_h)
+  end
+
   it "uses columns, not all_columns, for drop_null_columns responses" do
     result = records(DROPPED)
     result[:columns].map(&.["name"].as_s).should eq ["a", "b"]

@@ -9,7 +9,17 @@ module Elasticsearch
       #
       # Pass `columnar: true` for responses to a `"columnar": true` query, where
       # `values` holds one array per column. The response does not say which
-      # layout it uses, so it cannot be detected.
+      # layout it uses, so it cannot be detected. Leaving the flag out for a
+      # columnar response raises `ArgumentError` only when the row and column
+      # counts differ; when they are equal the data is silently transposed.
+      #
+      # For async queries, check that `is_running` is `false` first: a
+      # still-running result can have empty `columns` and `values`, which gives
+      # zero records.
+      #
+      # The result does not include `is_partial`. To detect partial results,
+      # check `response["is_partial"]?` before converting, or run the query with
+      # `:allow_partial_results => false` (8.19 / 9.x).
       #
       # With `drop_null_columns`, the dropped columns are only listed in
       # `all_columns`; the result follows `columns`, which matches `values`.
@@ -50,9 +60,9 @@ module Elasticsearch
         {columns: columns, records: records}
       end
 
-      # Anything that is not parsed JSON, such as a csv String.
-      def self.to_records(response, *, columnar : Bool = false) : NoReturn
-        invalid("got #{response.class}; only the JSON format is supported")
+      # A String response (csv, tsv, txt) is not supported.
+      def self.to_records(response : String, *, columnar : Bool = false) : NoReturn
+        invalid("got String; only the JSON format is supported")
       end
 
       private def self.invalid(reason : String) : NoReturn

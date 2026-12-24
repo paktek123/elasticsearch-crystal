@@ -7,8 +7,8 @@ describe Elasticsearch::Helpers::ESQL do
     client.indices.delete({:index => "esql_helper_test", :ignore => 404})
     begin
       client.indices.create({:index => "esql_helper_test"})
-      client.index({:index => "esql_helper_test", :id => "1", :body => {"a" => 1, "b" => 10}})
-      client.index({:index => "esql_helper_test", :id => "2", :body => {"a" => 2, "b" => 20}})
+      client.index({:index => "esql_helper_test", :type => "_doc", :id => "1", :body => {"a" => 1, "b" => 10}})
+      client.index({:index => "esql_helper_test", :type => "_doc", :id => "2", :body => {"a" => 2, "b" => 20}})
       client.indices.refresh({:index => "esql_helper_test"})
       query = "FROM esql_helper_test | KEEP a, b | SORT a"
       expected = JSON.parse(%([{"a":1,"b":10},{"a":2,"b":20}])).as_a.map(&.as_h)

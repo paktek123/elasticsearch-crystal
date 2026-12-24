@@ -555,6 +555,12 @@ csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" 
 
 URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_records` needs a JSON response (it raises `ArgumentError` for csv/tsv/txt). With `drop_null_columns`, records hold only the columns listed in `columns`. `client.esql.to_hashes` returns just the rows of a non-`columnar` response.
 
+Things to watch for with `to_records` and `query_records`:
+
+- Partial results: neither returns `is_partial`, and the server allows partial results by default. To detect them, call `query`, check `is_partial`, then call `to_records`; or pass `:allow_partial_results => false` (8.19 / 9.x).
+- Columnar responses: without `columnar: true`, `to_records` raises `ArgumentError` only when the row and column counts differ. When they are equal, the data is silently transposed.
+- Async queries: check that `is_running` is `false` first. A still-running result can have empty `columns` and `values`, which gives zero records.
+
 For long-running queries use async ES|QL (8.13+; `async_query_stop` needs 8.18+):
 
 ```crystal
