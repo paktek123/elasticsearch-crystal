@@ -17,11 +17,11 @@ module Elasticsearch
         #                                               indices have been specified)
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that
         #                                              are open, closed or both. (options: open, closed)
-        # @option arguments [String] :ignore_indices When performed on multiple indices, allows to ignore
-        #                                            `missing` ones (options: none, missing) @until 1.0
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
         # @option arguments [Time] :timeout Explicit operation timeout
+        # @option arguments [Time] :master_timeout Timeout for connection to the master node
+        # @option arguments [Number | String] :wait_for_active_shards Number of active shard copies to wait for
         #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-open-close/
         #
@@ -31,11 +31,12 @@ module Elasticsearch
           end
 
           valid_params = [
-            :ignore_indices,
             :ignore_unavailable,
             :allow_no_indices,
             :expand_wildcards,
             :timeout,
+            :master_timeout,
+            :wait_for_active_shards,
           ]
 
           method = "POST"

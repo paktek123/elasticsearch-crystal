@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `Elasticsearch::Helpers.each_hit` iterates over every hit of a search with a point in time and `search_after` (Elasticsearch 7.12+), as a block or a lazy `Iterator(JSON::Any)`, and `Elasticsearch::Helpers.scan` does the same with a scroll, raising `Elasticsearch::Helpers::ScanError` if a shard fails. (#50)
+- `snapshot.clone`, `snapshot.cleanup_repository`, `snapshot.repository_analyze` and `snapshot.repository_verify_integrity` (9.x only, technical preview). `snapshot.get` accepts `after`, `from_sort_value`, `offset`, `order`, `size`, `slm_policy_filter`, `sort`, `state` (9.1+), `index_names`, `index_details`, `include_repository` and `verbose`. (#57)
+- `indices.*` actions accept the query params of the Elasticsearch 9.6 specification (#168): `master_timeout` (`close`, `delete`, `delete_alias`, `delete_template`, `exists_alias`, `get`, `get_alias`, `get_mapping`, `get_settings`, `open`, `put_alias`, `put_template`, `update_aliases`); `wait_for_active_shards` (`close`, `open`); `allow_no_indices`, `expand_wildcards`, `ignore_unavailable` (`delete`, `forcemerge`, `recovery`); `flat_settings` (`exists`, `exists_template`); `include_defaults` (`exists`); `wait_if_ongoing` (`flush`); `wait_for_completion` (`forcemerge`); `features` (`get`); `write_index_only` (`put_mapping`); `reopen`, `timeout` (`put_settings`); `cause` (`put_template`); `dry_run`, `lazy` (`rollover`); `forbid_closed_indices`, `include_unloaded_segments` (`stats`); `all_shards`, `routing` (`validate_query`). Version notes: `include_managed_fields` (`get_index_template`) and `include_auto_calibration` (`segments`, `stats`) are 9.6+; `vector_formats` (`segments`) is 8.15+; `mode` (`resolve_index`) is 9.2+; `routing` (`validate_query`) is 9.5+; `_slice` (`validate_query`) is 9.5+ behind the `slice_indexing` feature flag; `master_timeout` on `exists_alias` and `get_alias` is 9.x only.
+- `:client_cert` and `:client_key` settings (PEM file paths, `https` only) for TLS client certificate authentication (mutual TLS). Setting only one, using them with `http`, a key that does not match the certificate, or a file that cannot be loaded raises `ArgumentError`. Errors name a `:client_cert` / `:client_key` value only when it is an existing file, and PEM text given instead of a path is left out of `inspect` output. (#192)
 - `cluster`, `nodes`, `tasks`, `ingest` and `snapshot` APIs accept more query params of the 9.6 specification: `cluster.allocation_explain` (`current_node`, `index`, `primary`, `shard`, `master_timeout`), `cluster.get_settings` and `put_settings` (`master_timeout`, `timeout`), `cluster.health` (`expand_wildcards`, `wait_for_no_initializing_shards`), `cluster.state` (`allow_no_indices`, `wait_for_metadata_version`, `wait_for_timeout`), `cluster.stats` (`include_remotes`, and `node_id` as a path part), `nodes.hot_threads` (`ignore_idle_threads`, `sort`), `nodes.stats` (`include_unloaded_segments`), `ingest.get_pipeline` (`summary`), `ingest.put_pipeline` (`if_version`), `snapshot.create_repository` (`verify`), `snapshot.delete` (`wait_for_completion`), `tasks.cancel` (`nodes`, `parent_task_id`, `wait_for_completion`), `tasks.get` (`timeout`, `follow_relocations`) and `tasks.list` (`nodes`, `parent_task_id`, `timeout`). Availability depends on the server version. (#169)
 - `encryption` namespace with `encryption.reset` (Elasticsearch 9.5+, experimental). **Destructive:** it destroys the project encryption key, and data encrypted under it becomes unrecoverable. Raises `ArgumentError` without sending a request unless `:accept_data_loss` is exactly `true`. (#193)
 - Query params from the Elasticsearch 9.6 spec for `search` (including `track_total_hits`, `allow_partial_search_results` and `_source_includes` / `_source_excludes`), `count` (`ignore_throttled`, `stats`, `terminate_after`), `explain` (`_source_includes` / `_source_excludes`), `delete_by_query` (`max_docs`), `update_by_query` (`max_docs`, `slices`, `wait_for_active_shards`), `termvectors` and `mtermvectors` (`version`, `version_type`) and `search_shards` (`master_timeout`, `_slice`). (#179)
@@ -27,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `xpack` namespace: `info`, `usage`.
 - `eql` namespace with `eql.search`, `eql.get`, `eql.get_status` and `eql.delete` (Elasticsearch 8.19.x and 9.x). (#55)
 - Persistent, fiber-safe `HTTP::Client` connection pool (`Elasticsearch::Transport::Pool`), size set with the `:pool_size` setting (default 10). A closed pool raises `Elasticsearch::Transport::Pool::PoolClosedError`.
-- `:connect_timeout` and `:request_timeout` settings, plus a per-request `:request_timeout` option that is not sent to Elasticsearch. Timeouts raise `IO::TimeoutError`.
+- `:connect_timeout` and `:request_timeout` settings, plus a per-request `:request_timeout` option that is not sent to Elasticsearch. Timeouts raise `Elasticsearch::ConnectionTimeout`.
 - `Client#close` closes pooled connections.
 - `reindex`, `reindex_rethrottle`, `update_by_query_rethrottle` and `delete_by_query_rethrottle` APIs (#21).
 - Data stream lifecycle APIs: `indices.put_data_lifecycle`, `indices.get_data_lifecycle`,
@@ -48,18 +51,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ilm` namespace for index lifecycle management (Elasticsearch 7.x, 8.x, 9.x): `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `explain_lifecycle`, `remove_policy`, `retry`, `move_to_step`, `get_status`, `start`, `stop` and `migrate_to_data_tiers`.
 - `search_with_meta`, `get_with_meta`, `index_with_meta`, `count_with_meta` and `bulk_with_meta` return a `Response` with `status`, `headers`, `body` and `warnings`; the plain actions keep their return types. `Elasticsearch::API::Common::Response` now holds JSON and non-JSON bodies, and `JsonResponse` is kept as an alias of it. Deprecation warnings are logged via `Elasticsearch::Log`.
 - `Elasticsearch::Error` and `Elasticsearch::ApiError` (with `status`, `body`, `error_type`, `reason`).
-- The `ignore` option now works on every action that forwards its arguments as params, and is no longer sent to Elasticsearch as a query parameter.
 - `client.indices.split`, `client.indices.clone`, `client.indices.add_block` and `client.indices.resolve_index` (#43). `add_block` takes concrete index names (a comma-separated list is fine): wildcards and `_all` are rejected on purpose.
 - Opt-in typed responses (first slice): `Elasticsearch::Types::SearchResponse(T)`, `GetResponse(T)`, `IndexResponse`, `CountResponse` and `BulkResponse` (`JSON::Serializable`, unknown fields tolerated), with `search_as`, `get_as`, `index_as`, `count_as` and `bulk_as` client methods. Existing return types are unchanged.
 - `scroll` action: `POST /_search/scroll` with `scroll_id` and `scroll` sent in the request body; supports the `rest_total_hits_as_int` query parameter.
-- `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) as well as `:scroll_id` (e.g. `"_all"`), which is sent in the body.
 - Unit specs (`test/unit/scroll_test.cr`) that verify the request sent, using a local `HTTP::Server`.
 - Added async_search APIs (`submit`, `get`, `status`, `delete`) via `client.async_search`
 - HTTPS/TLS support and HTTP basic authentication (#15), needed for default Elasticsearch 8.x/9.x clusters.
   New client settings: `:scheme`, `:user`, `:password`, `:ca_file`, `:verify` and `:url`
   (e.g. `https://user:pass@host:9200`). `:host` now defaults to `localhost` and `:port` to `9200`.
 - `:allow_insecure_auth` setting: sending credentials (`:user`/`:password`, URL credentials, or an API key/bearer token) over an explicit `http` scheme raises `ArgumentError` unless it is `true`, `"true"`, `"1"` or `"yes"`. Any other value keeps it off.
-- **Behaviour change:** when credentials are set and no `:scheme` is given, the client defaults to `https`. Previously `:user` without a scheme raised. For a local plain-http cluster, pass `:scheme => "http"` and `:allow_insecure_auth => true`.
+- `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.thread_pool` builds `thread_pool_patterns` into the path.
 - README section "Connecting to a secured cluster".
 - Unit specs for URL/header construction and an optional integration spec for secured clusters
   (`test/integration/secured`, runs when `ELASTIC_PASSWORD` is set).
@@ -67,10 +68,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `migration` namespace: `deprecations`, `get_feature_upgrade_status`, `post_feature_upgrade` (ES 8.x, 9.x).
 - `features` namespace: `get_features`, `reset_features` (experimental, test-only) (ES 8.x, 9.x).
 - Inference APIs under `client.inference`: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank` and `completion` (#47).
-- `esql.query` (`POST /_query`, ES 8.11+) with `format`, `delimiter`, `drop_null_columns` and `allow_partial_results` URL params, plus an `esql.to_hashes` helper. Transport: POST requests now send query params in the URL, and a response without a Content-Type header no longer crashes.
+- `esql.query` (`POST /_query`, ES 8.11+) with `format`, `delimiter`, `drop_null_columns` and `allow_partial_results` URL params, plus an `esql.to_hashes` helper.
 - `client.security` namespace with `create_api_key`, `get_api_key`, `invalidate_api_key`, `query_api_keys`, `update_api_key` and `authenticate`. `create_api_key` supports `refresh`; `update_api_key` takes no query parameters.
 - `indices.migrate_reindex`, `indices.get_migrate_reindex_status`, `indices.cancel_migrate_reindex` and `indices.create_from` for upgrading 7.x indices and data streams to 9.x (Elasticsearch 8.18+ / 9.x). `migrate_reindex` takes the spec body directly, e.g. `{"source" => {"index" => "my-data-stream"}, "mode" => "upgrade"}`.
-- `make unit-test` target, run by CI on every pull request and push to master (Crystal latest and 1.0.0); it picks up every `*_test.cr` and `*_spec.cr` under `test/unit/`.
+- `make unit-test` target, run by CI on every pull request and push to master (Crystal latest, 1.0.0 and non-blocking nightly); it picks up every `*_test.cr` and `*_spec.cr` under `test/unit/`.
 - Unit-test layer that needs no Elasticsearch cluster: `test/unit/support/fake_transport.cr` provides `Elasticsearch::Test::FakeClient`, which records the method, path, params and body of each request and returns a canned response. Run it with `make unit-test`.
 - Transport: client `:headers` setting, per-request `headers` argument to `perform_request`, and per-request `:opaque_id` (sent as `X-Opaque-Id`, never in the query string) with optional `:opaque_id_prefix` setting.
 - Default `User-Agent` and `x-elastic-client-meta` headers (disable the latter with `:enable_meta_header => false`).
@@ -78,9 +79,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Vector search: README section, integration specs for `knn` and `retriever.knn` searches, and unit specs for the request shape. The `:type` argument of `search` is documented as ignored.
 - `:compatibility_version` client setting sends `Accept`/`Content-Type` `application/vnd.elasticsearch+json; compatible-with=N` (`bulk` sends `Content-Type` `+x-ndjson`) for Elasticsearch 8.x/9.x (#18).
 - `X-Elastic-Product` verification with new `Elasticsearch::UnsupportedProductError`; controlled by the `:verify_product` setting (#18).
-- `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. `:scheme` setting (`"http"` or `"https"`); with credentials set it defaults to https, and plain http requires `:allow_insecure_auth => true` (#16).
+- `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. (#16)
 
 ### Fixed
+- `indices.put_template` now sends its query params (`create`, `order`, `cause`, `master_timeout`); before, none reached Elasticsearch. Unknown params now raise `ArgumentError` (**breaking**). (#168)
 - `cluster.allocation_explain` no longer raises `KeyError` when called without `:body`. (#169)
 - `cluster.state` with `:index` but no `:metric` now requests `_cluster/state/_all/{index}` instead of sending the index in the metric position; `:metric` and `:index` also accept Arrays. (#169)
 - `nodes.stats` no longer also sends `:metric`, `:index_metric` and `:node_id` as query params, and uses the `indices` metric when only `:index_metric` is given. (#169)
@@ -89,53 +91,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Parallel first requests on one client could hang: the connection pool was created lazily without a lock, so each fiber could build its own. All requests now share one pool, and checking a connection in or out while the pool is being closed no longer raises `Channel::ClosedError`.
 - `BulkIndexer` no longer calls `Time.monotonic`, which is deprecated since Crystal 1.19; it uses `Time.instant` on Crystal 1.19+ and `Time.monotonic` on older versions. CI now fails on compiler warnings in the unit specs on Crystal `latest` (`make unit-test-strict`). (#207)
 - Added the `make api-coverage` target that `API_COVERAGE.md` and the README refer to, regenerated the report from the 9.6 spec to remove duplicated summary rows, and added specs that fail when a namespace appears twice in the summary table.
-- A single client can now be shared across fibers running in parallel (e.g. `Fiber::ExecutionContext::Parallel`, Crystal 1.22+) without racing on lazy namespace client initialisation (#123).
-- PUT requests now send query parameters (previously dropped), without leaking `:body` or path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) into the query string.
-- `Utils.__escape` percent-encodes path segments (`/`, `?`, `#`, `%` and others) instead of HTML-escaping.
-- Responses without a `Content-Type` header no longer raise `KeyError`.
+- A single client can now be shared across fibers running in parallel (e.g. `Fiber::ExecutionContext::Parallel`, Crystal 1.22+) without racing on lazy namespace client initialisation: `Elasticsearch::API::Client` now builds all of its namespace clients eagerly in `initialize`, and `Client#close` closes all of them (#123).
+- Path segments are now percent-encoded (`URI.encode_www_form`, spaces as `%20`; `/`, `?`, `#`, `%` and others) by `Utils.__escape` instead of being HTML-escaped.
 - Async search ids are percent-encoded as a single path segment (`get`, `status`, `delete`).
 - `async_search.submit` no longer accepts `:min_compatible_shard_node` (not in the spec).
 - `bulk` now sends its body as NDJSON (one JSON document per line, terminated by a newline) with `Content-Type: application/x-ndjson`, instead of a JSON array that Elasticsearch rejected. It accepts an array of action/source items, the combined format with a `data` key, or a pre-serialised string (sent unchanged). ([#31](https://github.com/paktek123/elasticsearch-crystal/issues/31))
-- Query parameters are now sent for every HTTP method (previously POST, PUT and HEAD dropped them). Path parts (`:index`, `:type`, `:id`, ...), `:body` and the client-only `:ignore` are never sent as query parameters.
-- A response without a `Content-Type` header no longer raises `KeyError`; `application/vnd.elasticsearch+json` responses are parsed as JSON, and an empty body no longer reaches the JSON parser.
+- A response without a `Content-Type` header no longer raises `KeyError`; `application/vnd.elasticsearch+json` responses are parsed as JSON (#18), and an empty body no longer reaches the JSON parser.
 - Boolean query parameters are sent as `true`/`false` (previously both were sent as an empty value).
 - No trailing `?` is appended to the URL when there are no query parameters.
 - Docs workflow uses the same pinned `install-crystal` and `checkout` (without persisted credentials) as CI, and pins `upload-pages-artifact` v5.0.0 and `deploy-pages` v5.0.1 by commit SHA.
 - `cat.templates` puts `:name` in the URL path.
 - `indices.get_mapping` no longer sends an empty `type` URL parameter.
-- POST and PUT requests send `Content-Type: application/json`; Elasticsearch 8+ rejected their bodies without it.
+- Requests, including POST, PUT, DELETE and HEAD, send `Content-Type: application/json` by default; Elasticsearch 8+ rejected POST and PUT bodies without it.
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
+- The `ignore` option now works on every action that forwards its arguments as params, and is no longer sent to Elasticsearch as a query parameter.
 
 ### Changed
+- CI: added Dependabot to keep GitHub Actions pins up to date, checked weekly, with all updates grouped into one pull request. (#188)
 - API coverage report: private, feature-flagged and serverless-only endpoints are no longer counted as missing and are listed in a separate section; missing experimental and deprecated endpoints are marked, and the summary table has a "Missing (stable)" column. (#174)
 - The API coverage report no longer lists common query parameters as missing from the client, or client-only options as query parameters. (#219)
 - CI runs the TLS, auth and `security` specs against security-enabled Elasticsearch 8.19 and 9.6 (`integration-secured` job). `make run-secure-test` now also runs `test/integration/security/` (no longer part of `make run-test`), configured through `ELASTIC_PASSWORD`, `ES_SECURE_HOST`, `ES_SECURE_PORT` and `ES_CA_FILE`; the `ES_SECURITY_TEST` switch is removed. (#228)
-- `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.templates` and `cat.thread_pool` build `name` / `thread_pool_patterns` into the path.
-
-- CI integration matrix now runs Elasticsearch 8.19.27, 9.4.10, 9.5.9 and 9.6.0. README gains a Compatibility section.
 - CI: added a non-blocking `crystal: nightly` build job, and the compile step now uses `--error-on-warnings` on Crystal `latest` and nightly (the `1.0.0` job keeps a plain compile).
 - CI: every CI and docs job now has a timeout, and runs on `master` are no longer cancelled by newer pushes (superseded pull request runs still are).
-- `Elasticsearch::API::Client` now builds all of its namespace clients (`async_search`, `cat`, `cluster`, `eql`, `esql`, `features`, `ilm`, `indices`, `inference`, `ingest`, `license`, `migration`, `nodes`, `security`, `snapshot`, `sql`, `tasks`, `xpack`) eagerly in `initialize` instead of lazily memoizing them. `Client#close` now closes all of them.
 - Settings are deep-copied on construction (nested hashes such as `:headers` included), so changing the caller's hash afterwards does not affect a shared client.
 - Requests no longer open a new TCP connection each time; a broken reused connection is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is never replayed by the pool.
+- **Behaviour change:** when credentials are set and no `:scheme` is given, the client defaults to `https`. Previously `:user` without a scheme raised. For a local plain-http cluster, pass `:scheme => "http"` and `:allow_insecure_auth => true`.
 - **Behaviour change:** 4xx/5xx responses now raise typed errors (`Elasticsearch::BadRequestError`, `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `ConflictError`, or `ApiError` for other statuses) instead of being returned as a normal result. Code that inspected the returned hash for errors must now rescue these, or pass `ignore: 404` (or an array of statuses).
 - **Behaviour change:** socket and IO failures now raise `Elasticsearch::ConnectionError` / `Elasticsearch::ConnectionTimeout` instead of `Socket::ConnectError` / `IO::TimeoutError`. `ping` returns `false` for these and for any API error (401/403/5xx).
-- `PUT` requests now send URL query parameters too (e.g. `create`, `cause`, `master_timeout`); `:body` and the path-only arguments are filtered out as on POST.
-- Path segments are now percent-encoded (`URI.encode_www_form`, spaces as `%20`) instead of HTML-escaped.
-- **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST or PUT, and `:body` is never sent in the query string for any method.
-- `search`: `fields` and `fielddata_fields` are no longer always sent as (possibly empty) query params; they are only sent when given.
+- **Behaviour change:** `POST` and `PUT` requests now send query parameters (e.g. `create`, `cause`, `master_timeout`), which were previously dropped silently; so do `HEAD` requests. The path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on `POST` or `PUT`. `:body` and the client-only `:ignore`, `:request_timeout` and `:opaque_id` are never sent as query parameters for any method.
 - `Client#settings` now returns a read-only copy with credentials redacted instead of the raw settings hash; settings are read once at construction, so changing them afterwards has no effect.
-- **Behaviour change for all POST actions:** `POST` requests now send query parameters, which were previously dropped silently. `:body` and the path-only arguments (`index`, `type`, `id`, `node_id`, `name`, `field`) are never sent as query parameters on POST, and `:body` is never sent in the query string for any method.
 - Transport: `DELETE` requests now forward a non-empty request body.
-- `clear_scroll` always sends the scroll IDs in the request body (`DELETE /_search/scroll`) and no longer puts them in the URL path; `:scroll_id` accepts a String, a comma-separated String or an Array(String).
+- `clear_scroll` accepts a body (`{"scroll_id" => [...]}`) or `:scroll_id` (a String, comma-separated String, Array(String) or `"_all"`). It always sends the scroll IDs in the request body (`DELETE /_search/scroll`) and no longer puts them in the URL path.
 - Client `inspect`/`to_s` no longer print the settings, so credentials are not leaked.
-- `Client.new` now raises `ArgumentError` for an invalid `:scheme` or `:port`, or for credentials over `http` without `:allow_insecure_auth`; a warning is logged when `:verify` is false on `https`.
+- `Client.new` now raises `ArgumentError` for an invalid `:scheme` or `:port` (see `:allow_insecure_auth` for credentials over `http`); a warning is logged when `:verify` is false on `https`.
 - `Elasticsearch::API::Common::Settings` now also allows `Bool` and `Hash(String, String)` values.
-- DELETE and HEAD requests also send `Content-Type: application/json`.
 - API coverage report (`scripts/api_coverage_lib.cr`) now includes query params inherited through `inherits` and those of `attachedBehaviors` (such as `CommonQueryParameters`), removing false "Query in client, not in spec" entries (e.g. `help` and `v` on cat endpoints); `API_COVERAGE.md` regenerated.
-- CI integration matrix now runs Elasticsearch 8.19.26, 9.5.7 and 9.6.0; `scripts/api_coverage.cr` defaults to the 9.6 specification branch.
-- CI runs on GitHub Actions: it builds and format-checks on Crystal 1.22 (latest) and the minimum supported version, and runs the integration suite against Elasticsearch 8.19 and 9.5.
-- Responses with `Content-Type: application/vnd.elasticsearch+json` are parsed as JSON (#18).
+- CI runs on GitHub Actions: it builds on Crystal `latest` and the minimum supported version 1.0.0 (format check on `latest`), and runs the integration suite against Elasticsearch 8.19.27, 9.4.10, 9.5.9 and 9.6.0. `scripts/api_coverage.cr` defaults to the 9.6 specification branch. README gains a Compatibility section.
 
 ### Deprecated
 
@@ -173,9 +164,22 @@ APIs that no longer exist in Elasticsearch 8/9 have been removed:
 - `nodes.shutdown` (removed in 2.0; Elasticsearch now has a separate node shutdown API). No replacement.
 - **Breaking:** cat params that are not in the 9.6 spec now raise `ArgumentError`: `local` on `cat.count`, `cat.fielddata`, `cat.health`, `cat.indices`, `cat.nodes`, `cat.recovery` and `cat.shards`; `master_timeout` on `cat.count`, `cat.fielddata`, `cat.health` and `cat.recovery`; `node_id`, `parent_node` and `parent_task` on `cat.tasks` (use `nodes` and `parent_task_id`); `full_id` and `size` on `cat.thread_pool`. `local` stays accepted on `cat.aliases` because Elasticsearch 8.19 still supports it (8.x only, removed in 9.0).
 - **Breaking:** query params that are not in the Elasticsearch 9.6 spec are no longer accepted and now raise `ArgumentError` (#179):
-  - `search`: `fielddata_fields`, `fields`, `ignore_indices`, `lowercase_expanded_terms`, `query_cache`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`)
+  - `search`: `fielddata_fields`, `fields`, `ignore_indices`, `lowercase_expanded_terms`, `query_cache`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`); `fields` and `fielddata_fields` were previously always sent, possibly empty
   - `count`: `lowercase_expanded_terms`
   - `explain`: `fields`, `lowercase_expanded_terms`, `parent`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`)
   - `delete_by_query`: `size` (use `max_docs`), `_source`, `_source_include`, `_source_exclude`
   - `update_by_query`: `size` (use `max_docs`), `consistency`, `explain`, `fields`, `fielddata_fields`, `lowercase_expanded_terms`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores`, `_source`, `_source_include`, `_source_exclude`
   - `termvectors` and `mtermvectors`: `parent`
+- **Breaking:** `indices.*` actions no longer accept query params that are not in the Elasticsearch specification; passing one now raises `ArgumentError`. (#168)
+  - `ignore_indices`: `close`, `exists`, `exists_alias`, `flush`, `get_alias`, `get_field_mapping`, `get_mapping`, `get_settings`, `open`, `put_mapping`, `put_settings`, `refresh`, `segments`, `stats`
+  - `update_all_types`: `create`, `put_mapping`
+  - `operation_threading`: `shard_stores`, `validate_query`
+  - `field_data`, `recycler`, `request_cache`: `clear_cache`
+  - `full`, `refresh`: `flush`
+  - `prefix`: `get_settings` (also no longer used as a path segment)
+  - `ignore_conflicts`: `put_mapping`
+  - `include_defaults`: `put_settings`
+  - `timeout`, `flat_settings`: `put_template`
+  - `wait_for_no_relocating_shards`: `shrink`
+  - `types`: `stats`
+  - `lowercase_expanded_terms`: `validate_query`

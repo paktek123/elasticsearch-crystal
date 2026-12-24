@@ -24,7 +24,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | fleet | 0 | 3 | 1 | 0 | 0 |
 | graph | 0 | 1 | 1 | 0 | 0 |
 | ilm | 11 | 0 | 0 | 0 | 1 |
-| indices | 58 | 13 | 11 | 0 | 33 |
+| indices | 58 | 13 | 11 | 0 | 12 |
 | inference | 9 | 35 | 32 | 0 | 9 |
 | ingest | 4 | 8 | 8 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
@@ -189,38 +189,17 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
 | analyze |  | `analyzer`, `attributes`, `char_filters`, `explain`, `field`, `filter`, `filters`, `format`, `prefer_local`, `text`, `token_filters`, `tokenizer` | `index` |  |
-| clear_cache |  | `field_data`, `recycler`, `request_cache` | `index` |  |
-| close | `master_timeout`, `wait_for_active_shards` | `ignore_indices` |  |  |
-| create |  | `update_all_types` |  |  |
-| delete | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable`, `master_timeout` |  |  |  |
-| delete_alias | `master_timeout` |  |  |  |
-| delete_template | `master_timeout` |  |  |  |
-| exists | `flat_settings`, `include_defaults` | `ignore_indices` |  |  |
-| exists_alias | `master_timeout` | `ignore_indices`, `local` |  |  |
-| exists_template | `flat_settings` |  |  |  |
-| flush | `wait_if_ongoing` | `full`, `ignore_indices`, `refresh` |  |  |
-| forcemerge | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable`, `wait_for_completion` |  |  |  |
-| get | `features`, `master_timeout` |  |  | `feature` |
-| get_alias | `master_timeout` | `ignore_indices`, `local` |  |  |
-| get_field_mapping |  | `ignore_indices` |  | `field` |
-| get_index_template | `include_managed_fields` |  |  |  |
-| get_mapping | `master_timeout` | `ignore_indices` |  | `type` |
-| get_settings | `master_timeout` | `ignore_indices`, `prefix` |  | `type` |
-| open | `master_timeout`, `wait_for_active_shards` | `ignore_indices` |  |  |
-| put_alias | `master_timeout` |  |  |  |
-| put_mapping | `write_index_only` | `ignore_conflicts`, `ignore_indices`, `update_all_types` |  | `type` |
-| put_settings | `reopen`, `timeout` | `ignore_indices`, `include_defaults` |  |  |
-| put_template | `cause`, `master_timeout` | `timeout` |  | `flat_settings` |
-| recovery | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable` |  |  |  |
-| refresh |  | `ignore_indices` |  |  |
-| resolve_index | `mode` |  |  |  |
-| rollover | `dry_run`, `lazy` |  |  |  |
-| segments | `include_auto_calibration`, `vector_formats` | `ignore_indices`, `verbose` |  |  |
-| shard_stores |  | `operation_threading` |  |  |
-| shrink |  | `wait_for_no_relocating_shards` |  |  |
-| stats | `forbid_closed_indices`, `include_auto_calibration`, `include_unloaded_segments` | `allow_no_indices`, `ignore_indices`, `ignore_unavailable`, `types` | `metric` |  |
-| update_aliases | `master_timeout` |  |  |  |
-| validate_query | `_slice`, `all_shards`, `routing` | `lowercase_expanded_terms`, `operation_threading` |  | `type` |
+| clear_cache |  |  | `index` |  |
+| exists_alias |  | `local` |  |  |
+| get |  |  |  | `feature` |
+| get_alias |  | `local` |  |  |
+| get_field_mapping |  |  |  | `field` |
+| get_mapping |  |  |  | `type` |
+| get_settings |  |  |  | `type` |
+| put_mapping |  |  |  | `type` |
+| segments |  | `verbose` |  |  |
+| stats |  | `allow_no_indices`, `ignore_unavailable` | `metric` |  |
+| validate_query |  |  |  | `type` |
 
 ## inference
 
