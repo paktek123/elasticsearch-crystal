@@ -4,6 +4,7 @@ require "json"
 require "./api/namespace/common"
 require "./api/utils"
 require "./helpers/bulk"
+require "./helpers/esql"
 
 require "./api/actions/**"
 require "./types/*"
