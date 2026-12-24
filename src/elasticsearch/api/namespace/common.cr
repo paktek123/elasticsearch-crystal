@@ -1,3 +1,4 @@
+require "compress/gzip"
 require "http/client"
 require "json"
 require "../../errors"
@@ -430,7 +431,30 @@ module Elasticsearch
             request_headers["Authorization"] = auth
           end
 
-          {target, request_headers, send_body, request_timeout, ignore}
+          wire_body = send_body
+          # A caller that set Content-Encoding has encoded the body already
+          if compression? && send_body && !send_body.empty? && !request_headers.has_key?("Content-Encoding")
+            request_headers["Content-Encoding"] = "gzip"
+            wire_body = compress_body(send_body)
+          end
+
+          {target, request_headers, wire_body, request_timeout, ignore}
+        end
+
+        # The `:compression` setting (default false): gzip request bodies.
+        #
+        # Responses need no handling here. No `Accept-Encoding` header is set on purpose:
+        # `HTTP::Client` then sends `gzip, deflate` itself and decompresses the response,
+        # whether or not `:compression` is enabled. It stops decompressing when the
+        # header is set explicitly.
+        private def compression? : Bool
+          @settings[:compression]?.to_s == "true"
+        end
+
+        private def compress_body(body : String) : Bytes
+          io = IO::Memory.new
+          Compress::Gzip::Writer.open(io, &.write(body.to_slice))
+          io.to_slice
         end
 
         private def log_warnings(warnings : Array(String))

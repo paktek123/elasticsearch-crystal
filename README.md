@@ -660,6 +660,18 @@ client = Elasticsearch::API::Client.new({
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
+## Compression
+
+Set `:compression => true` (default `false`) to gzip request bodies, including bulk and msearch NDJSON, and send them with `Content-Encoding: gzip`. This saves bandwidth on large requests at the cost of some CPU.
+
+```crystal
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :compression => true})
+```
+
+- Compressed responses need no setting: Crystal's `HTTP::Client` sends `Accept-Encoding: gzip, deflate` and decompresses the response before the client parses it, with or without `:compression`. Elasticsearch compresses responses when `http.compression` is enabled.
+- If you set an `Accept-Encoding` header yourself, `HTTP::Client` no longer decompresses, so the response body arrives as sent by the server.
+- Empty bodies are not compressed, nor are bodies of requests that already carry a `Content-Encoding` header.
+
 ## Documentation
 
 API reference: https://paktek123.github.io/elasticsearch-crystal/
