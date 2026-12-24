@@ -24,13 +24,13 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | fleet | 0 | 6 | 0 | 0 |
 | graph | 0 | 1 | 0 | 0 |
 | ilm | 11 | 0 | 0 | 1 |
-| indices | 58 | 13 | 0 | 33 |
+| indices | 58 | 13 | 0 | 12 |
 | inference | 9 | 35 | 0 | 9 |
 | ingest | 4 | 8 | 0 | 2 |
 | license | 7 | 0 | 0 | 0 |
 | logstash | 0 | 3 | 0 | 0 |
 | migration | 3 | 0 | 0 | 0 |
-| ml | 0 | 73 | 0 | 0 |
+| ml | 6 | 67 | 0 | 6 |
 | monitoring | 0 | 1 | 0 | 0 |
 | nodes | 5 | 2 | 0 | 2 |
 | profiling | 0 | 4 | 0 | 0 |
@@ -217,38 +217,17 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
 | analyze |  | `analyzer`, `attributes`, `char_filters`, `explain`, `field`, `filter`, `filters`, `format`, `prefer_local`, `text`, `token_filters`, `tokenizer` | `index` |  |
-| clear_cache |  | `field_data`, `recycler`, `request_cache` | `index` |  |
-| close | `master_timeout`, `wait_for_active_shards` | `ignore_indices` |  |  |
-| create |  | `update_all_types` |  |  |
-| delete | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable`, `master_timeout` |  |  |  |
-| delete_alias | `master_timeout` |  |  |  |
-| delete_template | `master_timeout` |  |  |  |
-| exists | `flat_settings`, `include_defaults` | `ignore_indices` |  |  |
-| exists_alias | `master_timeout` | `ignore_indices`, `local` |  |  |
-| exists_template | `flat_settings` |  |  |  |
-| flush | `wait_if_ongoing` | `full`, `ignore_indices`, `refresh` |  |  |
-| forcemerge | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable`, `wait_for_completion` |  |  |  |
-| get | `features`, `master_timeout` |  |  | `feature` |
-| get_alias | `master_timeout` | `ignore_indices`, `local` |  |  |
-| get_field_mapping |  | `ignore_indices` |  | `field` |
-| get_index_template | `include_managed_fields` |  |  |  |
-| get_mapping | `master_timeout` | `ignore_indices` |  | `type` |
-| get_settings | `master_timeout` | `ignore_indices`, `prefix` |  | `type` |
-| open | `master_timeout`, `wait_for_active_shards` | `ignore_indices` |  |  |
-| put_alias | `master_timeout` |  |  |  |
-| put_mapping | `write_index_only` | `ignore_conflicts`, `ignore_indices`, `update_all_types` |  | `type` |
-| put_settings | `reopen`, `timeout` | `ignore_indices`, `include_defaults` |  |  |
-| put_template | `cause`, `master_timeout` | `timeout` |  | `flat_settings` |
-| recovery | `allow_no_indices`, `expand_wildcards`, `ignore_unavailable` |  |  |  |
-| refresh |  | `ignore_indices` |  |  |
-| resolve_index | `mode` |  |  |  |
-| rollover | `dry_run`, `lazy` |  |  |  |
-| segments | `include_auto_calibration`, `vector_formats` | `ignore_indices`, `verbose` |  |  |
-| shard_stores |  | `operation_threading` |  |  |
-| shrink |  | `wait_for_no_relocating_shards` |  |  |
-| stats | `forbid_closed_indices`, `include_auto_calibration`, `include_unloaded_segments` | `allow_no_indices`, `ignore_indices`, `ignore_unavailable`, `types` | `metric` |  |
-| update_aliases | `master_timeout` |  |  |  |
-| validate_query | `_slice`, `all_shards`, `routing` | `lowercase_expanded_terms`, `operation_threading` |  | `type` |
+| clear_cache |  |  | `index` |  |
+| exists_alias |  | `local` |  |  |
+| get |  |  |  | `feature` |
+| get_alias |  | `local` |  |  |
+| get_field_mapping |  |  |  | `field` |
+| get_mapping |  |  |  | `type` |
+| get_settings |  |  |  | `type` |
+| put_mapping |  |  |  | `type` |
+| segments |  | `verbose` |  |  |
+| stats |  |  | `metric` |  |
+| validate_query |  |  |  | `type` |
 
 ## inference
 
@@ -295,9 +274,20 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## ml
 
-### Missing from client (73)
+### Missing from client (67)
 
-`clear_trained_model_deployment_cache`, `close_job`, `delete_calendar`, `delete_calendar_event`, `delete_calendar_job`, `delete_data_frame_analytics`, `delete_datafeed`, `delete_expired_data`, `delete_filter`, `delete_forecast`, `delete_job`, `delete_model_snapshot`, `delete_trained_model`, `delete_trained_model_alias`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job`, `forecast`, `get_buckets`, `get_calendar_events`, `get_calendars`, `get_categories`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `get_datafeed_stats`, `get_datafeeds`, `get_filters`, `get_influencers`, `get_job_stats`, `get_jobs`, `get_memory_stats`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `get_trained_models`, `get_trained_models_stats`, `infer_trained_model`, `info`, `open_job`, `post_calendar_events`, `post_data`, `preview_data_frame_analytics`, `preview_datafeed`, `put_calendar`, `put_calendar_job`, `put_data_frame_analytics`, `put_datafeed`, `put_filter`, `put_job`, `put_trained_model`, `put_trained_model_alias`, `put_trained_model_definition_part`, `put_trained_model_vocabulary`, `reset_job`, `revert_model_snapshot`, `set_upgrade_mode`, `start_data_frame_analytics`, `start_datafeed`, `start_trained_model_deployment`, `stop_data_frame_analytics`, `stop_datafeed`, `stop_trained_model_deployment`, `update_data_frame_analytics`, `update_datafeed`, `update_filter`, `update_job`, `update_model_snapshot`, `update_trained_model_deployment`, `upgrade_job_snapshot`, `validate`, `validate_detector`
+`clear_trained_model_deployment_cache`, `close_job`, `delete_calendar`, `delete_calendar_event`, `delete_calendar_job`, `delete_data_frame_analytics`, `delete_datafeed`, `delete_expired_data`, `delete_filter`, `delete_forecast`, `delete_job`, `delete_model_snapshot`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job`, `forecast`, `get_buckets`, `get_calendar_events`, `get_calendars`, `get_categories`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `get_datafeed_stats`, `get_datafeeds`, `get_filters`, `get_influencers`, `get_job_stats`, `get_jobs`, `get_memory_stats`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `infer_trained_model`, `info`, `open_job`, `post_calendar_events`, `post_data`, `preview_data_frame_analytics`, `preview_datafeed`, `put_calendar`, `put_calendar_job`, `put_data_frame_analytics`, `put_datafeed`, `put_filter`, `put_job`, `put_trained_model_definition_part`, `put_trained_model_vocabulary`, `reset_job`, `revert_model_snapshot`, `set_upgrade_mode`, `start_data_frame_analytics`, `start_datafeed`, `start_trained_model_deployment`, `stop_data_frame_analytics`, `stop_datafeed`, `stop_trained_model_deployment`, `update_data_frame_analytics`, `update_datafeed`, `update_filter`, `update_job`, `update_model_snapshot`, `update_trained_model_deployment`, `upgrade_job_snapshot`, `validate`, `validate_detector`
+
+### Param differences
+
+| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
+|---|---|---|---|---|
+| delete_trained_model |  | `model_id` | `model_id` |  |
+| delete_trained_model_alias |  | `model_alias`, `model_id` | `model_alias`, `model_id` |  |
+| get_trained_models |  | `model_id` | `model_id` |  |
+| get_trained_models_stats |  | `model_id` | `model_id` |  |
+| put_trained_model |  | `model_id` | `model_id` |  |
+| put_trained_model_alias |  | `model_alias`, `model_id` | `model_alias`, `model_id` |  |
 
 ## monitoring
 

@@ -26,6 +26,7 @@ module Elasticsearch
         #
         # @option arguments [Hash] :body The operations definition and other configuration (*Required*)
         # @option arguments [Time] :timeout Explicit operation timeout
+        # @option arguments [Time] :master_timeout Timeout for connection to the master node
         #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-aliases/
         #
@@ -33,7 +34,7 @@ module Elasticsearch
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
           end
-          valid_params = [:timeout]
+          valid_params = [:timeout, :master_timeout]
 
           method = "POST"
           path = "_aliases"

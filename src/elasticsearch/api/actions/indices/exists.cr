@@ -14,12 +14,12 @@ module Elasticsearch
         #                                               indices have been specified)
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that
         #                                              are open, closed or both. (options: open, closed)
-        # @option arguments [String] :ignore_indices When performed on multiple indices, allows to ignore
-        #                                            `missing` ones (options: none, missing) @until 1.0
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
         # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node
         #                                    (default: false)
+        # @option arguments [Boolean] :flat_settings Return settings in flat format
+        # @option arguments [Boolean] :include_defaults Whether to return default values
         #
         # @return [true,false]
         #
@@ -31,11 +31,12 @@ module Elasticsearch
           end
 
           valid_params = [
-            :ignore_indices,
             :ignore_unavailable,
             :allow_no_indices,
             :expand_wildcards,
             :local,
+            :flat_settings,
+            :include_defaults,
           ]
 
           method = "HEAD"

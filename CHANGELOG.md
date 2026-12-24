@@ -6,7 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+- **Breaking:** `indices.*` actions no longer accept query params that are not in the Elasticsearch specification; passing one now raises `ArgumentError`. (#168)
+  - `ignore_indices`: `close`, `exists`, `exists_alias`, `flush`, `get_alias`, `get_field_mapping`, `get_mapping`, `get_settings`, `open`, `put_mapping`, `put_settings`, `refresh`, `segments`, `stats`
+  - `update_all_types`: `create`, `put_mapping`
+  - `operation_threading`: `shard_stores`, `validate_query`
+  - `field_data`, `recycler`, `request_cache`: `clear_cache`
+  - `full`, `refresh`: `flush`
+  - `prefix`: `get_settings` (also no longer used as a path segment)
+  - `ignore_conflicts`: `put_mapping`
+  - `include_defaults`: `put_settings`
+  - `timeout`, `flat_settings`: `put_template`
+  - `wait_for_no_relocating_shards`: `shrink`
+  - `allow_no_indices`, `ignore_unavailable`, `types`: `stats`
+  - `lowercase_expanded_terms`: `validate_query`
+
+### Fixed
+- `indices.put_template` now sends its query params (`create`, `order`, `cause`, `master_timeout`); before, none reached Elasticsearch. Unknown params now raise `ArgumentError` (**breaking**). (#168)
+
 ### Added
+- `indices.*` actions accept the query params of the Elasticsearch 9.6 specification (#168): `master_timeout` (`close`, `delete`, `delete_alias`, `delete_template`, `exists_alias`, `get`, `get_alias`, `get_mapping`, `get_settings`, `open`, `put_alias`, `put_template`, `update_aliases`); `wait_for_active_shards` (`close`, `open`); `allow_no_indices`, `expand_wildcards`, `ignore_unavailable` (`delete`, `forcemerge`, `recovery`); `flat_settings` (`exists`, `exists_template`); `include_defaults` (`exists`); `wait_if_ongoing` (`flush`); `wait_for_completion` (`forcemerge`); `features` (`get`); `write_index_only` (`put_mapping`); `reopen`, `timeout` (`put_settings`); `cause` (`put_template`); `dry_run`, `lazy` (`rollover`); `forbid_closed_indices`, `include_unloaded_segments` (`stats`); `all_shards`, `routing` (`validate_query`). Elasticsearch 9.6+ only: `include_managed_fields` (`get_index_template`), `mode` (`resolve_index`), `include_auto_calibration` (`segments`, `stats`), `vector_formats` (`segments`), `_slice` (`validate_query`), and `master_timeout` on `exists_alias` and `get_alias`.
 - Typed responses for `update_as`, `delete_as`, `mget_as`, `delete_by_query_as` and `update_by_query_as`. `Types::GetResponse` gains `error` for failed `mget` items, and `found` now defaults to `false`. (#190)
 - Root document APIs accept the query params of the Elasticsearch 9.6 specification: `if_seq_no`, `if_primary_term`, `require_alias`, `require_data_stream`, `include_source_on_error`, `wait_for_active_shards`, `_source_includes`, `_source_excludes`, `force_synthetic_source`, `_source_exclude_vectors` and `list_executed_pipelines`, on the endpoints that support them among `index`, `create`, `update`, `delete`, `get`, `get_source`, `exists`, `mget` and `bulk`; `get_source` also accepts `version` and `version_type`. Availability depends on the server version. (#178)
 - `ml` namespace with the trained model APIs `put_trained_model`, `get_trained_models`, `get_trained_models_stats`, `delete_trained_model`, `put_trained_model_alias` and `delete_trained_model_alias` (Elasticsearch 8.x and 9.x). (#211)

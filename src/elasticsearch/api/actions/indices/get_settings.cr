@@ -23,33 +23,30 @@ module Elasticsearch
         # @option arguments [List] :index A comma-separated list of index names; use `_all` or empty string
         #                                 to perform the operation on all indices
         # @option arguments [List] :name The name of the settings that should be included in the response
-        # @option arguments [String] :prefix The prefix all settings must have in order to be included
         # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into
         #                                               no concrete indices. (This includes `_all` string or when no
         #                                               indices have been specified)
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that
         #                                              are open, closed or both. (options: open, closed)
-        # @option arguments [String] :ignore_indices When performed on multiple indices, allows to ignore
-        #                                            `missing` ones (options: none, missing) @until 1.0
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
         # @option arguments [Boolean] :include_defaults Whether to return all default clusters setting
         # @option arguments [Boolean] :flat_settings Return settings in flat format (default: false)
         # @option arguments [Boolean] :local Return local information, do not retrieve the state from master node
         #                                    (default: false)
+        # @option arguments [Time] :master_timeout Timeout for connection to the master node
         #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-get-settings/
         #
         def get_settings(arguments = {} of Symbol => String)
           valid_params = [
-            :prefix,
-            :ignore_indices,
             :ignore_unavailable,
             :include_defaults,
             :allow_no_indices,
             :expand_wildcards,
             :flat_settings,
             :local,
+            :master_timeout,
           ]
 
           if !arguments.has_key? :type
@@ -60,17 +57,12 @@ module Elasticsearch
             arguments[:name] = ""
           end
 
-          if !arguments.has_key? :prefix
-            arguments[:prefix] = ""
-          end
-
           method = "GET"
           path = Utils.__pathify Utils.__listify(arguments[:index].as(String)),
             Utils.__listify(arguments[:type].as(String)),
-            arguments.delete(:prefix),
             "_settings",
             Utils.__escape(arguments[:name].as(String))
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:index, :type, :name, :prefix]
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:index, :type, :name]
           body = nil
 
           perform_request(method, path, params, body).body

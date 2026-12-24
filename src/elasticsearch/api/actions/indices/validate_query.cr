@@ -49,7 +49,6 @@ module Elasticsearch
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices
         #                                              that are open, closed or both.
         #                                              (options: open, closed, none, all)
-        # @option arguments [String] :operation_threading TODO: ?
         # @option arguments [String] :q Query in the Lucene query string syntax
         # @option arguments [String] :analyzer The analyzer to use for the query string
         # @option arguments [Boolean] :analyze_wildcard Specify whether wildcard and prefix queries should be
@@ -60,7 +59,9 @@ module Elasticsearch
         #                                the query string
         # @option arguments [Boolean] :lenient Specify whether format-based query failures (such as providing
         #                                      text to a numeric field) should be ignored
-        # @option arguments [Boolean] :lowercase_expanded_terms Specify whether query terms should be lowercased
+        # @option arguments [String] :_slice Slice identifier for sliced indices (9.6+ only)
+        # @option arguments [Boolean] :all_shards Validate on all shards instead of one random shard per index
+        # @option arguments [String] :routing Custom routing value
         #
         # @see http://www.elasticsearch.org/guide/reference/api/validate/
         #
@@ -71,14 +72,15 @@ module Elasticsearch
             :ignore_unavailable,
             :allow_no_indices,
             :expand_wildcards,
-            :operation_threading,
             :q,
             :analyzer,
             :analyze_wildcard,
             :default_operator,
             :df,
             :lenient,
-            :lowercase_expanded_terms,
+            :_slice,
+            :all_shards,
+            :routing,
           ]
 
           if arguments.has_key? :body

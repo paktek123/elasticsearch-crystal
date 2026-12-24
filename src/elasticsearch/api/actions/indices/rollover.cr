@@ -11,6 +11,8 @@ module Elasticsearch
         # @option arguments [Number] :wait_for_active_shards Wait until the specified number of shards is active
         # @option arguments [Time] :timeout Explicit operation timeout
         # @option arguments [Time] :master_timeout Specify timeout for connection to master
+        # @option arguments [Boolean] :dry_run Check the conditions without rolling over
+        # @option arguments [Boolean] :lazy Roll the data stream over at the next write
         #
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/indices-rollover-index.html
         #
@@ -23,6 +25,8 @@ module Elasticsearch
             :wait_for_active_shards,
             :timeout,
             :master_timeout,
+            :dry_run,
+            :lazy,
           ]
 
           arguments = arguments.clone
