@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Typed responses for `update_as`, `delete_as`, `mget_as`, `delete_by_query_as` and `update_by_query_as`. `Types::GetResponse` gains `error` for failed `mget` items, and `found` now defaults to `false`. (#190)
 - Root document APIs accept the query params of the Elasticsearch 9.6 specification: `if_seq_no`, `if_primary_term`, `require_alias`, `require_data_stream`, `include_source_on_error`, `wait_for_active_shards`, `_source_includes`, `_source_excludes`, `force_synthetic_source`, `_source_exclude_vectors` and `list_executed_pipelines`, on the endpoints that support them among `index`, `create`, `update`, `delete`, `get`, `get_source`, `exists`, `mget` and `bulk`; `get_source` also accepts `version` and `version_type`. Availability depends on the server version. (#178)
 - `ml` namespace with the trained model APIs `put_trained_model`, `get_trained_models`, `get_trained_models_stats`, `delete_trained_model`, `put_trained_model_alias` and `delete_trained_model_alias` (Elasticsearch 8.x and 9.x). (#211)
 - Block form of `perform_request` that yields the response before its body is read, for streaming large or incremental responses. Errors, `:ignore`, headers, authentication, `:request_timeout` and the product check work as without a block. (#197)
