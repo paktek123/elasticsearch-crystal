@@ -1,5 +1,5 @@
-# Reuses the throwaway `openssl` PKI helper (and its skip-without-openssl rule).
-require "./config_fingerprint_spec"
+require "../spec_helper_base"
+require "./support/pki"
 
 module ClientCertSpec
   def self.config(settings : Hash(Symbol, String))
@@ -7,7 +7,7 @@ module ClientCertSpec
   end
 
   # A TLS server that only completes a handshake with a client certificate issued by `ca`.
-  def self.serve(pki : FingerprintSpec::PKI, &)
+  def self.serve(pki : SpecPKI::PKI, &)
     tls = OpenSSL::SSL::Context::Server.new
     tls.certificate_chain = pki.path("server.crt")
     tls.private_key = pki.path("server.key")
@@ -27,7 +27,7 @@ module ClientCertSpec
     end
   end
 
-  def self.request(port : Int32, pki : FingerprintSpec::PKI, extra : Hash(Symbol, String))
+  def self.request(port : Int32, pki : SpecPKI::PKI, extra : Hash(Symbol, String))
     settings = {:scheme => "https", :host => "127.0.0.1", :port => port.to_s, :ca_file => pki.path("ca.crt")}
     client = Elasticsearch::API::Client.new(settings.merge(extra))
     begin
@@ -53,11 +53,18 @@ describe "Elasticsearch::API::Common::Config :client_cert / :client_key" do
     end
   end
 
-  if FingerprintSpec::OPENSSL.nil?
+  it "redacts PEM text given instead of a path from printed settings" do
+    ["-----BEGIN PRIVATE KEY----- c2VjcmV0", "c2VjcmV0\nc2VjcmV0"].each do |text|
+      redacted = Elasticsearch::API::Auth.redact({:client_cert => text, :client_key => text})
+      redacted.should eq({:client_cert => "[REDACTED]", :client_key => "[REDACTED]"})
+    end
+  end
+
+  if SpecPKI::OPENSSL.nil?
     pending "loads and presents the certificate (openssl not found)" { }
   else
     it "names the path, not the contents, of a file that cannot be loaded" do
-      FingerprintSpec.with_pki do |pki|
+      SpecPKI.with_pki do |pki|
         pki.leaf("client", "ca")
         pki.leaf("other", "ca")
         File.write(pki.path("garbage"), "not-a-pem-secret")
@@ -74,8 +81,40 @@ describe "Elasticsearch::API::Common::Config :client_cert / :client_key" do
       end
     end
 
+    it "keeps PEM text given instead of a path out of the error" do
+      SpecPKI.with_pki do |pki|
+        pki.leaf("client", "ca")
+        pem = File.read(pki.path("client.key"))
+        body = pem.lines[1]
+        good = {:scheme => "https", :client_cert => pki.path("client.crt"), :client_key => pki.path("client.key")}
+
+        # The whole PEM, a one-line PEM and a bare multi-line body.
+        [pem, pem.gsub('\n', ' '), pem.lines[1..-2].join('\n')].each do |text|
+          [:client_cert, :client_key].each do |setting|
+            error = expect_raises(ArgumentError, /Cannot load :#{setting}: expected a file path/) do
+              ClientCertSpec.config(good.merge({setting => text}))
+            end
+            error.inspect_with_backtrace.should_not contain body
+          end
+        end
+      end
+    end
+
+    it "rejects an RSA key with an EC certificate" do
+      SpecPKI.with_pki do |pki|
+        pki.leaf("client", "ca")
+        status = Process.run(SpecPKI::OPENSSL.not_nil!, ["genpkey", "-algorithm", "RSA", "-out", pki.path("rsa.key")],
+          error: Process::Redirect::Close)
+        status.success?.should be_true
+
+        expect_raises(ArgumentError, /Cannot load :client_key .*not matching the certificate/) do
+          ClientCertSpec.config({:scheme => "https", :client_cert => pki.path("client.crt"), :client_key => pki.path("rsa.key")})
+        end
+      end
+    end
+
     it "shows the paths, not the key material, in inspect" do
-      FingerprintSpec.with_pki do |pki|
+      SpecPKI.with_pki do |pki|
         pki.leaf("client", "ca")
         config = ClientCertSpec.config({:scheme => "https", :client_cert => pki.path("client.crt"), :client_key => pki.path("client.key")})
         config.inspect.should contain pki.path("client.key")
@@ -84,7 +123,7 @@ describe "Elasticsearch::API::Common::Config :client_cert / :client_key" do
     end
 
     it "is accepted by a server requiring a client certificate, and rejected without one" do
-      FingerprintSpec.with_pki do |pki|
+      SpecPKI.with_pki do |pki|
         pki.leaf("server", "ca")
         pki.leaf("client", "ca")
         identity = {:client_cert => pki.path("client.crt"), :client_key => pki.path("client.key")}

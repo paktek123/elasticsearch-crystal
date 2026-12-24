@@ -36,6 +36,13 @@ lib LibCrypto
   {% end %}
 end
 
+# Used by `:client_cert` / `:client_key`; the stdlib does not bind it.
+lib LibSSL
+  {% unless LibSSL.has_method?(:ssl_ctx_check_private_key) %}
+    fun ssl_ctx_check_private_key = SSL_CTX_check_private_key(ctx : SSLContext) : Int32
+  {% end %}
+end
+
 module Elasticsearch
   module API
     module Common
@@ -241,6 +248,10 @@ module Elasticsearch
           if (cert = @client_cert) && (key = @client_key)
             load_pem(:client_cert, cert) { context.certificate_chain = cert }
             load_pem(:client_key, key) { context.private_key = key }
+            # OpenSSL only compares the key with a certificate of the same type while loading.
+            unless LibSSL.ssl_ctx_check_private_key(context.to_unsafe) == 1
+              raise load_error(:client_key, key)
+            end
           end
           context
         end
@@ -248,8 +259,16 @@ module Elasticsearch
         private def load_pem(setting : Symbol, path : String, &)
           yield
         rescue OpenSSL::Error
-          raise ArgumentError.new("Cannot load :#{setting} from #{path.inspect}: " \
-                                  "missing, unreadable, not PEM or not matching the certificate")
+          raise load_error(setting, path)
+        end
+
+        # Never includes `path` when it holds PEM text, which may be the private key itself.
+        private def load_error(setting : Symbol, path : String) : ArgumentError
+          if Elasticsearch::API::Auth.pem_text?(path)
+            return ArgumentError.new("Cannot load :#{setting}: expected a file path, not PEM text")
+          end
+          ArgumentError.new("Cannot load :#{setting} from #{path.inspect}: " \
+                            "missing, unreadable, not PEM or not matching the certificate")
         end
 
         # Certificate verify callback body for `:ca_fingerprint`; returns 1 to accept.
@@ -300,14 +319,20 @@ module Elasticsearch
           io << " user=" << @user.inspect if @user
           io << " password=[REDACTED]" if @password
           io << " ca_file=" << @ca_file.inspect if @ca_file
-          io << " client_cert=" << @client_cert.inspect if @client_cert
-          io << " client_key=" << @client_key.inspect if @client_key
+          inspect_path(io, "client_cert", @client_cert)
+          inspect_path(io, "client_key", @client_key)
           io << " verify=" << @verify
           io << ">"
         end
 
         def to_s(io : IO) : Nil
           inspect(io)
+        end
+
+        private def inspect_path(io : IO, name : String, path : String?) : Nil
+          return unless path
+          io << " " << name << "="
+          Elasticsearch::API::Auth.pem_text?(path) ? (io << "[REDACTED]") : path.inspect(io)
         end
 
         # Parses `:ca_fingerprint`: 64 hex digits, colons optional, any case.
