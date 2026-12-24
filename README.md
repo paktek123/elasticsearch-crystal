@@ -537,15 +537,29 @@ Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
 ```crystal
 response = client.esql.query({:body => {"query" => "FROM idx | STATS c = COUNT(*) BY name"}}).as(JSON::Any)
 
-# Turn `columns` + `values` into Array(Hash(String, JSON::Any))
-rows = client.esql.to_hashes(response)
-rows.first["name"].as_s
+# Turn `columns` + `values` into one Hash per row, keyed by column name
+result = Elasticsearch::Helpers::ESQL.to_records(response)
+result[:columns].map { |column| column["name"].as_s } # => ["c", "name"]
+result[:records].first["name"].as_s
+
+# Or run the query and convert it in one call
+result = client.esql.query_records({:body => {"query" => "FROM idx | KEEP a, b"}})
+
+# A columnar response does not identify itself, so say so (query_records reads it from the body)
+response = client.esql.query({:body => {"query" => "FROM idx | KEEP a, b", "columnar" => true}})
+result = Elasticsearch::Helpers::ESQL.to_records(response, columnar: true)
 
 # Other formats (csv, tsv, txt) are returned as a raw String
 csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
 ```
 
-URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_hashes` expects row-oriented (non-`columnar`) responses.
+URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_records` needs a JSON response (it raises `ArgumentError` for csv/tsv/txt). With `drop_null_columns`, records hold only the columns listed in `columns`. `client.esql.to_hashes` returns just the rows of a non-`columnar` response.
+
+Things to watch for with `to_records` and `query_records`:
+
+- Partial results: neither returns `is_partial`, and the server allows partial results by default. To detect them, call `query`, check `is_partial`, then call `to_records`; or pass `:allow_partial_results => false` (8.19 / 9.x).
+- Columnar responses: without `columnar: true`, `to_records` raises `ArgumentError` only when the row and column counts differ. When they are equal, the data is silently transposed.
+- Async queries: check that `is_running` is `false` first. A still-running result can have empty `columns` and `values`, which gives zero records.
 
 For long-running queries use async ES|QL (8.13+; `async_query_stop` needs 8.18+):
 
@@ -595,6 +609,25 @@ Indices and data streams created in 7.x must be migrated before moving to Elasti
 client.indices.migrate_reindex({:body => {"source" => {"index" => "my-data-stream"}, "mode" => "upgrade"}})
 ```
 
+
+## Transport
+
+`perform_request` reads the whole response body before returning. Give it a block to stream the body instead, for large exports and streaming endpoints:
+
+```crystal
+File.open("export.json", "w") do |file|
+  client.perform_request("GET", "my-index/_search", {"size" => "10000"}) do |response|
+    IO.copy(response.body_io, file)
+  end
+end
+```
+
+- The block receives an `HTTP::Client::Response` whose `body_io` has not been read; `body_io` is only valid inside the block. The method returns the block's value.
+- A 4xx/5xx status raises the same typed error as without a block, and the block is not called. A status listed in `:ignore` does not call it either, and the method returns `nil`.
+- Headers, authentication, `:opaque_id`, `:request_timeout` and the product check apply as usual. `:request_timeout` limits each read, not the whole stream.
+- A failure while reading `body_io` raises `Elasticsearch::ConnectionError` or `Elasticsearch::ConnectionTimeout`.
+- Responses without a body (`HEAD`, `204`) have no `body_io`, so it raises `NilAssertionError`. Use `response.body_io?` for requests that may get one.
+- The connection is held until the block ends. It is reused only if the body was read to the end (for chunked responses, until a read returns nothing, as with `gets_to_end`, `IO.copy` or a `while line = response.body_io.gets` loop); otherwise it is closed. A request made inside the block needs a second connection, so it blocks forever with `:pool_size => 1`.
 
 ## Connection settings
 
