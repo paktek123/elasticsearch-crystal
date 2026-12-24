@@ -5,7 +5,7 @@ module Elasticsearch
         # Returns statistical information about the cluster
         #
         # @option arguments [List] :node_id A comma-separated list of node IDs or names to limit the returned information; use `_local` to return information from the node you're connecting to, leave empty to get information from all nodes
-        # @option arguments [Boolean] :flat_settings Return settings in flat format (default: false)
+        # @option arguments [Boolean] :include_remotes Include remote cluster data (default: false)
         # @option arguments [Boolean] :human Whether to return time and byte values in human-readable format.
         # @option arguments [Time] :timeout Explicit operation timeout
         #
@@ -13,12 +13,15 @@ module Elasticsearch
         #
         def stats(arguments = {} of Symbol => String)
           valid_params = [
-            :flat_settings,
             :human,
+            :include_remotes,
             :timeout,
           ]
           method = "GET"
           path = "_cluster/stats"
+          if node_id = arguments[:node_id]?
+            path = Utils.__pathify path, "nodes", Utils.__required_path_list(node_id, "node_id")
+          end
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

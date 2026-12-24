@@ -8,6 +8,7 @@ module Elasticsearch
         # @option arguments [Hash] :body The ingest definition (*Required*)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
         # @option arguments [Time] :timeout Explicit operation timeout
+        # @option arguments [Number] :if_version Only update the pipeline if it has this version
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/plugins/master/ingest.html
         #
@@ -18,6 +19,7 @@ module Elasticsearch
           valid_params = [
             :master_timeout,
             :timeout,
+            :if_version,
           ]
           method = "PUT"
           path = Utils.__pathify "_ingest/pipeline", Utils.__escape(arguments[:id].as(String))

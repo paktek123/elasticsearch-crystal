@@ -13,6 +13,7 @@ module Elasticsearch
         # @option arguments [String] :repository A repository name (*Required*)
         # @option arguments [String] :snapshot A snapshot name (*Required*)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
+        # @option arguments [Boolean] :wait_for_completion Wait until the snapshot is deleted (default: true)
         # @option arguments [Number,List] :ignore The list of HTTP errors to ignore
         #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/modules-snapshots.html
@@ -23,6 +24,7 @@ module Elasticsearch
           end
           valid_params = [
             :master_timeout,
+            :wait_for_completion,
           ]
 
           repository = arguments.delete(:repository)
