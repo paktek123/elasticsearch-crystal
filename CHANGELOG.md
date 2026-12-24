@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Query params from the Elasticsearch 9.6 spec for `search` (including `track_total_hits`, `allow_partial_search_results` and `_source_includes` / `_source_excludes`), `count` (`ignore_throttled`, `stats`, `terminate_after`), `explain` (`_source_includes` / `_source_excludes`), `delete_by_query` (`max_docs`), `update_by_query` (`max_docs`, `slices`, `wait_for_active_shards`), `termvectors` and `mtermvectors` (`version`, `version_type`) and `search_shards` (`master_timeout`, `_slice`). (#179)
+- Typed responses for `update_as`, `delete_as`, `mget_as`, `delete_by_query_as` and `update_by_query_as`. `Types::GetResponse` gains `error` for failed `mget` items, and `found` now defaults to `false`. (#190)
+- Root document APIs accept the query params of the Elasticsearch 9.6 specification: `if_seq_no`, `if_primary_term`, `require_alias`, `require_data_stream`, `include_source_on_error`, `wait_for_active_shards`, `_source_includes`, `_source_excludes`, `force_synthetic_source`, `_source_exclude_vectors` and `list_executed_pipelines`, on the endpoints that support them among `index`, `create`, `update`, `delete`, `get`, `get_source`, `exists`, `mget` and `bulk`; `get_source` also accepts `version` and `version_type`. Availability depends on the server version. (#178)
+- `ml` namespace with the trained model APIs `put_trained_model`, `get_trained_models`, `get_trained_models_stats`, `delete_trained_model`, `put_trained_model_alias` and `delete_trained_model_alias` (Elasticsearch 8.x and 9.x). (#211)
+- Block form of `perform_request` that yields the response before its body is read, for streaming large or incremental responses. Errors, `:ignore`, headers, authentication, `:request_timeout` and the product check work as without a block. (#197)
+- `Elasticsearch::Helpers::ESQL.to_records` turns a JSON ES|QL response (row or `columnar: true` layout, with or without `drop_null_columns`) into its column list and one Hash per row, and `esql.query_records` runs a query and returns the same (Elasticsearch 8.19 / 9.x). (#199)
 - `:error_trace` is accepted as a common query parameter, alongside `:filter_path`, `:human` and `:pretty`. (#219)
 - `:ca_fingerprint` setting (TLS, `https` only): pins the SHA-256 fingerprint (hex, colons optional, case-insensitive) of the server certificate or of a CA in its chain, as printed by a default Elasticsearch 8/9 setup. With a CA pin the server certificate must be issued by it, unexpired and match the host; a pinned server certificate is not checked for expiry or host. A failed handshake raises `Elasticsearch::ConnectionError`. Invalid values, and combining it with `:ca_file` or `:verify => false`, raise `ArgumentError`. (#126)
 - `cluster.put_component_template`, `get_component_template`, `delete_component_template` and `exists_component_template` (Elasticsearch 7.8+). (#220)
@@ -129,6 +134,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Legacy `indices.put_template` family (`/_template`) is deprecated by Elasticsearch in favour of composable templates.
 
 ### Removed
+- **Breaking:** query params that are not in the 9.6 specification now raise `ArgumentError` (#178):
+  - `index` and `create`: `consistency`, `parent`, `percolate`, `replication`, `timestamp`, `ttl`. `create` also rejects `if_seq_no` and `if_primary_term`.
+  - `update`: `consistency`, `fields`, `parent`, `percolate`, `replication`, `script` (send it in `:body`), `timestamp`, `ttl`, `version`, `version_type` (use `if_seq_no` and `if_primary_term`).
+  - `delete`: `consistency`, `parent`, `replication`.
+  - `get`: `fields` (use `stored_fields`), `parent`, `_source_include`, `_source_exclude`, `_source_transform`.
+  - `get_source`: `fields`, `parent`, `_source_include`, `_source_exclude`.
+  - `exists`: `parent`, `_source_include`, `_source_exclude`.
+  - `mget` and `bulk`: `fields`, `_source_include`, `_source_exclude`; `mget` also `parent`.
+  - Use `_source_includes` and `_source_excludes` in place of the singular names.
 
 **BREAKING:** removes public methods (list below). The next release must be a minor version bump.
 

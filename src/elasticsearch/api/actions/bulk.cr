@@ -37,11 +37,14 @@ module Elasticsearch
       # @option arguments [String] :routing Specific routing value
       # @option arguments [Time] :timeout Explicit operation timeout
       # @option arguments [String] :type (Deprecated: mapping types were removed in 8.x) Default document type for items which don't provide one
-      # @option arguments [List] :fields Default comma-separated list of fields to return in the response for updates, can be overridden on each sub-request
       # @option arguments [List] :_source True or false to return the _source field or not, or default list of fields to return, can be overridden on each sub-request
-      # @option arguments [List] :_source_exclude Default list of fields to exclude from the returned _source field, can be overridden on each sub-request
-      # @option arguments [List] :_source_include Default list of fields to extract and return from the _source field, can be overridden on each sub-request
       # @option arguments [String] :pipeline The pipeline ID to preprocess incoming documents with
+      # @option arguments [Boolean] :include_source_on_error Include the document source in parsing error messages
+      # @option arguments [Boolean] :list_executed_pipelines Include the executed ingest pipelines in the response
+      # @option arguments [Boolean] :require_alias Require the target to be an index alias
+      # @option arguments [Boolean] :require_data_stream Require the target to be a data stream
+      # @option arguments [String] :_source_excludes A list of fields to exclude from the returned _source field
+      # @option arguments [String] :_source_includes A list of fields to extract and return from the _source field
       #
       # @return [Hash] Deserialized Elasticsearch response
       #
@@ -63,16 +66,18 @@ module Elasticsearch
         index = arguments.delete(:index) || ""
 
         valid_params = [
-          :wait_for_active_shards,
-          :refresh,
-          :routing,
-          :timeout,
-          :type,
-          :fields,
-          :_source,
-          :_source_exclude,
-          :_source_include,
+          :include_source_on_error,
+          :list_executed_pipelines,
           :pipeline,
+          :refresh,
+          :require_alias,
+          :require_data_stream,
+          :routing,
+          :_source,
+          :_source_excludes,
+          :_source_includes,
+          :timeout,
+          :wait_for_active_shards,
         ]
 
         method = "POST"
