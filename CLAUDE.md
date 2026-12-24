@@ -11,6 +11,7 @@ crystal tool format --check src test
 crystal build --no-codegen src/elasticsearch/api.cr
 crystal spec test/unit/*_test.cr test/unit/*_spec.cr test/unit/actions/*_spec.cr   # no cluster needed
 make run-test                                                                     # integration, needs ES on localhost:9250
+make run-secure-test                                                              # TLS/auth/security specs, needs a secured ES (see README)
 crystal run scripts/api_coverage.cr                                               # regenerates API_COVERAGE.md (needs network)
 ```
 
