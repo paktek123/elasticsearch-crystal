@@ -33,11 +33,7 @@ module Elasticsearch
       # @option arguments [Time] :scroll Specify how long a consistent view of the index should be maintained for scrolled search
       # @option arguments [String] :search_type Search operation type (options: query_then_fetch, dfs_query_then_fetch)
       # @option arguments [Time] :search_timeout Explicit timeout for each search request. Defaults to no timeout.
-      # @option arguments [Number] :size Number of hits to return (default: 10)
       # @option arguments [List] :sort A comma-separated list of <field>:<direction> pairs
-      # @option arguments [List] :_source True or false to return the _source field or not, or a list of fields to return
-      # @option arguments [List] :_source_exclude A list of fields to exclude from the returned _source field
-      # @option arguments [List] :_source_include A list of fields to extract and return from the _source field
       # @option arguments [Number] :terminate_after The maximum number of documents to collect for each shard, upon reaching which the query execution will terminate early.
       # @option arguments [List] :stats Specific 'tag' of the request for logging and statistical purposes
       # @option arguments [Boolean] :version Specify whether to return document version as part of a hit
@@ -49,6 +45,7 @@ module Elasticsearch
       # @option arguments [Boolean] :wait_for_completion Should the request should block until the delete-by-query is complete.
       # @option arguments [Number] :requests_per_second The throttle for this request in sub-requests per second. -1 means no throttle.
       # @option arguments [Integer] :slices The number of slices this task should be divided into. Defaults to 1 meaning the task isn't sliced into subtasks.
+      # @option arguments [Number] :max_docs Maximum number of documents to process
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/master/docs-delete-by-query.html
       #
@@ -74,11 +71,7 @@ module Elasticsearch
           :scroll,
           :search_type,
           :search_timeout,
-          :size,
           :sort,
-          :_source,
-          :_source_exclude,
-          :_source_include,
           :terminate_after,
           :stats,
           :version,
@@ -90,6 +83,7 @@ module Elasticsearch
           :wait_for_completion,
           :requests_per_second,
           :slices,
+          :max_docs,
         ]
 
         method = "POST"

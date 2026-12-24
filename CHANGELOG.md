@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Query params from the Elasticsearch 9.6 spec for `search` (including `track_total_hits`, `allow_partial_search_results` and `_source_includes` / `_source_excludes`), `count` (`ignore_throttled`, `stats`, `terminate_after`), `explain` (`_source_includes` / `_source_excludes`), `delete_by_query` (`max_docs`), `update_by_query` (`max_docs`, `slices`, `wait_for_active_shards`), `termvectors` and `mtermvectors` (`version`, `version_type`) and `search_shards` (`master_timeout`, `_slice`). (#179)
 - Typed responses for `update_as`, `delete_as`, `mget_as`, `delete_by_query_as` and `update_by_query_as`. `Types::GetResponse` gains `error` for failed `mget` items, and `found` now defaults to `false`. (#190)
 - Root document APIs accept the query params of the Elasticsearch 9.6 specification: `if_seq_no`, `if_primary_term`, `require_alias`, `require_data_stream`, `include_source_on_error`, `wait_for_active_shards`, `_source_includes`, `_source_excludes`, `force_synthetic_source`, `_source_exclude_vectors` and `list_executed_pipelines`, on the endpoints that support them among `index`, `create`, `update`, `delete`, `get`, `get_source`, `exists`, `mget` and `bulk`; `get_source` also accepts `version` and `version_type`. Availability depends on the server version. (#178)
 - `ml` namespace with the trained model APIs `put_trained_model`, `get_trained_models`, `get_trained_models_stats`, `delete_trained_model`, `put_trained_model_alias` and `delete_trained_model_alias` (Elasticsearch 8.x and 9.x). (#211)
@@ -162,3 +163,10 @@ APIs that no longer exist in Elasticsearch 8/9 have been removed:
 - `indices.get_aliases`: the per-index `/{index}/_aliases` route is gone and is not in the 8/9 spec. Use `indices.get_alias`.
 - `nodes.shutdown` (removed in 2.0; Elasticsearch now has a separate node shutdown API). No replacement.
 - **Breaking:** cat params that are not in the 9.6 spec now raise `ArgumentError`: `local` on `cat.count`, `cat.fielddata`, `cat.health`, `cat.indices`, `cat.nodes`, `cat.recovery` and `cat.shards`; `master_timeout` on `cat.count`, `cat.fielddata`, `cat.health` and `cat.recovery`; `node_id`, `parent_node` and `parent_task` on `cat.tasks` (use `nodes` and `parent_task_id`); `full_id` and `size` on `cat.thread_pool`. `local` stays accepted on `cat.aliases` because Elasticsearch 8.19 still supports it (8.x only, removed in 9.0).
+- **Breaking:** query params that are not in the Elasticsearch 9.6 spec are no longer accepted and now raise `ArgumentError` (#179):
+  - `search`: `fielddata_fields`, `fields`, `ignore_indices`, `lowercase_expanded_terms`, `query_cache`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`)
+  - `count`: `lowercase_expanded_terms`
+  - `explain`: `fields`, `lowercase_expanded_terms`, `parent`, `source`, `_source_include`, `_source_exclude` (use `_source_includes` / `_source_excludes`)
+  - `delete_by_query`: `size` (use `max_docs`), `_source`, `_source_include`, `_source_exclude`
+  - `update_by_query`: `size` (use `max_docs`), `consistency`, `explain`, `fields`, `fielddata_fields`, `lowercase_expanded_terms`, `suggest_field`, `suggest_mode`, `suggest_size`, `suggest_text`, `track_scores`, `_source`, `_source_include`, `_source_exclude`
+  - `termvectors` and `mtermvectors`: `parent`
