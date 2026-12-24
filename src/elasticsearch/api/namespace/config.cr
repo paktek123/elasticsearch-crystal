@@ -58,6 +58,8 @@ module Elasticsearch
       #   exactly that certificate (expiry and hostname are not checked). A pin of a CA
       #   requires the server certificate to be issued by it, unexpired and valid for
       #   the hostname.
+      # * `:client_cert`, `:client_key` - paths to a PEM client certificate (chain) and
+      #   its unencrypted private key, for mutual TLS. Set both or neither; requires `https`.
       # * `:allow_insecure_auth` - allow credentials over plain `http` (default `false`)
       #
       # `:ca_file` is trusted in addition to the system CA store, it does not
@@ -93,6 +95,8 @@ module Elasticsearch
         getter port : Int32
         getter user : String?
         getter ca_file : String?
+        getter client_cert : String?
+        getter client_key : String?
         getter? verify : Bool
 
         @password : String?
@@ -168,6 +172,17 @@ module Elasticsearch
             raise ArgumentError.new("`:ca_fingerprint` cannot be combined with `:ca_file`")
           end
 
+          @client_cert = effective[:client_cert]?.try(&.to_s)
+          @client_key = effective[:client_key]?.try(&.to_s)
+          if @client_cert.nil? != @client_key.nil?
+            raise ArgumentError.new("`:client_cert` and `:client_key` must be set together")
+          end
+          if @client_cert
+            raise ArgumentError.new("`:client_cert` and `:client_key` require the https scheme") unless https?
+            # The pool builds its context lazily, so load the files now to fail early.
+            apply_client_cert(OpenSSL::SSL::Context::Client.new)
+          end
+
           if @scheme == "https" && !@verify
             Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
           end
@@ -210,14 +225,31 @@ module Elasticsearch
         def tls_context : OpenSSL::SSL::Context::Client?
           return nil unless https?
           if pinned = @ca_fingerprint
-            return PinnedContext.new(pinned)
+            return apply_client_cert(PinnedContext.new(pinned))
           end
           context = OpenSSL::SSL::Context::Client.new
           if ca = @ca_file
             context.ca_certificates = ca
           end
           context.verify_mode = OpenSSL::SSL::VerifyMode::NONE unless @verify
+          apply_client_cert(context)
+        end
+
+        # Presents `:client_cert` / `:client_key`, when set, and returns `context`.
+        # OpenSSL reads the files itself; their contents never pass through this class.
+        private def apply_client_cert(context : OpenSSL::SSL::Context::Client) : OpenSSL::SSL::Context::Client
+          if (cert = @client_cert) && (key = @client_key)
+            load_pem(:client_cert, cert) { context.certificate_chain = cert }
+            load_pem(:client_key, key) { context.private_key = key }
+          end
           context
+        end
+
+        private def load_pem(setting : Symbol, path : String, &)
+          yield
+        rescue OpenSSL::Error
+          raise ArgumentError.new("Cannot load :#{setting} from #{path.inspect}: " \
+                                  "missing, unreadable, not PEM or not matching the certificate")
         end
 
         # Certificate verify callback body for `:ca_fingerprint`; returns 1 to accept.
@@ -268,6 +300,8 @@ module Elasticsearch
           io << " user=" << @user.inspect if @user
           io << " password=[REDACTED]" if @password
           io << " ca_file=" << @ca_file.inspect if @ca_file
+          io << " client_cert=" << @client_cert.inspect if @client_cert
+          io << " client_key=" << @client_key.inspect if @client_key
           io << " verify=" << @verify
           io << ">"
         end

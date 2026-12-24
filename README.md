@@ -469,6 +469,8 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 | `:verify`   | Verify the server certificate (`true`/`false`)                           | `true`      |
 | `:ca_fingerprint` | SHA-256 fingerprint (hex, colons optional) of a certificate in the server's chain, e.g. the CA printed by the ES setup. Requires `https` | |
 | `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
+| `:client_cert` | Path to a PEM client certificate (followed by any intermediates) for mutual TLS |             |
+| `:client_key`  | Path to the unencrypted PEM private key of `:client_cert`             |             |
 
 Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
 
@@ -478,6 +480,18 @@ Credentials are refused with `http` (they would travel in cleartext) unless `:al
 * The server certificate itself: exactly that certificate is accepted. **Its expiry and hostname are not checked.**
 
 A failed check raises `Elasticsearch::ConnectionError` with a message that names `:ca_fingerprint`.
+
+`:client_cert` and `:client_key` authenticate the client with a TLS certificate, e.g. through the Elasticsearch [PKI realm](https://www.elastic.co/docs/deploy-manage/users-roles/cluster-or-deployment-auth/pki), so no user or password is needed. Set both and use `https`. A missing half, plain `http` or a file that cannot be loaded raises `ArgumentError` when the client is built. The key must not be passphrase-protected (OpenSSL would prompt for the passphrase on the terminal).
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :scheme      => "https",
+  :host        => "localhost",
+  :ca_file     => "/path/to/http_ca.crt",
+  :client_cert => "/path/to/client.crt",
+  :client_key  => "/path/to/client.key",
+})
+```
 
 ```crystal
 require "elasticsearch-crystal/elasticsearch/api"
