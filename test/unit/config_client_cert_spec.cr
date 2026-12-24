@@ -6,27 +6,6 @@ module ClientCertSpec
     Elasticsearch::API::Common::Config.new(Elasticsearch::API::Common::Config.normalize(settings))
   end
 
-  # A TLS server that only completes a handshake with a client certificate issued by `ca`.
-  def self.serve(pki : SpecPKI::PKI, &)
-    tls = OpenSSL::SSL::Context::Server.new
-    tls.certificate_chain = pki.path("server.crt")
-    tls.private_key = pki.path("server.key")
-    tls.ca_certificates = pki.path("ca.crt")
-    tls.verify_mode = OpenSSL::SSL::VerifyMode::PEER | OpenSSL::SSL::VerifyMode::FAIL_IF_NO_PEER_CERT
-    server = HTTP::Server.new do |ctx|
-      ctx.response.content_type = "application/json"
-      ctx.response.headers["X-Elastic-Product"] = "Elasticsearch"
-      ctx.response.print %({"tagline":"You Know, for Search"})
-    end
-    port = server.bind_tls("127.0.0.1", 0, tls).port
-    spawn { server.listen }
-    begin
-      yield port
-    ensure
-      server.close
-    end
-  end
-
   def self.request(port : Int32, pki : SpecPKI::PKI, extra : Hash(Symbol, String))
     settings = {:scheme => "https", :host => "127.0.0.1", :port => port.to_s, :ca_file => pki.path("ca.crt")}
     client = Elasticsearch::API::Client.new(settings.merge(extra))
@@ -63,20 +42,36 @@ describe "Elasticsearch::API::Common::Config :client_cert / :client_key" do
   if SpecPKI::OPENSSL.nil?
     pending "loads and presents the certificate (openssl not found)" { }
   else
-    it "names the path, not the contents, of a file that cannot be loaded" do
+    it "names the path, not the contents, of an existing file that cannot be loaded" do
       SpecPKI.with_pki do |pki|
         pki.leaf("client", "ca")
         pki.leaf("other", "ca")
         File.write(pki.path("garbage"), "not-a-pem-secret")
         good = {:scheme => "https", :client_cert => pki.path("client.crt"), :client_key => pki.path("client.key")}
 
-        [{:client_cert, "missing"}, {:client_key, "missing"}, {:client_cert, "garbage"},
-         {:client_key, "garbage"}, {:client_key, "other.key"}].each do |(setting, file)|
+        [{:client_cert, "garbage"}, {:client_key, "garbage"}, {:client_key, "other.key"}].each do |(setting, file)|
           error = expect_raises(ArgumentError, /Cannot load :#{setting}/) do
             ClientCertSpec.config(good.merge({setting => pki.path(file)}))
           end
           error.message.to_s.should contain pki.path(file)
           error.message.to_s.should_not contain "not-a-pem-secret"
+        end
+      end
+    end
+
+    it "does not echo a value that is not an existing file" do
+      SpecPKI.with_pki do |pki|
+        pki.leaf("client", "ca")
+        encoded = Base64.strict_encode(File.read(pki.path("client.key")))
+        good = {:scheme => "https", :client_cert => pki.path("client.crt"), :client_key => pki.path("client.key")}
+
+        [pki.path("missing"), encoded, encoded[0, 64]].each do |value|
+          [:client_cert, :client_key].each do |setting|
+            error = expect_raises(ArgumentError, /Cannot load :#{setting}: no file at the given path/) do
+              ClientCertSpec.config(good.merge({setting => value}))
+            end
+            error.inspect_with_backtrace.should_not contain value
+          end
         end
       end
     end
@@ -127,7 +122,7 @@ describe "Elasticsearch::API::Common::Config :client_cert / :client_key" do
         pki.leaf("server", "ca")
         pki.leaf("client", "ca")
         identity = {:client_cert => pki.path("client.crt"), :client_key => pki.path("client.key")}
-        ClientCertSpec.serve(pki) do |port|
+        pki.serve(["server"], client_ca: "ca") do |port|
           ClientCertSpec.request(port, pki, identity).should contain "You Know, for Search"
           # Also applies to the context used for certificate pinning.
           pinned = Elasticsearch::API::Client.new(identity.merge({:scheme => "https", :host => "127.0.0.1",

@@ -29,11 +29,16 @@ module SpecPKI
     end
 
     # Serves the certificates in `chain` (server certificate first) and yields the port.
-    def serve(chain : Array(String), &)
+    # With `client_ca`, the handshake requires a client certificate issued by that CA.
+    def serve(chain : Array(String), client_ca : String? = nil, &)
       File.write(path("chain.pem"), chain.join { |name| File.read(path("#{name}.crt")) })
       tls = OpenSSL::SSL::Context::Server.new
       tls.certificate_chain = path("chain.pem")
       tls.private_key = path("#{chain.first}.key")
+      if client_ca
+        tls.ca_certificates = path("#{client_ca}.crt")
+        tls.verify_mode = OpenSSL::SSL::VerifyMode::PEER | OpenSSL::SSL::VerifyMode::FAIL_IF_NO_PEER_CERT
+      end
       server = HTTP::Server.new do |ctx|
         ctx.response.content_type = "application/json"
         ctx.response.headers["X-Elastic-Product"] = "Elasticsearch"
@@ -83,7 +88,7 @@ module SpecPKI
   end
 
   def self.with_pki(&)
-    dir = File.join(Dir.tempdir, "es-fingerprint-#{Random::Secure.hex(6)}")
+    dir = File.join(Dir.tempdir, "es-spec-pki-#{Random::Secure.hex(6)}")
     Dir.mkdir_p(dir)
     begin
       pki = PKI.new(dir)

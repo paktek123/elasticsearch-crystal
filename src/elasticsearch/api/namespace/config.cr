@@ -262,13 +262,17 @@ module Elasticsearch
           raise load_error(setting, path)
         end
 
-        # Never includes `path` when it holds PEM text, which may be the private key itself.
+        # `path` may be the private key itself (PEM, base64, ...) given by mistake, so it
+        # is only echoed when it names an existing file.
         private def load_error(setting : Symbol, path : String) : ArgumentError
           if Elasticsearch::API::Auth.pem_text?(path)
             return ArgumentError.new("Cannot load :#{setting}: expected a file path, not PEM text")
           end
+          unless File.exists?(path)
+            return ArgumentError.new("Cannot load :#{setting}: no file at the given path (value not shown)")
+          end
           ArgumentError.new("Cannot load :#{setting} from #{path.inspect}: " \
-                            "missing, unreadable, not PEM or not matching the certificate")
+                            "unreadable, not PEM or not matching the certificate")
         end
 
         # Certificate verify callback body for `:ca_fingerprint`; returns 1 to accept.

@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- `:client_cert` and `:client_key` settings (PEM file paths, `https` only) for TLS client certificate authentication (mutual TLS). Setting only one, using them with `http`, a key that does not match the certificate, or a file that cannot be loaded raises `ArgumentError`. PEM text given instead of a path is left out of errors and `inspect` output. (#192)
+- `:client_cert` and `:client_key` settings (PEM file paths, `https` only) for TLS client certificate authentication (mutual TLS). Setting only one, using them with `http`, a key that does not match the certificate, or a file that cannot be loaded raises `ArgumentError`. Errors name a `:client_cert` / `:client_key` value only when it is an existing file, and PEM text given instead of a path is left out of `inspect` output. (#192)
 - `:error_trace` is accepted as a common query parameter, alongside `:filter_path`, `:human` and `:pretty`. (#219)
 - `:ca_fingerprint` setting (TLS, `https` only): pins the SHA-256 fingerprint (hex, colons optional, case-insensitive) of the server certificate or of a CA in its chain, as printed by a default Elasticsearch 8/9 setup. With a CA pin the server certificate must be issued by it, unexpired and match the host; a pinned server certificate is not checked for expiry or host. A failed handshake raises `Elasticsearch::ConnectionError`. Invalid values, and combining it with `:ca_file` or `:verify => false`, raise `ArgumentError`. (#126)
 - `cluster.put_component_template`, `get_component_template`, `delete_component_template` and `exists_component_template` (Elasticsearch 7.8+). (#220)
