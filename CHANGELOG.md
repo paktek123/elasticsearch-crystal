@@ -127,6 +127,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
+- CI: added Dependabot to keep GitHub Actions pins up to date, checked weekly, with all updates grouped into one pull request. (#188)
 - API coverage report: private, feature-flagged and serverless-only endpoints are no longer counted as missing and are listed in a separate section; missing experimental and deprecated endpoints are marked, and the summary table has a "Missing (stable)" column. (#174)
 - The API coverage report no longer lists common query parameters as missing from the client, or client-only options as query parameters. (#219)
 - CI runs the TLS, auth and `security` specs against security-enabled Elasticsearch 8.19 and 9.6 (`integration-secured` job). `make run-secure-test` now also runs `test/integration/security/` (no longer part of `make run-test`), configured through `ELASTIC_PASSWORD`, `ES_SECURE_HOST`, `ES_SECURE_PORT` and `ES_CA_FILE`; the `ES_SECURITY_TEST` switch is removed. (#228)
