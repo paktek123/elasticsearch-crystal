@@ -109,7 +109,7 @@ module Elasticsearch
       # @option arguments [Number] :batched_reduce_size The number of shard results that should be reduced at once on the coordinating node. This value should be used as a protection mechanism to reduce the memory overhead per search request if the potential number of shards in the request can be large.
       # @option arguments [List] :_source_excludes A list of fields to exclude from the returned _source field
       # @option arguments [List] :_source_includes A list of fields to extract and return from the _source field
-      # @option arguments [Boolean] :_source_exclude_vectors Whether vectors are excluded from the returned _source
+      # @option arguments [Boolean] :_source_exclude_vectors Whether vectors are excluded from the returned _source (Elasticsearch 9.x only)
       # @option arguments [Boolean] :allow_partial_search_results Whether to return partial results on shard failures or timeouts
       # @option arguments [Boolean] :ccs_minimize_roundtrips Whether to minimize network round-trips in cross-cluster search
       # @option arguments [Boolean] :force_synthetic_source Whether to force synthetic _source

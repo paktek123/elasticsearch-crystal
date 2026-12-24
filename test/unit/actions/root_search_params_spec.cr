@@ -23,8 +23,14 @@ describe "Root search API query params (fake transport)" do
     client.recorder.last.params["max_docs"].should eq "5"
   end
 
+  it "update_by_query sends slices" do
+    client.update_by_query({:index => "i", :slices => "auto"})
+    client.recorder.last.params["slices"].should eq "auto"
+  end
+
   it "rejects params removed from the spec" do
     expect_raises(ArgumentError) { client.search({:index => "i", :_source_include => "a"}) }
     expect_raises(ArgumentError) { client.delete_by_query({:index => "i", :size => 5}) }
+    expect_raises(ArgumentError) { client.update_by_query({:index => "i", :size => 5}) }
   end
 end

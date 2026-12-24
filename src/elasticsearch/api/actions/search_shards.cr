@@ -18,7 +18,7 @@ module Elasticsearch
       # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices
       #                                              that are open, closed or both. (options: open, closed)
       # @option arguments [Time] :master_timeout Timeout for the connection to the master node
-      # @option arguments [String] :_slice A comma-separated list of slice identifiers
+      # @option arguments [String] :_slice A comma-separated list of slice identifiers (Elasticsearch 9.x only)
       #
       # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/search-shards.html
       #
