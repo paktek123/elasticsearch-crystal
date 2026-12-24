@@ -22,6 +22,26 @@ module Elasticsearch
         __typed(Types::IndexResponse, index(arguments))
       end
 
+      def update_as(type : T.class, arguments = {} of Symbol => String) forall T
+        __typed(Types::UpdateResponse(T), update(arguments))
+      end
+
+      def delete_as(arguments = {} of Symbol => String)
+        __typed(Types::DeleteResponse, delete(arguments))
+      end
+
+      def mget_as(type : T.class, arguments = {} of Symbol => String) forall T
+        __typed(Types::MgetResponse(T), mget(arguments))
+      end
+
+      def delete_by_query_as(arguments = {} of Symbol => String)
+        __typed(Types::ByQueryResponse, delete_by_query(arguments))
+      end
+
+      def update_by_query_as(arguments = {} of Symbol => String)
+        __typed(Types::ByQueryResponse, update_by_query(arguments))
+      end
+
       def count_as(arguments = {} of Symbol => String)
         __typed(Types::CountResponse, count(arguments))
       end
