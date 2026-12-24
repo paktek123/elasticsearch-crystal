@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Block form of `perform_request` that yields the response before its body is read, for streaming large or incremental responses. Errors, `:ignore`, headers, authentication, `:request_timeout` and the product check work as without a block. (#197)
+- `:error_trace` is accepted as a common query parameter, alongside `:filter_path`, `:human` and `:pretty`. (#219)
 - `:ca_fingerprint` setting (TLS, `https` only): pins the SHA-256 fingerprint (hex, colons optional, case-insensitive) of the server certificate or of a CA in its chain, as printed by a default Elasticsearch 8/9 setup. With a CA pin the server certificate must be issued by it, unexpired and match the host; a pinned server certificate is not checked for expiry or host. A failed handshake raises `Elasticsearch::ConnectionError`. Invalid values, and combining it with `:ca_file` or `:verify => false`, raise `ArgumentError`. (#126)
 - `cluster.put_component_template`, `get_component_template`, `delete_component_template` and `exists_component_template` (Elasticsearch 7.8+). (#220)
 - `esql.async_query`, `esql.async_query_get`, `esql.async_query_delete` (Elasticsearch 8.13+) and `esql.async_query_stop` (8.18+). (#89)
@@ -94,6 +95,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `search` no longer puts `:q` into the URL path, and works without `:q`.
 
 ### Changed
+- The API coverage report no longer lists common query parameters as missing from the client, or client-only options as query parameters. (#219)
 - CI runs the TLS, auth and `security` specs against security-enabled Elasticsearch 8.19 and 9.6 (`integration-secured` job). `make run-secure-test` now also runs `test/integration/security/` (no longer part of `make run-test`), configured through `ELASTIC_PASSWORD`, `ES_SECURE_HOST`, `ES_SECURE_PORT` and `ES_CA_FILE`; the `ES_SECURITY_TEST` switch is removed. (#228)
 - `cat.*` query and path params synced with the Elasticsearch 9.6 spec. Added: `time` (all cat endpoints that take it), `bytes` (aliases, count, health, master, nodeattrs, nodes, pending_tasks, plugins, repositories, snapshots, tasks, templates, thread_pool), `expand_wildcards` (aliases, indices, segments), `include_unloaded_segments` (indices, nodes), `include_bootstrap` (plugins), `active_only` and `detailed` (recovery), `allow_closed`, `allow_no_indices`, `ignore_throttled`, `ignore_unavailable`, `local` and `master_timeout` (segments), `ignore_unavailable` (snapshots), `local` (repositories), and `nodes`, `parent_task_id`, `timeout` and `wait_for_completion` (tasks). `cat.segments` now takes `index` as a path part; `cat.templates` and `cat.thread_pool` build `name` / `thread_pool_patterns` into the path.
 

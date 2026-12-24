@@ -35,6 +35,7 @@ module Elasticsearch
           :pretty,      # Pretty-print the response
           :human,       # Return numeric values in human readable format
           :filter_path, # Filter the JSON response
+          :error_trace, # Include the stack trace in error responses
         ]
 
         # Arguments that only build the URL path; never forwarded as query params on POST or PUT

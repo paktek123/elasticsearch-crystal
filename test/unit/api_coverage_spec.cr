@@ -74,6 +74,26 @@ describe ApiCoverage do
     ApiCoverage.markdown(r, "9.5").should contain("| _root | 1 | 1 | 0 | 1 |")
   end
 
+  it "reads the common query params from the client source, without client-only options" do
+    source = File.read(File.join(__DIR__, "../../src/elasticsearch/api/namespace/common.cr"))
+    ApiCoverage.parse_common_query_params(source).should eq(Set{"format", "pretty", "human", "filter_path", "error_trace"})
+  end
+
+  it "does not report common params as missing from the client" do
+    schema = ApiCoverage.parse_spec(INHERIT_SCHEMA)
+    client = [ApiCoverage.parse_client_file("cat", "thing.cr", "def thing(arguments)\n valid_params = [:own, :from_base, :from_loop]\nend").not_nil!]
+    ApiCoverage.diff(schema, client)["cat"].diffs.first.spec_only_query.should eq(["human", "pretty"])
+    ApiCoverage.diff(schema, client, Set{"human", "pretty"})["cat"].diffs.should be_empty
+  end
+
+  it "does not report unlisted common params or client-only options as client-only" do
+    src = "def search(arguments)\n valid_params = [:q, :size, :human, :ignore, :request_timeout, :opaque_id]\nend"
+    client = [ApiCoverage.parse_client_file("_root", "search.cr", src).not_nil!]
+    d = ApiCoverage.diff(spec, client, Set{"human", "pretty"})["_root"].diffs.first
+    # `pretty` is not listed by the action; `human` is, so it is still reported.
+    d.client_only_query.should eq(["human"])
+  end
+
   # Namespace names from the summary table rows of a rendered report.
   summary_namespaces = ->(report : String) do
     report.lines.select(&.starts_with?("| ")).compact_map { |l| l.split('|')[1]?.try(&.strip) }

@@ -296,6 +296,24 @@ result = indexer.run(actions) # => BulkResult(success_count, errors)
 
 Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source). Actions are processed sequentially; there are no parallel workers.
 
+## Common query parameters
+
+Every API accepts these arguments without raising `ArgumentError`:
+
+- `:error_trace`: include the stack trace in error responses
+- `:filter_path`: filter the JSON response
+- `:human`: return values in a human readable format
+- `:pretty`: pretty-print the response
+- `:format`: response format, such as `json` or `yaml` (used by the `cat` and `sql` APIs, among others)
+
+```crystal
+client.search({:index => "test_index", :error_trace => true, :filter_path => "hits.hits"})
+```
+
+`info`, `ping`, `clear_scroll`, `close_point_in_time`, `indices.put_template`, `indices.create_from`,
+`indices.migrate_reindex`, `indices.get_migrate_reindex_status` and `indices.cancel_migrate_reindex`
+currently accept these arguments but do not send them to Elasticsearch.
+
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:

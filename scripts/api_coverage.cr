@@ -30,5 +30,6 @@ json = if path = schema_path
 root = File.expand_path("..", __DIR__)
 spec = ApiCoverage.parse_spec(json)
 client = ApiCoverage.parse_client(File.join(root, "src/elasticsearch/api/actions"))
-File.write(out_file, ApiCoverage.markdown(ApiCoverage.diff(spec, client), branch))
+common = ApiCoverage.parse_common_query_params(File.read(File.join(root, "src/elasticsearch/api/namespace/common.cr")))
+File.write(out_file, ApiCoverage.markdown(ApiCoverage.diff(spec, client, common), branch))
 STDERR.puts "Wrote #{out_file} (#{spec.size} spec endpoints, #{client.size} client endpoints)"

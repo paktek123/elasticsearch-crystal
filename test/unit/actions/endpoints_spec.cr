@@ -541,4 +541,27 @@ describe "Request construction (fake transport)" do
       client.recorder.last.path.should eq "_health_report/disk,ilm"
     end
   end
+
+  describe "error_trace" do
+    it "reaches the query string of a GET" do
+      client.search({:index => "i", :error_trace => true})
+      r = client.recorder.last
+      r.method.should eq "GET"
+      r.params["error_trace"].should eq "true"
+    end
+
+    it "reaches the query string of a POST" do
+      client.bulk({:body => [{"index" => {"_index" => "i"}}], :error_trace => true})
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.params["error_trace"].should eq "true"
+    end
+
+    it "reaches the query string of a namespaced action" do
+      client.indices.create({:index => "i", :error_trace => true})
+      r = client.recorder.last
+      r.path.should eq "i"
+      r.params["error_trace"].should eq "true"
+    end
+  end
 end
