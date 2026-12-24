@@ -24,6 +24,7 @@ describe "Elasticsearch::Helpers.each_hit and scan" do
 
       scanned = [] of String
       Elasticsearch::Helpers.scan(client, index: "search_helper_test", size: 1000) { |hit| scanned << hit["_id"].as_s }
+      scanned.size.should eq 2500
       scanned.uniq.size.should eq 2500
       open_contexts.should eq 0
     ensure

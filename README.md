@@ -316,7 +316,7 @@ ensure
   hits.close # only needed when you stop before the last hit
 end
 
-# scroll-based alternative; the scroll is always cleared
+# scroll-based alternative; the scroll is always cleared, and a failed shard raises ScanError
 Elasticsearch::Helpers.scan(client, index: "my_index") { |hit| puts hit["_id"] }
 ```
 

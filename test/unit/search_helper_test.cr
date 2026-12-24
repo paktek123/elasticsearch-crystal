@@ -56,6 +56,7 @@ describe "Elasticsearch::Helpers.each_hit" do
     client.sent(1)["sort"].should eq JSON.parse(%([{"_shard_doc":"asc"}]))
     client.sent(1)["query"].should eq JSON.parse(%({"match_all":{}}))
     client.sent(1)["search_after"]?.should be_nil
+    client.sent(1)["track_total_hits"].should eq false
     client.sent(2)["pit"]["id"].should eq "pit-2"
     client.sent(2)["search_after"].should eq JSON.parse("[2]")
     client.sent(3)["search_after"].should eq JSON.parse("[3]")
@@ -85,6 +86,16 @@ describe "Elasticsearch::Helpers.each_hit" do
     client.replies << Elasticsearch::ConnectionError.new("close failed")
     expect_raises(Elasticsearch::ConnectionError, "search failed") do
       Elasticsearch::Helpers.each_hit(client, index: "my_index").to_a
+    end
+    client.calls.last.should eq "DELETE _pit"
+  end
+
+  it "keeps the original error when closing the PIT raises a non-client error" do
+    client = two_pages
+    client.replies.delete_at(2, 3)
+    client.replies << JSON::ParseException.new("close failed", 1, 1)
+    expect_raises(Exception, "boom") do
+      Elasticsearch::Helpers.each_hit(client, index: "my_index") { raise "boom" }
     end
     client.calls.last.should eq "DELETE _pit"
   end
@@ -133,5 +144,44 @@ describe "Elasticsearch::Helpers.scan" do
       Elasticsearch::Helpers.scan(client, index: "my_index") { raise "boom" }
     end
     client.calls.should eq ["GET my_index/_search", "DELETE _search/scroll"]
+  end
+
+  it "raises ArgumentError without a request when no index is named" do
+    client = ScriptedSearchClient.new
+    [[] of String, "", [""], ","].each do |index|
+      expect_raises(ArgumentError, "at least one index") do
+        Elasticsearch::Helpers.scan(client, index: index) { }
+      end
+    end
+    client.calls.should be_empty
+  end
+
+  it "drops empty index names" do
+    client = ScriptedSearchClient.new
+    client.reply(page([] of Int32))
+    Elasticsearch::Helpers.scan(client, index: ["a", "", "b"]) { }
+    client.calls.should eq ["GET a,b/_search"]
+  end
+
+  it "raises when a shard fails on a later page and clears the scroll" do
+    client = ScriptedSearchClient.new
+    client.reply(page([1], scroll: "s1"))
+    client.reply(%({"_scroll_id":"s2","_shards":{"total":3,"successful":2,"failed":1},"hits":{"hits":[]}}))
+    client.reply("{}")
+    expect_raises(Elasticsearch::Helpers::ScanError, "1 of 3 shards") do
+      Elasticsearch::Helpers.scan(client, index: "my_index") { }
+    end
+    client.calls.should eq ["GET my_index/_search", "POST _search/scroll", "DELETE _search/scroll"]
+    client.sent(2)["scroll_id"].should eq JSON.parse(%(["s2"]))
+  end
+
+  it "keeps the original error when clearing the scroll raises a non-client error" do
+    client = ScriptedSearchClient.new
+    client.reply(page([1], scroll: "s1"))
+    client.replies << JSON::ParseException.new("clear failed", 1, 1)
+    expect_raises(Exception, "boom") do
+      Elasticsearch::Helpers.scan(client, index: "my_index") { raise "boom" }
+    end
+    client.calls.last.should eq "DELETE _search/scroll"
   end
 end

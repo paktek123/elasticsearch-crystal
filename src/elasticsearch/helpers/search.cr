@@ -4,6 +4,10 @@ require "../api/namespace/common"
 
 module Elasticsearch
   module Helpers
+    # Raised by `scan` when a response reports failed shards, as its hits are incomplete.
+    class ScanError < Elasticsearch::Error
+    end
+
     # Iterates over every hit of a search, using a point in time (PIT) and `search_after`
     # (Elasticsearch 7.12+, which added the `_shard_doc` sort).
     #
@@ -44,7 +48,7 @@ module Elasticsearch
         return unless id = @pit_id
         @pit_id = nil
         @client.close_point_in_time({:body => {"id" => id}})
-      rescue ex : Elasticsearch::Error
+      rescue ex
         Elasticsearch::Log.warn { "Failed to close point in time: #{ex.class}" }
       end
 
@@ -55,6 +59,8 @@ module Elasticsearch
           "size" => JSON::Any.new(@size.to_i64),
           "pit"  => JSON.parse({"id" => id, "keep_alive" => @keep_alive}.to_json),
           "sort" => @sort,
+          # The total is never exposed, and not counting it makes each page cheaper.
+          "track_total_hits" => JSON::Any.new(false),
         }
         if query = @query
           body["query"] = query
@@ -105,18 +111,25 @@ module Elasticsearch
 
     # Scroll-based alternative to `each_hit`, for clusters or cases where a point in time
     # cannot be used. Yields every hit in `_doc` order and always clears the scroll.
+    # Raises `ArgumentError` when `index` names no index, and `ScanError` when a shard fails.
     def self.scan(client : Elasticsearch::API::Client, index : String | Array(String), query = nil,
                   size : Int32 = 1000, scroll : String = "1m", & : JSON::Any ->) : Nil
       raise ArgumentError.new("Argument 'size' must be positive") unless size > 0
       body = {"sort" => JSON.parse(%(["_doc"]))}
       body["query"] = JSON.parse(query.to_json) unless query.nil?
-      names = index.is_a?(Array) ? index.join(",") : index
+      # Without a name the search would run against every index.
+      names = (index.is_a?(Array) ? index : [index]).flat_map(&.split(',')).reject(&.empty?)
+      raise ArgumentError.new("Required argument 'index' must name at least one index") if names.empty?
       scroll_id = nil
       begin
-        response = client.search({:index => names, :scroll => scroll, :size => size,
+        response = client.search({:index => names.join(","), :scroll => scroll, :size => size,
                                   :allow_partial_search_results => false, :body => body}).as(JSON::Any)
         loop do
           scroll_id = response["_scroll_id"]?.try(&.as_s) || scroll_id
+          # A scroll page does not fail when only some shards do, so check every response.
+          if (shards = response["_shards"]?) && (failed = shards["failed"].as_i) > 0
+            raise ScanError.new("Scroll failed on #{failed} of #{shards["total"]} shards")
+          end
           hits = response["hits"]["hits"].as_a
           break if hits.empty?
           hits.each { |hit| yield hit }
@@ -127,7 +140,7 @@ module Elasticsearch
         if id = scroll_id
           begin
             client.clear_scroll({:body => {"scroll_id" => [id]}})
-          rescue ex : Elasticsearch::Error
+          rescue ex
             Elasticsearch::Log.warn { "Failed to clear scroll: #{ex.class}" }
           end
         end
