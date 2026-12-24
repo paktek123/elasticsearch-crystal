@@ -109,11 +109,16 @@ client.close_point_in_time({:body => {"id" => pit_id}})
 Composable index templates (Elasticsearch 7.8+) are the replacement for the legacy `indices.put_template` family (`/_template`), which is deprecated.
 
 ```
-client.indices.put_index_template({:name => "logs", :body => {"index_patterns" => ["logs-*"], "template" => {"settings" => {"number_of_shards" => 1}}}})
+client.cluster.put_component_template({:name => "logs-settings", :body => {"template" => {"settings" => {"number_of_shards" => 1}}}})
+client.indices.put_index_template({:name => "logs", :body => {"index_patterns" => ["logs-*"], "composed_of" => ["logs-settings"]}})
 client.indices.get_index_template({:name => "logs"})
 client.indices.exists_index_template({:name => "logs"})
 client.indices.simulate_index_template({:name => "logs-2024"})
 client.indices.delete_index_template({:name => "logs"})
+
+client.cluster.get_component_template({:name => "logs-settings"})
+client.cluster.exists_component_template({:name => "logs-settings"})
+client.cluster.delete_component_template({:name => "logs-settings"}) # after the index templates using it
 ```
 
 Supported namespaces: `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks` and `ilm` (index lifecycle management: `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `explain_lifecycle`, `remove_policy`, `retry`, `move_to_step`, `get_status`, `start`, `stop`, `migrate_to_data_tiers`).
@@ -480,9 +485,17 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 | `:password` | Password for HTTP basic authentication                                   |             |
 | `:ca_file`  | Path to a CA certificate (e.g. `http_ca.crt` of a default ES 8/9 install) |             |
 | `:verify`   | Verify the server certificate (`true`/`false`)                           | `true`      |
+| `:ca_fingerprint` | SHA-256 fingerprint (hex, colons optional) of a certificate in the server's chain, e.g. the CA printed by the ES setup. Requires `https` | |
 | `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
 
 Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
+
+`:ca_fingerprint` pins a certificate instead of trusting a CA file or the system store, so compare the value with the one printed by your own cluster setup. It cannot be combined with `:ca_file` or `:verify => false` (`ArgumentError`). What is checked depends on which certificate is pinned:
+
+* A CA (or intermediate) the server sends with its chain: the server certificate must be issued by it, be within its validity period and match the hostname.
+* The server certificate itself: exactly that certificate is accepted. **Its expiry and hostname are not checked.**
+
+A failed check raises `Elasticsearch::ConnectionError` with a message that names `:ca_fingerprint`.
 
 ```crystal
 require "elasticsearch-crystal/elasticsearch/api"
@@ -500,11 +513,21 @@ client = Elasticsearch::API::Client.new({
 # Or use a URL
 client = Elasticsearch::API::Client.new({:url => "https://elastic:#{ENV["ELASTIC_PASSWORD"]}@localhost:9200", :ca_file => "/path/to/http_ca.crt"})
 
+# Pin the cluster certificate fingerprint instead of a CA file (no CA file needed)
+client = Elasticsearch::API::Client.new({
+  :scheme          => "https",
+  :host            => "localhost",
+  :port            => 9200,
+  :user            => "elastic",
+  :password        => ENV["ELASTIC_PASSWORD"],
+  :ca_fingerprint  => "AB:CD:...", # SHA-256 of the CA or server certificate
+})
+
 # Development only: skip certificate verification
 client = Elasticsearch::API::Client.new({:url => "https://localhost:9200", :user => "elastic", :password => "...", :verify => false})
 ```
 
-Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded. API key, bearer token and Cloud ID authentication are not supported yet.
+Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded.
 
 Supported with Elasticsearch 7.x (secured), 8.x and 9.x.
 ## ES|QL
@@ -660,6 +683,17 @@ Contributions are welcome!
 - Point the tests at a different cluster with `ES_CRYSTAL_TEST_URL` (default `http://localhost:9250`), e.g. `ES_CRYSTAL_TEST_URL=http://es.internal:9200 make run-test`. Use `http://`: the client does not support https yet. The specs wait for the cluster to reach yellow status before starting, and delete all non-system indices, templates and snapshot repositories after every spec, so **never point it at a cluster holding data you care about**. The wipe refuses to run against a non-local host unless `ES_TEST_ALLOW_REMOTE=1` is set. The cluster must not require authentication.
 
 - Run the test suite interested in `crystal spec test/integration/cat/*` (or everything with `make run-test`)
+
+- Run the TLS, auth and `security` specs against a security-enabled cluster (default port 9200):
+
+  ```
+  docker run -d --name es-secured -p 9200:9200 -e ELASTIC_PASSWORD=changeme -e discovery.type=single-node docker.elastic.co/elasticsearch/elasticsearch:8.19.27
+  # once the cluster has started
+  docker cp es-secured:/usr/share/elasticsearch/config/certs/http_ca.crt .
+  ELASTIC_PASSWORD=changeme ES_CA_FILE=$PWD/http_ca.crt make run-secure-test
+  ```
+
+  `ES_SECURE_HOST` (default `localhost`) and `ES_SECURE_PORT` (default `9200`) select the cluster. Without `ES_CA_FILE`, certificate verification is skipped for a local host, and the specs are pending for any other host.
 
 - Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 

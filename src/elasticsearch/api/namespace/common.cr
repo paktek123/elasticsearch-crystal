@@ -358,27 +358,20 @@ module Elasticsearch
             post_data = nil
           end
 
-          # Whether a body is actually sent: never on HEAD; on DELETE only a non-empty one
-          # (an empty `{}` is dropped, so body-less DELETE actions stay body-less).
-          has_body = case method
-                     when "HEAD"   then false
-                     when "DELETE" then !(post_data.nil? || post_data == "{}")
-                     else               !post_data.nil?
-                     end
+          # The body actually sent: never on HEAD; on GET and DELETE only a non-empty one.
+          # An empty `{}` (the default) is dropped there, as e.g. `GET /` rejects any body.
+          send_body = case method
+                      when "HEAD"          then nil
+                      when "GET", "DELETE" then post_data == "{}" ? nil : post_data
+                      else                      post_data
+                      end
+          has_body = !send_body.nil?
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
           target = "/#{Client.build_url(path, query_params)}"
 
           if auth = config.authorization_header
             request_headers["Authorization"] = auth
           end
-
-          # HEAD never sends a body; DELETE only sends one when there is one (an empty
-          # `{}` is dropped, so existing DELETE actions keep sending body-less requests).
-          send_body = case method
-                      when "HEAD"   then nil
-                      when "DELETE" then (post_data.nil? || post_data == "{}") ? nil : post_data
-                      else               post_data
-                      end
 
           response = exchange(method.to_s, target, request_headers, send_body, request_timeout)
 
@@ -394,6 +387,12 @@ module Elasticsearch
           raise Elasticsearch::ConnectionTimeout.new(e.message, e)
         rescue e : IO::Error
           raise Elasticsearch::ConnectionError.new(e.message, e)
+        rescue e : OpenSSL::SSL::Error
+          # Only handshake failures of a pinned connection are rewritten.
+          raise e unless config.ca_fingerprint && e.message.try(&.starts_with?("SSL_connect"))
+          raise Elasticsearch::ConnectionError.new("TLS handshake failed with :ca_fingerprint set. Check that it is the SHA-256 " \
+                                                   "fingerprint of the server certificate or of the CA that issued it, and that a " \
+                                                   "certificate issued by that CA is unexpired and matches the host (#{e.message})", e)
         end
 
         # Raises a typed Elasticsearch::ApiError for 4xx/5xx responses,
