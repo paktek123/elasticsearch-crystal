@@ -4,7 +4,7 @@ module Elasticsearch
       module Actions
         # Get one (or, without :policy_id, all) snapshot lifecycle policies
         #
-        # @option arguments [String] :policy_id The ID of the policy (all policies when omitted)
+        # @option arguments [String, Array] :policy_id Comma separated list of policy IDs; omit to return all policies
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
         # @option arguments [Time] :timeout Explicit operation timeout
         #
@@ -13,10 +13,14 @@ module Elasticsearch
         def get_lifecycle(arguments = {} of Symbol => String)
           valid_params = [:master_timeout, :timeout]
 
-          policy_id = arguments.delete(:policy_id) || ""
+          arguments = arguments.dup
+          policy_id = ""
+          if arguments.has_key?(:policy_id)
+            policy_id = Utils.__required_path_list(arguments.delete(:policy_id), "policy_id")
+          end
 
           method = "GET"
-          path = Utils.__pathify("_slm", "policy", Utils.__encode_segment(policy_id.as(String)))
+          path = Utils.__pathify("_slm", "policy", policy_id)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

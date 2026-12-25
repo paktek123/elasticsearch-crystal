@@ -17,11 +17,12 @@ module Elasticsearch
           end
           valid_params = [:master_timeout, :timeout]
 
+          arguments = arguments.dup
           policy_id = arguments.delete(:policy_id)
           body = arguments.delete(:body)
 
           method = "PUT"
-          path = Utils.__pathify("_slm", "policy", Utils.__encode_segment(policy_id.as(String)))
+          path = Utils.__pathify("_slm", "policy", Utils.__path_segment(policy_id.as?(String), "policy_id"))
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           perform_request(method, path, params, body).body

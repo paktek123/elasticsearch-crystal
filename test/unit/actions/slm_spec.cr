@@ -65,6 +65,35 @@ describe "SLM (fake transport)" do
     expect_raises(ArgumentError) { client.slm.delete_lifecycle({:policy_id => "."}) }
   end
 
+  it "get_lifecycle joins an array of policy IDs" do
+    client.slm.get_lifecycle({:policy_id => ["p1", "p2"]})
+    client.recorder.last.path.should eq "_slm/policy/p1,p2"
+  end
+
+  it "rejects a blank :policy_id" do
+    ["", " ", nil, [] of String].each do |id|
+      expect_raises(ArgumentError) { client.slm.get_lifecycle({:policy_id => id}) }
+      expect_raises(ArgumentError) { client.slm.put_lifecycle({:policy_id => id, :body => {"name" => "n"}}) }
+      expect_raises(ArgumentError) { client.slm.delete_lifecycle({:policy_id => id}) }
+      expect_raises(ArgumentError) { client.slm.execute_lifecycle({:policy_id => id}) }
+    end
+    client.recorder.requests.empty?.should be_true
+  end
+
+  it "does not modify the caller's arguments" do
+    args = {:policy_id => "p1", :body => "{}", :timeout => "1s"}
+    original = args.dup
+    client.slm.put_lifecycle(args)
+    args.should eq original
+
+    args.delete(:body)
+    original = args.dup
+    client.slm.get_lifecycle(args)
+    client.slm.delete_lifecycle(args)
+    client.slm.execute_lifecycle(args)
+    args.should eq original
+  end
+
   it "rejects query params the spec does not define" do
     expect_raises(ArgumentError) { client.slm.get_lifecycle({:bogus => "1"}) }
   end
