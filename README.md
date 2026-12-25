@@ -434,7 +434,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot`, `synonyms`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot`, `ssl`, `synonyms`, `tasks`.
 
 ### Synonym sets
 
@@ -528,6 +528,23 @@ client.enrich.execute_policy({:name => "users-policy", :wait_for_completion => t
 client.ingest.put_pipeline({:id => "add-user", :body => {"processors" => [
   {"enrich" => {"policy_name" => "users-policy", "field" => "email", "target_field" => "user"}},
 ]}})
+```
+
+### Logstash pipelines and SSL certificates
+
+`client.logstash` (Elasticsearch 7.12+) manages the pipelines used by Logstash centralized pipeline management:
+`put_pipeline`, `get_pipeline` and `delete_pipeline`. `client.ssl.certificates` lists the certificates used for TLS.
+
+```
+client.logstash.put_pipeline({:id => "my-pipeline", :body => {
+  "description" => "example", "last_modified" => "2026-01-01T00:00:00.000Z",
+  "pipeline" => "input { stdin {} } output { stdout {} }",
+  "pipeline_metadata" => {"type" => "logstash_pipeline", "version" => "1"},
+  "pipeline_settings" => {"pipeline.workers" => 1}, "username" => "elastic",
+}})
+client.logstash.get_pipeline({:id => "my-pipeline"}) # omit :id for all pipelines
+client.logstash.delete_pipeline({:id => "my-pipeline"})
+client.ssl.certificates
 ```
 
 ### Snapshot and restore
