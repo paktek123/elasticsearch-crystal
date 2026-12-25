@@ -1,6 +1,14 @@
 require "../../spec_helper_base"
 require "random/secure"
 
+# Marks the example pending when the cluster license does not cover the API.
+private def licensed(&)
+  yield
+rescue ex : Elasticsearch::AuthorizationError
+  raise ex unless ex.message.try(&.includes?("license is non-compliant"))
+  pending!(ex.message.to_s)
+end
+
 module Elasticsearch
   module Test
     class SecurityTokensTest
@@ -10,7 +18,9 @@ module Elasticsearch
       context "Security: tokens: " do
         if client = Elasticsearch::Test.secured_client
           it "authenticates with an access token and invalidates it" do
-            token = client.security.get_token({:body => {"grant_type" => "password", "username" => "elastic", "password" => ENV["ELASTIC_PASSWORD"]}}).as(JSON::Any)
+            # The basic license of Elasticsearch 8.19 does not include the token service
+            grant = {"grant_type" => "password", "username" => "elastic", "password" => ENV["ELASTIC_PASSWORD"]}
+            token = licensed { client.security.get_token({:body => grant}).as(JSON::Any) }
 
             begin
               bearer = Elasticsearch::Test.secured_client(bearer_token: token["access_token"].as_s).not_nil!
@@ -50,7 +60,9 @@ module Elasticsearch
 
           it "manages a cross-cluster API key" do
             access = {"search" => [{"names" => ["crystal-test-*"]}]}
-            created = client.security.create_cross_cluster_api_key({:body => {"name" => "crystal-test-ccs", "access" => access}}).as(JSON::Any)
+            body = {"name" => "crystal-test-ccs", "access" => access}
+            # Needs an Enterprise or trial license
+            created = licensed { client.security.create_cross_cluster_api_key({:body => body}).as(JSON::Any) }
             id = created["id"].as_s
 
             begin
