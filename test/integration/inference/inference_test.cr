@@ -39,6 +39,22 @@ module Elasticsearch
           end
         end
 
+        # The region policy APIs only exist on ES 9.5+. Read-only: with no policy
+        # configured, which is the default, the server answers 404.
+        if Elasticsearch::Test.es_version?(">= 9.5")
+          it "Gets the region policy" do
+            result = subject.inference.get_region_policy({:ignore => 404}).as(JSON::Any)
+            if result["status"]?
+              result["status"].as_i.should eq 404
+              result["error"]["type"].as_s.should eq "resource_not_found_exception"
+            else
+              result["region_policy"]?.should_not be_nil
+            end
+          end
+        else
+          pending "Gets the region policy (needs Elasticsearch 9.5+)" { }
+        end
+
         it "Requires inference_id" do
           expect_raises(ArgumentError) { subject.inference.put({:timeout => "1s", :body => {"service" => "elser"}}) }
           expect_raises(ArgumentError) { subject.inference.rerank({:timeout => "1s", :body => {"input" => "a"}}) }
