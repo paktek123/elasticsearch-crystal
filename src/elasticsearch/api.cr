@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `simulate`, `snapshot`, `synonyms` and `tasks`
+    # `cat`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `simulate`, `snapshot`, `synonyms` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -46,6 +46,7 @@ module Elasticsearch
       include Elasticsearch::API::Enrich
       include Elasticsearch::API::Eql
       include Elasticsearch::API::Ingest
+      include Elasticsearch::API::QueryRules
       include Elasticsearch::API::Security
       include Elasticsearch::API::Simulate
       include Elasticsearch::API::Snapshot
@@ -89,6 +90,7 @@ module Elasticsearch
         @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
         @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
+        @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
@@ -117,6 +119,7 @@ module Elasticsearch
         @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
         @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
+        @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
@@ -135,7 +138,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @security, @simulate, @snapshot, @sql, @synonyms, @tasks, @xpack}.each &.close_pool
+        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @security, @simulate, @snapshot, @sql, @synonyms, @tasks, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -200,6 +203,10 @@ module Elasticsearch
 
       def nodes
         @nodes
+      end
+
+      def query_rules
+        @query_rules
       end
 
       def security
