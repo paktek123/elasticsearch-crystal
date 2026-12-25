@@ -165,6 +165,20 @@ module Elasticsearch
       end
     end
 
+    class FakeSearchApplicationClient < Elasticsearch::API::SearchApplication::SearchApplicationClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeQueryRulesClient < Elasticsearch::API::QueryRules::QueryRulesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeSecurityClient < Elasticsearch::API::Security::SecurityClient
       include FakeTransport
 
@@ -276,6 +290,14 @@ module Elasticsearch
 
       def indices
         @fake_indices ||= FakeIndicesClient.new(@settings, recorder)
+      end
+
+      def search_application
+        @fake_search_application ||= FakeSearchApplicationClient.new(@settings, recorder)
+      end
+
+      def query_rules
+        @fake_query_rules ||= FakeQueryRulesClient.new(@settings, recorder)
       end
 
       def security
