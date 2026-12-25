@@ -3,7 +3,7 @@ require "http/client"
 require "json"
 require "../../errors"
 require "../../instrumentation"
-require "../../transport/pool"
+require "../../transport/node_pool"
 require "../../transport/stream_body"
 require "../auth"
 require "../version"
@@ -102,7 +102,7 @@ module Elasticsearch
 
       alias JsonResponse = Response
 
-      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Elasticsearch::Instrumentation)
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Array(String) | Elasticsearch::Instrumentation)
 
       class Client
         @product_verified = false
@@ -202,7 +202,7 @@ module Elasticsearch
           @authorization = Elasticsearch::API::Auth.authorization_header(settings)
           # The child opens its own connections (lazily) with its own timeouts; close it
           # with `close` like any client. It never shares the parent's pool.
-          @pool = nil
+          @node_pool = nil
           reset_namespaces
         end
 
@@ -222,23 +222,33 @@ module Elasticsearch
         # Same as `close`, under a name that no API action can shadow (`indices.close`
         # is the close-index API on the indices namespace client).
         def close_pool : Nil
-          @pool_lock.synchronize { @pool }.try &.close
+          @pool_lock.synchronize { @node_pool }.try &.close
         end
 
-        # Lazily built pool of persistent connections, see `:pool_size`,
-        # `:connect_timeout` and `:request_timeout` settings. Built under a lock so that
-        # parallel first requests all get the same pool.
+        # The connection pool of the first node, the only one unless `:hosts` is set.
         def pool : Elasticsearch::Transport::Pool
+          node_pool.nodes.first.pool
+        end
+
+        # Lazily built pools of persistent connections, one per node, see `:hosts`,
+        # `:pool_size`, `:connect_timeout` and `:request_timeout` settings. Built under
+        # a lock so that parallel first requests all get the same pools.
+        def node_pool : Elasticsearch::Transport::NodePool
           @pool_lock.synchronize do
-            # host, port and TLS come from `config`, so Cloud ID and https clients connect
-            # (and send their credentials) exactly as the unpooled transport did.
-            @pool ||= Elasticsearch::Transport::Pool.new(
-              config.host,
-              config.port,
-              (@settings[:pool_size]? || 10).to_s.to_i,
-              seconds(@settings[:connect_timeout]?),
-              seconds(@settings[:request_timeout]?),
-              config.tls_context)
+            @node_pool ||= begin
+              # hosts, ports and TLS come from `config`, so Cloud ID and https clients
+              # connect (and send their credentials) exactly as the unpooled transport did.
+              pools = config.nodes.map do |(host, port)|
+                Elasticsearch::Transport::Pool.new(
+                  host,
+                  port,
+                  (@settings[:pool_size]? || 10).to_s.to_i,
+                  seconds(@settings[:connect_timeout]?),
+                  seconds(@settings[:request_timeout]?),
+                  config.tls_context)
+              end
+              Elasticsearch::Transport::NodePool.new(pools, config.dead_node_backoff_factor, config.max_dead_node_backoff)
+            end
           end
         end
 
@@ -633,6 +643,21 @@ module Elasticsearch
         # Methods that are safe to replay after a broken pooled connection.
         IDEMPOTENT_METHODS = ["GET", "HEAD", "PUT", "DELETE"]
 
+        # Runs one request on the next node, which is marked dead when it fails with
+        # a connection error or a timeout, and live when it answers.
+        private def exchange(method : String, target : String, headers, body, request_timeout : Float64?) : HTTP::Client::Response
+          nodes = node_pool
+          node = nodes.next_node
+          response = begin
+            exchange_on(node.pool, method, target, headers, body, request_timeout)
+          rescue ex : IO::Error | OpenSSL::SSL::Error
+            nodes.mark_dead(node)
+            raise ex
+          end
+          nodes.mark_alive(node)
+          response
+        end
+
         # Runs one request on a pooled connection. A reused connection that turns
         # out to be broken (e.g. closed by the server while idle) is discarded and
         # an idempotent request is retried once on a fresh connection. Timeouts
@@ -643,9 +668,9 @@ module Elasticsearch
         # socket only picks its timeouts up when it is opened, so the override would
         # not apply to a reused pooled connection, and a pooled one must not keep it.
         # That connection is opened with the timeout and always closed afterwards.
-        private def exchange(method : String, target : String, headers, body, request_timeout : Float64?) : HTTP::Client::Response
+        private def exchange_on(connections, method : String, target : String, headers, body, request_timeout : Float64?) : HTTP::Client::Response
           if request_timeout
-            client = pool.new_client(request_timeout)
+            client = connections.new_client(request_timeout)
             begin
               return client.exec(method, target, headers, body)
             ensure
@@ -653,8 +678,6 @@ module Elasticsearch
             end
           end
 
-          # Read once: checkout, checkin and discard must act on the same pool.
-          connections = pool
           lease = connections.checkout
           begin
             response = attempt(connections, lease, method, target, headers, body)
@@ -676,16 +699,39 @@ module Elasticsearch
           raise ex
         end
 
-        # Streaming counterpart of `exchange`, with the same timeout and retry rules.
-        # A request is never retried once the response has been yielded.
+        # Streaming counterpart of `exchange`. The node is judged on whether it answered
+        # and whether reading the body failed, never on errors of the caller's block.
         private def exchange_stream(method : String, target : String, headers, body, request_timeout : Float64?, &)
+          nodes = node_pool
+          node = nodes.next_node
+          answered = false
+          stream = nil.as(Elasticsearch::Transport::StreamBody?)
+          begin
+            stream_on(node.pool, method, target, headers, body, request_timeout) do |response, response_stream|
+              answered = true
+              stream = response_stream
+              yield response
+            end
+          rescue ex : IO::Error | OpenSSL::SSL::Error
+            nodes.mark_dead(node) unless answered
+            raise ex
+          ensure
+            if answered
+              stream.try(&.failed?) ? nodes.mark_dead(node) : nodes.mark_alive(node)
+            end
+          end
+        end
+
+        # The request behind `exchange_stream`, with the same timeout and retry rules
+        # as `exchange_on`. A request is never retried once the response has been yielded.
+        private def stream_on(connections, method : String, target : String, headers, body, request_timeout : Float64?, &)
           if request_timeout
-            client = pool.new_client(request_timeout)
+            client = connections.new_client(request_timeout)
             begin
               return client.exec(method, target, headers, body) do |response|
                 stream = response.body_io?.try { |io| Elasticsearch::Transport::StreamBody.new(io) }
                 begin
-                  yield streaming_response(response, stream)
+                  yield streaming_response(response, stream), stream
                 ensure
                   stream.try &.close
                 end
@@ -695,7 +741,6 @@ module Elasticsearch
             end
           end
 
-          connections = pool
           retried = false
           loop do
             lease = connections.checkout
@@ -707,7 +752,7 @@ module Elasticsearch
                 started = true
                 stream = response.body_io?.try { |io| Elasticsearch::Transport::StreamBody.new(io) }
                 begin
-                  yield streaming_response(response, stream)
+                  yield streaming_response(response, stream), stream
                 rescue ex
                   failure = ex
                   nil
