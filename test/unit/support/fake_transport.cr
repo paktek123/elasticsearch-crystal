@@ -116,6 +116,13 @@ module Elasticsearch
       end
     end
 
+    class FakeCCRClient < Elasticsearch::API::CCR::CCRClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeILMClient < Elasticsearch::API::ILM::ILMClient
       include FakeTransport
 
@@ -249,6 +256,13 @@ module Elasticsearch
       end
     end
 
+    class FakeWatcherClient < Elasticsearch::API::Watcher::WatcherClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeClient < Elasticsearch::API::Client
       include FakeTransport
 
@@ -261,6 +275,10 @@ module Elasticsearch
 
       def cat
         @fake_cat ||= FakeCatClient.new(@settings, recorder)
+      end
+
+      def ccr
+        @fake_ccr ||= FakeCCRClient.new(@settings, recorder)
       end
 
       def cluster
@@ -357,6 +375,10 @@ module Elasticsearch
 
       def tasks
         @fake_tasks ||= FakeTasksClient.new(@settings, recorder)
+      end
+
+      def watcher
+        @fake_watcher ||= FakeWatcherClient.new(@settings, recorder)
       end
     end
   end
