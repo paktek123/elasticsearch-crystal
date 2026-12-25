@@ -322,6 +322,29 @@ client.search({:index => "vectors", :body => {
 
 Note: the standalone `_knn_search` endpoint was removed in Elasticsearch 9.0 and is not supported; use the `knn` option or a `retriever` of `_search`. For `semantic_text` fields and semantic queries, see "Inference and semantic search" above.
 
+### Evaluating kNN recall (Elasticsearch 9.6+, experimental)
+
+`knn_eval` compares the recall and cost of approximate kNN settings with a more thorough baseline. The field must use the `bbq_disk` index type, which needs an Enterprise or trial license.
+
+```
+client.knn_eval({:index => "vectors", :body => {
+  "field" => "vec", "k" => 10,
+  "query_source" => {"from" => "docs", "size" => 100},
+  "knn_settings" => [{"visit_percentage" => 1}, {"visit_percentage" => 5}]
+}})
+```
+
+### Reading vectors with the `fields` API (Elasticsearch 9.6+)
+
+Elasticsearch 9.6 adds `array` and `binary` formats for `dense_vector` fields and lists this as a breaking change. `array`, the default, returns numbers; `binary` returns base64 strings:
+
+```
+client.search({:index => "vectors", :body => {
+  "_source" => false,
+  "fields" => [{"field" => "vec", "format" => "binary"}]
+}})
+```
+
 ## Bulk helper
 
 `Elasticsearch::Helpers::BulkIndexer` builds the NDJSON `_bulk` body, sends it in chunks and inspects per-item results.
