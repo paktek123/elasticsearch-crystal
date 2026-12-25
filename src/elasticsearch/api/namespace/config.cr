@@ -55,6 +55,10 @@ module Elasticsearch
       # * `:scheme`   - `"http"` (default) or `"https"`
       # * `:host`     - defaults to `"localhost"`
       # * `:port`     - defaults to `9200`
+      # * `:hosts`    - `Array(String)` of node base URLs sharing one scheme, without
+      #   userinfo or path; cannot be combined with `:host`, `:port`, `:url` or `:cloud_id`
+      # * `:dead_node_backoff_factor`, `:max_dead_node_backoff` - seconds (default 1 and
+      #   30) a failed node is skipped: `factor * 2 ** (failures - 1)`, capped at the maximum
       # * `:user`, `:password` - credentials for HTTP basic authentication
       # * `:ca_file`  - path to a CA certificate bundle used to verify the server
       # * `:verify`   - verify the server certificate (default `true`)
@@ -101,6 +105,10 @@ module Elasticsearch
         getter scheme : String
         getter host : String
         getter port : Int32
+        # `{host, port}` of every node; `host` and `port` are those of the first.
+        getter nodes : Array({String, Int32})
+        getter dead_node_backoff_factor : Float64
+        getter max_dead_node_backoff : Float64
         getter user : String?
         getter ca_file : String?
         getter client_cert : String?
@@ -136,6 +144,12 @@ module Elasticsearch
           url_port = nil
           url_user = nil
           url_password = nil
+          hosts_scheme = nil
+          hosts = nil
+
+          if settings.has_key?(:hosts)
+            hosts_scheme, hosts = parse_hosts(settings)
+          end
 
           if url = settings[:url]?
             uri = URI.parse(url.to_s)
@@ -154,6 +168,7 @@ module Elasticsearch
           # Explicit settings win over the values found in :url.
           effective = Settings.new
           settings.each { |key, value| effective[key] = value }
+          effective[:scheme] = hosts_scheme if hosts_scheme
           effective[:scheme] = url_scheme if !effective.has_key?(:scheme) && url_scheme
           effective[:user] = url_user if !effective.has_key?(:user) && url_user
           effective[:password] = url_password if !effective.has_key?(:password) && url_password
@@ -161,8 +176,10 @@ module Elasticsearch
           if !effective.has_key?(:host) && url_host && !effective.has_key?(:cloud_id)
             effective[:host] = url_host
           end
-          effective[:host] = "localhost" unless effective.has_key?(:host) || effective.has_key?(:cloud_id)
-          effective[:port] = 9200 unless effective.has_key?(:port)
+          unless hosts
+            effective[:host] = "localhost" unless effective.has_key?(:host) || effective.has_key?(:cloud_id)
+            effective[:port] = 9200 unless effective.has_key?(:port)
+          end
 
           # Auth owns the policy: scheme default, credential rules, Cloud ID and conflicts.
           Elasticsearch::API::Auth.validate!(effective)
@@ -173,12 +190,16 @@ module Elasticsearch
           end
 
           @scheme = Elasticsearch::API::Auth.scheme(effective).downcase
-          if cloud_id = effective[:cloud_id]?
-            @host, @port = Elasticsearch::API::Auth.parse_cloud_id(cloud_id.to_s)
-          else
-            @host = effective[:host].to_s
-            @port = port_from(effective[:port]?) || 9200
-          end
+          @nodes = if hosts
+                     hosts
+                   elsif cloud_id = effective[:cloud_id]?
+                     [Elasticsearch::API::Auth.parse_cloud_id(cloud_id.to_s)]
+                   else
+                     [{effective[:host].to_s, port_from(effective[:port]?) || 9200}]
+                   end
+          @host, @port = @nodes.first
+          @dead_node_backoff_factor = backoff_from(effective, :dead_node_backoff_factor, 1.0)
+          @max_dead_node_backoff = backoff_from(effective, :max_dead_node_backoff, 30.0)
           @user = effective[:user]?.try(&.to_s)
           @password = effective[:password]?.try(&.to_s)
           @ca_file = effective[:ca_file]?.try(&.to_s)
@@ -336,6 +357,7 @@ module Elasticsearch
 
         def inspect(io : IO) : Nil
           io << "#<" << self.class.name << " " << base_url
+          @nodes.skip(1).each { |(host, port)| io << " " << @scheme << "://" << host << ":" << port }
           io << " user=" << @user.inspect if @user
           io << " password=[REDACTED]" if @password
           io << " ca_file=" << @ca_file.inspect if @ca_file
@@ -363,6 +385,54 @@ module Elasticsearch
             raise ArgumentError.new("Invalid :ca_fingerprint (expected 64 hex digits, colons optional)")
           end
           hex.hexbytes
+        end
+
+        # The scheme and `{host, port}` pairs of `:hosts`. Messages name an entry by
+        # its position only, since a URL may contain credentials.
+        private def parse_hosts(settings : Settings) : {String, Array({String, Int32})}
+          if {:host, :port, :url, :cloud_id}.any? { |key| settings.has_key?(key) }
+            raise ArgumentError.new(":hosts cannot be combined with :host, :port, :url or :cloud_id")
+          end
+          urls = settings[:hosts]?.as?(Array(String))
+          if urls.nil? || urls.empty?
+            raise ArgumentError.new(":hosts must be a non-empty Array(String) of URLs")
+          end
+
+          schemes = [] of String
+          nodes = urls.map_with_index do |url, index|
+            uri = begin
+              URI.parse(url)
+            rescue URI::Error
+              nil
+            end
+            if uri && uri.userinfo
+              raise ArgumentError.new(":hosts entry #{index} has userinfo; use the :user and :password settings")
+            end
+            scheme = uri.try(&.scheme).to_s.downcase
+            host = uri.try(&.hostname).to_s
+            port = uri.try(&.port) || 9200
+            unless uri && (scheme == "http" || scheme == "https") && !host.empty? &&
+                   (1..65535).includes?(port) && uri.path.in?("", "/") && !uri.query && !uri.fragment
+              raise ArgumentError.new(":hosts entry #{index} is not a valid URL, expected http(s)://host[:port]")
+            end
+            schemes << scheme
+            {host, port}
+          end
+
+          scheme = schemes.first
+          unless schemes.all?(scheme) && (settings[:scheme]?.try(&.to_s.downcase) || scheme) == scheme
+            raise ArgumentError.new("All :hosts entries (and :scheme, when set) must use the same scheme")
+          end
+          {scheme, nodes}
+        end
+
+        private def backoff_from(settings : Settings, key : Symbol, default : Float64) : Float64
+          return default unless value = settings[key]?
+          seconds = value.to_s.to_f?
+          unless seconds && seconds.finite? && seconds >= 0
+            raise ArgumentError.new("#{key.inspect} must be a number of seconds, 0 or more")
+          end
+          seconds
         end
 
         private def port_from(value) : Int32?
