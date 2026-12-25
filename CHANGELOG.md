@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `slm` namespace with `slm.put_lifecycle`, `get_lifecycle`, `delete_lifecycle` and `execute_lifecycle` for snapshot lifecycle policies (Elasticsearch 7.4+). (#209)
+- `inference.put_region_policy`, `get_region_policy` and `delete_region_policy` (Elasticsearch 9.5+). `put_region_policy` requires a `body` and accepts `force`. (#177)
+- `knn_eval` to evaluate the recall and cost of approximate kNN search settings (Elasticsearch 9.6+, experimental; the field must use the `bbq_disk` index type). (#145)
+- `search_application` namespace with `put`, `get`, `delete`, `list`, `search` (Elasticsearch 8.8+ and 9.x, beta) and `render_query` (8.9+, experimental). Needs a Platinum or trial license. Behavioral analytics APIs are not included. (#81)
+- `query_rules` namespace with `put_ruleset`, `get_ruleset`, `delete_ruleset`, `list_rulesets` (Elasticsearch 8.10+ and 9.x), `put_rule`, `get_rule`, `delete_rule` (8.15+) and `test` (8.16+). Needs an Enterprise or trial license (Platinum before 8.15). (#84)
 - `enrich` namespace with `enrich.put_policy`, `get_policy`, `delete_policy`, `execute_policy` and `stats` (Elasticsearch 7.5+). (#79)
 - `indices.disk_usage` and `indices.field_usage_stats` (Elasticsearch 7.15+, experimental), `indices.reload_search_analyzers` and `indices.downsample` (8.7+, time series indices). (#70)
 - Observability: each request is logged to the `elasticsearch` `Log` source (`debug`: method, path, status, duration; `trace`: bodies, redacted for credential-bearing APIs; headers are never logged), and the `:instrumentation` setting takes an `Elasticsearch::Instrumentation` called before and after each request with the API name, such as `indices.create`. `perform_request` accepts `endpoint:`. (#67)
