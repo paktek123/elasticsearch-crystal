@@ -8,7 +8,7 @@ class ScriptedSearchClient < Elasticsearch::Test::FakeClient
     replies << Elasticsearch::API::Common::Response.new(200, JSON.parse(body), HTTP::Headers.new)
   end
 
-  def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
+  def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil)
     recorder.record(method, path, params, body, headers, ndjson)
     answer = replies.shift
     raise answer if answer.is_a?(Exception)

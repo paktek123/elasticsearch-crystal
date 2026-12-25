@@ -14,7 +14,7 @@ module Elasticsearch
           __perform_inference(arguments, __optional_segment(arguments, :task_type))
         end
 
-        private def __perform_inference(arguments, task_type : String)
+        private def __perform_inference(arguments, task_type : String, endpoint : String = "inference.inference")
           inference_id = __required_segment(arguments, :inference_id)
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
@@ -27,7 +27,7 @@ module Elasticsearch
           body = arguments[:body]
           params = Utils.__validate_and_extract_params arguments, valid_params, [:task_type, :inference_id, :body]
 
-          perform_request(method, path, params, body).body
+          perform_request(method, path, params, body, endpoint: endpoint).body
         end
 
         # Path segments are percent-encoded, so `/`, `?` and `#` in an ID cannot change the
