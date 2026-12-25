@@ -8,6 +8,8 @@ module Elasticsearch
     # to the end, and raises socket failures as Elasticsearch errors.
     class StreamBody < IO
       getter? closed = false
+      # True once the connection failed while the body was being read.
+      getter? failed = false
       @eof = false
 
       def initialize(@source : IO)
@@ -48,6 +50,7 @@ module Elasticsearch
       private def finish : Nil
         source = @source
         if source.is_a?(IO::Sized) && source.read_remaining > 0
+          @failed = true
           raise Elasticsearch::ConnectionError.new("Connection closed with #{source.read_remaining} bytes of the response body unread")
         end
         @eof = true
@@ -56,8 +59,10 @@ module Elasticsearch
       private def guard(&)
         yield
       rescue e : IO::TimeoutError
+        @failed = true
         raise Elasticsearch::ConnectionTimeout.new(e.message, e)
       rescue e : IO::Error | OpenSSL::SSL::Error | Compress::Deflate::Error | Compress::Gzip::Error
+        @failed = true
         raise Elasticsearch::ConnectionError.new(e.message, e)
       end
     end

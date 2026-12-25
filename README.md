@@ -962,6 +962,26 @@ client = Elasticsearch::API::Client.new({
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
+## Multiple nodes
+
+Pass the base URL of each node in `:hosts` instead of `:host`/`:port`, `:url` or `:cloud_id`:
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts                    => ["https://es1:9200", "https://es2:9200"],
+  :api_key                  => ENV["ES_API_KEY"],
+  :dead_node_backoff_factor => 1,  # seconds (default 1)
+  :max_dead_node_backoff    => 30, # seconds (default 30)
+})
+```
+
+- All entries use the same scheme. Credentials and TLS settings apply to every node; userinfo and paths in an entry are rejected.
+- Requests rotate round-robin over the live nodes, starting at a random one. `:pool_size` is per node.
+- A node that fails with a connection error or a timeout (including a per-request `:request_timeout`) is skipped for `factor * 2 ** (failures - 1)` seconds, at most the maximum, then tried again. A response resets its failure count. An HTTP error status does not mark a node dead.
+- When every node is dead, the one due back soonest is used.
+- The failed request itself is not retried on another node; its error is raised.
+- Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
+
 ## Compression
 
 Set `:compression => true` (default `false`, `true` with `:server_mode => :serverless`) to gzip request bodies, including bulk and msearch NDJSON, and send them with `Content-Encoding: gzip`. This saves bandwidth on large requests at the cost of some CPU. Any value other than `true`, `false`, `"true"`, `"false"` or `nil` raises `ArgumentError` on the first request.

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `:hosts` setting for multiple nodes (Elasticsearch 7.x, 8.x and 9.x): requests rotate round-robin over them, and a node that fails with a connection error or timeout is skipped for a capped exponential backoff (`:dead_node_backoff_factor`, `:max_dead_node_backoff`). Failed requests are not yet retried on another node. (#277)
 - `indices.get_data_stream_options`, `put_data_stream_options` and `delete_data_stream_options` (Elasticsearch 8.19+), `indices.get_data_stream_settings` and `put_data_stream_settings` (9.1+), `indices.get_data_stream_mappings` (9.1+) and `put_data_stream_mappings` (9.2+), and `indices.remove_block` (9.1+). (#92)
 - `esql.put_view`, `get_view` and `delete_view` for ES|QL views (Elasticsearch 9.4+), and `esql.get_query` and `list_queries` for running queries (Elasticsearch 9.1+, experimental). `put_view` accepts `validate` (9.7+). (#91)
 - `watcher` namespace with `watcher.put_watch`, `get_watch`, `delete_watch` and `execute_watch` (Elasticsearch 8.19 and 9.x). Watcher needs a trial or paid license. (#230)
