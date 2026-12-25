@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::Helpers.reindex` copies documents between indices, or into another cluster with `target_client`, using a scroll and the bulk helper, keeping `_id` and routing (Elasticsearch 7.x, 8.x and 9.x). `Helpers::BulkAction` accepts `routing`. (#115)
 - `exists_source` (Elasticsearch 7.x, 8.x and 9.x), `cat.circuit_breaker` (Elasticsearch 9.3+), and `nodes.get_repositories_metering_info` and `nodes.clear_repositories_metering_archive` (Elasticsearch 7.16+, experimental). (#124)
 - `searchable_snapshots` namespace with `searchable_snapshots.mount`, `stats`, `cache_stats` and `clear_cache` (Elasticsearch 8.x and 9.x). Needs an Enterprise or trial license. (#97)
 - `rank_eval`, `search_mvt` (returns the binary vector tile as a raw `String`, not parsed), `scripts_painless_execute` (experimental), `get_script_context` and `get_script_languages`. (#82)
