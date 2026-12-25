@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `slm`, `snapshot`, `synonyms`, `tasks` and `text_structure`
+    # `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `slm`, `snapshot`, `synonyms`, `tasks` and `text_structure`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -49,6 +49,7 @@ module Elasticsearch
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::QueryRules
       include Elasticsearch::API::Security
+      include Elasticsearch::API::Shutdown
       include Elasticsearch::API::Simulate
       include Elasticsearch::API::SLM
       include Elasticsearch::API::Snapshot
@@ -101,6 +102,7 @@ module Elasticsearch
         @search_application = Elasticsearch::API::SearchApplication::SearchApplicationClient.new @settings
         @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
+        @shutdown = Elasticsearch::API::Shutdown::ShutdownClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
         @slm = Elasticsearch::API::SLM::SLMClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
@@ -136,6 +138,7 @@ module Elasticsearch
         @search_application = Elasticsearch::API::SearchApplication::SearchApplicationClient.new @settings
         @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
+        @shutdown = Elasticsearch::API::Shutdown::ShutdownClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
         @slm = Elasticsearch::API::SLM::SLMClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
@@ -156,7 +159,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @graph, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
+        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @graph, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -241,6 +244,10 @@ module Elasticsearch
 
       def security
         @security
+      end
+
+      def shutdown
+        @shutdown
       end
 
       def simulate
