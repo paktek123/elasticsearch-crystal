@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `enrich` namespace with `enrich.put_policy`, `get_policy`, `delete_policy`, `execute_policy` and `stats` (Elasticsearch 7.5+). (#79)
 - `ingest.processor_grok`, `ingest.geo_ip_stats` (Elasticsearch 7.13+) and a `simulate` namespace with `simulate.ingest` (Elasticsearch 8.12+). (#72)
 - `cat.component_templates`, `cat.transforms`, `cat.ml_jobs`, `cat.ml_datafeeds`, `cat.ml_data_frame_analytics` and `cat.ml_trained_models` (Elasticsearch 8.x and 9.x). The ML ones need machine learning to be enabled and licensed on the cluster, depending on the API. (#71)
 - `security.put_role`, `get_role`, `delete_role`, `put_role_mapping`, `get_role_mapping`, `delete_role_mapping`, `has_privileges`, `get_user_privileges` and `get_builtin_privileges`. `get_role` accepts `include_implicit` (Elasticsearch 9.5+). (#202)
