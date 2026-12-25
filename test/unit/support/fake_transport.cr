@@ -102,6 +102,13 @@ module Elasticsearch
       end
     end
 
+    class FakeEnrichClient < Elasticsearch::API::Enrich::EnrichClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeEqlClient < Elasticsearch::API::Eql::EqlClient
       include FakeTransport
 
@@ -234,6 +241,10 @@ module Elasticsearch
 
       def encryption
         @fake_encryption ||= FakeEncryptionClient.new(@settings, recorder)
+      end
+
+      def enrich
+        @fake_enrich ||= FakeEnrichClient.new(@settings, recorder)
       end
 
       def eql

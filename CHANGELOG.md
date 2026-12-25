@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `enrich` namespace with `enrich.put_policy`, `get_policy`, `delete_policy`, `execute_policy` and `stats` (Elasticsearch 7.5+). (#79)
 - `indices.disk_usage` and `indices.field_usage_stats` (Elasticsearch 7.15+, experimental), `indices.reload_search_analyzers` and `indices.downsample` (8.7+, time series indices). (#70)
 - Observability: each request is logged to the `elasticsearch` `Log` source (`debug`: method, path, status, duration; `trace`: bodies, redacted for credential-bearing APIs; headers are never logged), and the `:instrumentation` setting takes an `Elasticsearch::Instrumentation` called before and after each request with the API name, such as `indices.create`. `perform_request` accepts `endpoint:`. (#67)
 - `ingest.processor_grok`, `ingest.geo_ip_stats` (Elasticsearch 7.13+) and a `simulate` namespace with `simulate.ingest` (Elasticsearch 8.12+). (#72)

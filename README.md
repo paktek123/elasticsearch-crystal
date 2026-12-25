@@ -384,7 +384,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `simulate`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `simulate`, `snapshot`, `tasks`.
 
 ### Encryption (experimental, destructive)
 
@@ -408,6 +408,22 @@ client.simulate.ingest({:pipeline => "my-pipeline", :body => {
   "docs"                   => [{"_index" => "my_index", "_source" => {"a" => "b"}}],
   "pipeline_substitutions" => {"my-pipeline" => {"processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}},
 }})
+```
+
+### Enrich policies
+
+`client.enrich` has `put_policy`, `get_policy`, `delete_policy`, `execute_policy` and `stats`. Execute a policy
+before using it in an `enrich` ingest processor, and delete the pipelines that use it before deleting it.
+
+```
+client.enrich.put_policy({:name => "users-policy", :body => {
+  "match" => {"indices" => "users", "match_field" => "email", "enrich_fields" => ["first_name"]},
+}})
+client.enrich.execute_policy({:name => "users-policy", :wait_for_completion => true})
+
+client.ingest.put_pipeline({:id => "add-user", :body => {"processors" => [
+  {"enrich" => {"policy_name" => "users-policy", "field" => "email", "target_field" => "user"}},
+]}})
 ```
 
 ### Snapshot and restore
