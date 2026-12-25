@@ -21,7 +21,7 @@ module Elasticsearch
           body = arguments.delete(:body)
 
           method = "POST"
-          path = Utils.__pathify(Utils.__encode_segment(index), "_ccr", "resume_follow")
+          path = Utils.__pathify(Utils.__single_name(index, "index"), "_ccr", "resume_follow")
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           perform_request(method, path, params, body).body

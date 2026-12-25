@@ -19,7 +19,7 @@ module Elasticsearch
           raise ArgumentError.new("Argument 'index' must be a single index name") unless index.is_a?(String)
 
           method = "POST"
-          path = Utils.__pathify(Utils.__encode_segment(index), "_ccr", "unfollow")
+          path = Utils.__pathify(Utils.__single_name(index, "index"), "_ccr", "unfollow")
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

@@ -11,7 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ccr-post-forget-follower.html
         #
         def forget_follower(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:index) || !arguments.has_key?(:body)
+          if !arguments.has_key?(:index) || arguments[:body]?.nil?
             raise ArgumentError.new("Required argument 'index' or 'body' missing")
           end
           valid_params = [:timeout]
@@ -21,7 +21,7 @@ module Elasticsearch
           body = arguments.delete(:body)
 
           method = "POST"
-          path = Utils.__pathify(Utils.__encode_segment(index), "_ccr", "forget_follower")
+          path = Utils.__pathify(Utils.__single_name(index, "index"), "_ccr", "forget_follower")
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           perform_request(method, path, params, body).body

@@ -18,7 +18,7 @@ module Elasticsearch
           index = arguments.delete(:index)
 
           method = "GET"
-          path = Utils.__pathify(Utils.__encode_segment_list(index), "_ccr", "info")
+          path = Utils.__pathify(Utils.__required_path_list(index, "index"), "_ccr", "info")
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

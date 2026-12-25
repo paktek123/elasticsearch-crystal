@@ -88,8 +88,9 @@ describe "CCR (fake transport)" do
   it "percent-encodes index names in the path" do
     client.ccr.unfollow({:index => "a/b?c"})
     client.recorder.last.path.should eq "a%2Fb%3Fc/_ccr/unfollow"
-    client.ccr.follow_info({:index => ["a/b", "logs-*"]})
-    client.recorder.last.path.should eq "a%2Fb,logs-*/_ccr/info"
+    client.ccr.follow_info({:index => ["logs-*"]})
+    client.recorder.last.path.should eq "logs-%2A/_ccr/info"
+    expect_raises(ArgumentError) { client.ccr.follow_info({:index => "a/b"}) }
     expect_raises(ArgumentError) { client.ccr.unfollow({:index => ".."}) }
   end
 
@@ -116,6 +117,25 @@ describe "CCR (fake transport)" do
   it "raises without the required :body" do
     expect_raises(ArgumentError) { client.ccr.follow({:index => "f1"}) }
     expect_raises(ArgumentError) { client.ccr.forget_follower({:index => "l1"}) }
+    client.recorder.requests.empty?.should be_true
+  end
+
+  it "raises on a blank, nil or empty :index without sending a request" do
+    ["", nil, [] of String].each do |index|
+      expect_raises(ArgumentError) { client.ccr.follow({:index => index, :body => {"leader_index" => "l"}}) }
+      expect_raises(ArgumentError) { client.ccr.forget_follower({:index => index, :body => {"follower_index" => "f"}}) }
+      expect_raises(ArgumentError) { client.ccr.pause_follow({:index => index}) }
+      expect_raises(ArgumentError) { client.ccr.resume_follow({:index => index}) }
+      expect_raises(ArgumentError) { client.ccr.unfollow({:index => index}) }
+      expect_raises(ArgumentError) { client.ccr.follow_info({:index => index}) }
+      expect_raises(ArgumentError) { client.ccr.follow_stats({:index => index}) }
+    end
+    client.recorder.requests.empty?.should be_true
+  end
+
+  it "raises on a nil :body" do
+    expect_raises(ArgumentError) { client.ccr.follow({:index => "f1", :body => nil}) }
+    expect_raises(ArgumentError) { client.ccr.forget_follower({:index => "l1", :body => nil}) }
     client.recorder.requests.empty?.should be_true
   end
 

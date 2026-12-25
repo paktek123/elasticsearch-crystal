@@ -12,7 +12,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ccr-put-follow.html
         #
         def follow(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:index) || !arguments.has_key?(:body)
+          if !arguments.has_key?(:index) || arguments[:body]?.nil?
             raise ArgumentError.new("Required argument 'index' or 'body' missing")
           end
           valid_params = [:master_timeout, :wait_for_active_shards]
@@ -22,7 +22,7 @@ module Elasticsearch
           body = arguments.delete(:body)
 
           method = "PUT"
-          path = Utils.__pathify(Utils.__encode_segment(index), "_ccr", "follow")
+          path = Utils.__pathify(Utils.__single_name(index, "index"), "_ccr", "follow")
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           perform_request(method, path, params, body).body
