@@ -981,6 +981,36 @@ result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_r
 client.esql.async_query_delete({:id => id})
 ```
 
+### Query builder
+
+`Elasticsearch::ESQL` builds a query one command at a time. Each command returns a new query, so a base query can be reused:
+
+```crystal
+base = Elasticsearch::ESQL.from("employees").where("still_hired == true")
+query = base.where("salary > ?").sort("emp_no").keep("first_name", "last_name").limit(3)
+
+puts query
+# FROM employees
+# | WHERE still_hired == true
+# | WHERE salary > ?
+# | SORT emp_no
+# | KEEP first_name, last_name
+# | LIMIT 3
+
+client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
+```
+
+Sources are `from` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand` and `lookup_join` (with `on:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x.
+
+```crystal
+Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
+Elasticsearch::ESQL.row(message: "a \"quoted\" value").dissect("message", "%{first} %{rest}")
+```
+
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect` and `grok` are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats` and `by:` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+
+Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
+
 ### Views and running queries
 
 Views need Elasticsearch 9.4+:
