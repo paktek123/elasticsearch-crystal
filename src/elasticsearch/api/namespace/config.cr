@@ -160,6 +160,10 @@ module Elasticsearch
           Elasticsearch::API::Auth.validate!(effective)
           @effective = effective
 
+          if (hook = effective[:instrumentation]?) && !hook.is_a?(Elasticsearch::Instrumentation)
+            raise ArgumentError.new(":instrumentation must be an Elasticsearch::Instrumentation, got #{hook.class}")
+          end
+
           @scheme = Elasticsearch::API::Auth.scheme(effective).downcase
           if cloud_id = effective[:cloud_id]?
             @host, @port = Elasticsearch::API::Auth.parse_cloud_id(cloud_id.to_s)

@@ -387,8 +387,10 @@ module Elasticsearch
           end
         end
 
-        # Path segments of APIs whose bodies can carry credentials
-        SENSITIVE_SEGMENTS = {"_security", "_inference", "_snapshot", "_reindex", "_watcher", "reload_secure_settings"}
+        # Path segments of APIs whose bodies can carry credentials. Extend this list whenever
+        # a credential-bearing API is added.
+        SENSITIVE_SEGMENTS = {"_security", "_inference", "_snapshot", "_reindex", "_watcher",
+                              "_connector", "_logstash", "reload_secure_settings"}
 
         ACTIONS_DIR = "#{File.dirname(__DIR__)}/actions/"
         HELPERS_DIR = "#{File.dirname(File.dirname(__DIR__))}/helpers/"
@@ -407,12 +409,13 @@ module Elasticsearch
           event = Elasticsearch::RequestEvent.new(endpoint, method, target.partition('?')[0])
           hook = @settings[:instrumentation]?.as?(Elasticsearch::Instrumentation)
           trace_body("request", event.path, body)
-          run_hook { hook.try &.before_request(event) }
+          run_hook(hook, "before_request", &.before_request(event))
           started = monotonic_now
           begin
             yield event
           rescue ex
-            event.error = ex
+            # A HEAD 404 is the normal "does not exist" answer of the `exists` APIs
+            event.error = ex unless method == "HEAD" && ex.is_a?(Elasticsearch::NotFoundError)
             raise ex
           ensure
             duration = event.duration = monotonic_now - started
@@ -420,7 +423,7 @@ module Elasticsearch
               outcome = event.status || event.error.try(&.class)
               "#{method} #{event.path} #{outcome} #{duration.total_milliseconds.round(1)}ms"
             end
-            run_hook { hook.try &.after_request(event) }
+            run_hook(hook, "after_request", &.after_request(event))
           end
         end
 
@@ -433,10 +436,10 @@ module Elasticsearch
           {% end %}
         end
 
-        private def run_hook(&)
-          yield
+        private def run_hook(hook : Elasticsearch::Instrumentation?, name : String, &)
+          yield hook if hook
         rescue ex
-          Elasticsearch::Log.warn { "Instrumentation hook failed: #{ex.class}" }
+          Elasticsearch::Log.warn { "Instrumentation hook failed: #{hook.class}##{name} raised #{ex.class}" }
         end
 
         # Bodies are only logged at `trace`. Headers are never logged.
@@ -444,7 +447,14 @@ module Elasticsearch
           return if body.nil? || body.empty?
           Elasticsearch::Log.trace do
             sensitive = path.split('/').any? { |segment| SENSITIVE_SEGMENTS.includes?(segment) }
-            "#{kind} body: #{sensitive ? "[REDACTED]" : body}"
+            text = if sensitive
+                     "[REDACTED]"
+                   elsif body.valid_encoding?
+                     body
+                   else
+                     "[#{body.bytesize} bytes]"
+                   end
+            "#{kind} body: #{text}"
           end
         end
 

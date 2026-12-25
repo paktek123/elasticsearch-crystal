@@ -41,7 +41,7 @@ module Elasticsearch
         ]
         Utils.__validate_and_extract_params arguments, valid_params
 
-        index arguments, "create"
+        __index_response(arguments, "create").body
       end
     end
   end

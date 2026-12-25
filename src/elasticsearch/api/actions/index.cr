@@ -53,8 +53,8 @@ module Elasticsearch
       #
       # @see http://elasticsearch.org/guide/reference/api/index_/
       #
-      def index(arguments = {} of Symbol => String, endpoint : String = "index")
-        __index_response(arguments, endpoint).body
+      def index(arguments = {} of Symbol => String)
+        __index_response(arguments).body
       end
 
       # Same as `index`, but returns the full `Response` (status, headers, body, warnings).

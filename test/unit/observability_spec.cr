@@ -22,6 +22,12 @@ private class Failing < Elasticsearch::Instrumentation
   end
 end
 
+private class FailingBefore < Elasticsearch::Instrumentation
+  def before_request(event : Elasticsearch::RequestEvent) : Nil
+    raise "hook bug"
+  end
+end
+
 # Yields a client of a local server that answers every request with `status`.
 private def with_client(hook : Elasticsearch::Instrumentation, status = 200, &)
   server = HTTP::Server.new do |context|
@@ -66,6 +72,27 @@ describe "observability" do
     end
   end
 
+  it "redacts bodies of the connector and Logstash APIs" do
+    with_client(Recording.new) do |client|
+      {"_connector/x/_configuration", "_logstash/pipeline/p"}.each do |path|
+        Log.capture("elasticsearch") do |logs|
+          client.perform_request("PUT", path, {} of String => String, {"values" => {"password" => "hunter2"}})
+          logs.check(:trace, "request body: [REDACTED]")
+          logs.next(:trace, "response body: [REDACTED]")
+        end
+      end
+    end
+  end
+
+  it "logs only the size of a body that is not valid UTF-8" do
+    with_client(Recording.new) do |client|
+      Log.capture("elasticsearch") do |logs|
+        client.perform_request("POST", "i/_bulk", {} of String => String, String.new(Bytes[0xff, 0xfe]), ndjson: true)
+        logs.check(:trace, "request body: [2 bytes]")
+      end
+    end
+  end
+
   it "calls the hooks with the API name of the action" do
     hook = Recording.new
     with_client(hook) do |client|
@@ -97,7 +124,42 @@ describe "observability" do
     hook.events.each(&.error.should(be_a(Elasticsearch::NotFoundError)))
   end
 
-  it "reports connection errors without a status" do
+  it "does not report a HEAD 404 as an error" do
+    hook = Recording.new
+    with_client(hook, status: 404) do |client|
+      client.indices.exists({:index => "i"}).should be_false
+      expect_raises(Elasticsearch::NotFoundError) { client.perform_request("HEAD", "i") { } }
+    end
+    hook.events.map { |e| {e.method, e.status, e.error} }.should eq [{"HEAD", 404, nil}, {"HEAD", 404, nil}]
+  end
+
+  it "reports an ignored status without an error" do
+    hook = Recording.new
+    with_client(hook, status: 404) do |client|
+      client.perform_request("GET", "i", {"ignore" => "404"})
+    end
+    hook.events.map { |e| {e.status, e.error} }.should eq [{404, nil}]
+  end
+
+  it "reports a successful streamed request without logging its response body" do
+    hook = Recording.new
+    with_client(hook) do |client|
+      Log.capture("elasticsearch") do |logs|
+        client.perform_request("GET", "i/_search") { |response| response.body_io.gets_to_end }
+        logs.check(:debug, /^GET \/i\/_search 200 /)
+        logs.empty
+      end
+    end
+    hook.events.map { |e| {e.status, e.error} }.should eq [{200, nil}]
+  end
+
+  it "rejects an :instrumentation setting that is not an Instrumentation" do
+    expect_raises(ArgumentError, ":instrumentation must be an Elasticsearch::Instrumentation, got String") do
+      Elasticsearch::API::Client.new({:instrumentation => "nope"})
+    end
+  end
+
+  it "does not fail the request when a hook raises" do
     hook = Recording.new
     server = TCPServer.new("127.0.0.1", 0)
     port = server.local_address.port
@@ -112,10 +174,12 @@ describe "observability" do
   end
 
   it "does not fail the request when a hook raises" do
-    with_client(Failing.new) do |client|
-      Log.capture("elasticsearch") do |logs|
-        client.info
-        logs.check(:warn, "Instrumentation hook failed: Exception")
+    { {Failing.new, "after_request"}, {FailingBefore.new, "before_request"} }.each do |hook, name|
+      with_client(hook) do |client|
+        Log.capture("elasticsearch") do |logs|
+          client.info
+          logs.check(:warn, "Instrumentation hook failed: #{hook.class}##{name} raised Exception")
+        end
       end
     end
   end

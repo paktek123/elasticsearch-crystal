@@ -113,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `ignore` option now works on every action that forwards its arguments as params, and is no longer sent to Elasticsearch as a query parameter.
 
 ### Changed
+- Overrides of `perform_request` must accept `endpoint:` (or `**options`); otherwise `index`, `create` and the inference actions do not call them. (#67)
 - CI: added Dependabot to keep GitHub Actions pins up to date, checked weekly, with all updates grouped into one pull request. (#188)
 - API coverage report: private, feature-flagged and serverless-only endpoints are no longer counted as missing and are listed in a separate section; missing experimental and deprecated endpoints are marked, and the summary table has a "Missing (stable)" column. (#174)
 - The API coverage report no longer lists common query parameters as missing from the client, or client-only options as query parameters. (#219)

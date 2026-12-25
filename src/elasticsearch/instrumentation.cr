@@ -12,7 +12,8 @@ module Elasticsearch
     property status : Int32?
     # Time spent on the request; nil in `before_request`.
     property duration : Time::Span?
-    # The exception the request raised, if any.
+    # The exception the request raised, if any. Stays nil for a `HEAD` request answered
+    # with 404, which the `exists` APIs report as `false`.
     property error : Exception?
 
     def initialize(@endpoint_name, @method, @path)
