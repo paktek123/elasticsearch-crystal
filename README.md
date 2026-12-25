@@ -440,7 +440,8 @@ search.to_json # the request body as a String
   match, or what its `boost` applies to.
 - Calling `query`, `filter` or `exclude` again ANDs with what is there; `sort` replaces the earlier sort.
 - Objects are immutable: every method returns a new one, so a base search can be shared and reused.
-- Field names and values are JSON encoded, never spliced into the query. Some queries, such as `wildcard`,
+- Field names and values are JSON encoded, never spliced into the query. `match`, `match_phrase`, `term`,
+  `prefix` and `wildcard` raise `ArgumentError` for an object value, which would be read as query options. Some queries, such as `wildcard`,
   still give characters like `*` and `?` in the value their usual meaning.
 
 Approximate kNN search (Elasticsearch 8.4+) can be combined with a query:

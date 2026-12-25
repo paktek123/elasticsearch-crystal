@@ -280,9 +280,11 @@ module Elasticsearch
       end
 
       # `{type: {field: value}}`, or `{type: {field: {key: value, ...options}}}` with options.
+      # An object value is rejected: in the short form it would be read as the options.
       private def field_query(type : String, field, key : String, value, options : NamedTuple) : Query
         extra = DSL.object(options)
         body = DSL.json(value)
+        raise ArgumentError.new("The value of a '#{type}' query must not be an object") if body.as_h?
         body = JSON::Any.new({key => body}.merge(extra)) unless extra.empty?
         Query.new(type, {field.to_s => body})
       end

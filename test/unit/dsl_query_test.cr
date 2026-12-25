@@ -105,6 +105,17 @@ describe Elasticsearch::DSL::Q do
     query.to_h.size.should eq 1
   end
 
+  it "rejects an object as the value of a field query" do
+    # e.g. unconverted request input, which would otherwise set query options
+    value = JSON.parse(%({"query":"","zero_terms_query":"all"}))
+    expect_raises(ArgumentError) { Q.match("f", value) }
+    expect_raises(ArgumentError) { Q.match_phrase("f", value) }
+    expect_raises(ArgumentError) { Q.term("f", {value: "x"}) }
+    expect_raises(ArgumentError) { Q.prefix("f", {"value" => ""}) }
+    expect_raises(ArgumentError) { Q.wildcard("f", value, boost: 2) }
+    render Q.match("f", JSON.parse(%("text"))), %({"match":{"f":"text"}})
+  end
+
   it "combines with &" do
     render A_ & B_, %({"bool":{"must":[#{TA},#{TB}]}})
     render A_ & B_ & C_, %({"bool":{"must":[#{TA},#{TB},#{TC}]}})
