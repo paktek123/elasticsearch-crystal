@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Native user APIs: `security.put_user`, `get_user`, `delete_user`, `enable_user`, `disable_user` and `change_password` (Elasticsearch 7.17, 8.x and 9.x). (#201)
 - `Elasticsearch::Helpers.each_hit` iterates over every hit of a search with a point in time and `search_after` (Elasticsearch 7.12+), as a block or a lazy `Iterator(JSON::Any)`, and `Elasticsearch::Helpers.scan` does the same with a scroll, raising `Elasticsearch::Helpers::ScanError` if a shard fails. (#50)
 - `:compression` setting (default `false`): gzip request bodies, including bulk NDJSON, and send them with `Content-Encoding: gzip`. Gzip responses are already requested and decompressed by Crystal's `HTTP::Client`, with or without it. (#45)
 - `snapshot.clone`, `snapshot.cleanup_repository`, `snapshot.repository_analyze` and `snapshot.repository_verify_integrity` (9.x only, technical preview). `snapshot.get` accepts `after`, `from_sort_value`, `offset`, `order`, `size`, `slm_policy_filter`, `sort`, `state` (9.1+), `index_names`, `index_details`, `include_repository` and `verbose`. (#57)

@@ -144,6 +144,13 @@ module Elasticsearch
       end
     end
 
+    class FakeSecurityClient < Elasticsearch::API::Security::SecurityClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder : Recorder)
+      end
+    end
+
     class FakeSQLClient < Elasticsearch::API::SQL::SQLClient
       include FakeTransport
 
@@ -229,6 +236,10 @@ module Elasticsearch
 
       def indices
         @fake_indices ||= FakeIndicesClient.new(@settings, recorder)
+      end
+
+      def security
+        @fake_security ||= FakeSecurityClient.new(@settings, recorder)
       end
 
       def sql

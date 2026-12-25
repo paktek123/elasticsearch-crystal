@@ -256,6 +256,20 @@ Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`).
 
 The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
 
+### Security native users
+
+```
+# Requires a security-enabled cluster; passwords travel in the body, so use https
+client.security.put_user({:username => "jdoe", :body => {"password" => ENV["ES_USER_PASSWORD"], "roles" => ["monitoring_user"]}})
+client.security.get_user({:username => "jdoe"}) # omit :username to list every user
+client.security.disable_user({:username => "jdoe"})
+client.security.enable_user({:username => "jdoe"})
+client.security.change_password({:username => "jdoe", :body => {"password" => ENV["ES_NEW_PASSWORD"]}})
+client.security.delete_user({:username => "jdoe"})
+```
+
+`change_password` without `:username` changes the password of the authenticated user. `put_user`, `delete_user` and `change_password` accept `:refresh`. The specification also lists it for `enable_user` and `disable_user`, but Elasticsearch rejects it there with a 400 error, so leave it out. `get_user` accepts `:with_profile_uid` (Elasticsearch 8.5+).
+
 For more example see under the `test` folder
 
 ## Vector search
