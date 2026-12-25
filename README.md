@@ -468,7 +468,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`cat`, `cluster`, `connector`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
 
 ### Graph and text structure
 
@@ -493,6 +493,21 @@ and `put_node` does not stop the node.
 client.shutdown.put_node({:node_id => node_id, :body => {"type" => "restart", "reason" => "upgrade"}})
 client.shutdown.get_node({:node_id => node_id})
 client.shutdown.delete_node({:node_id => node_id}) # records are never removed automatically
+```
+
+### Connectors
+
+`client.connector` (Elasticsearch 8.12+; beta, `check_in` and `last_sync` experimental) has `put`, `post`, `get`,
+`list`, `delete`, `check_in` and `last_sync`. `last_sync` is meant for connector services (private in the
+Elasticsearch specification). On 9.x `delete` only marks the connector as deleted unless `:hard` is `true`;
+on 8.x it always deletes permanently. `:hard` and `:include_deleted` are 9.0+.
+
+```
+client.connector.put({:connector_id => "my-connector", :body => {"index_name" => "search-docs", "service_type" => "google_drive"}})
+client.connector.get({:connector_id => "my-connector"})
+client.connector.list({:service_type => ["google_drive"], :size => 10})
+client.connector.check_in({:connector_id => "my-connector"})
+client.connector.delete({:connector_id => "my-connector", :delete_sync_jobs => true})
 ```
 
 ### Synonym sets

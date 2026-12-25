@@ -88,6 +88,13 @@ module Elasticsearch
       end
     end
 
+    class FakeConnectorClient < Elasticsearch::API::Connector::ConnectorClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeEsqlClient < Elasticsearch::API::Esql::EsqlClient
       include FakeTransport
 
@@ -311,6 +318,10 @@ module Elasticsearch
 
       def cluster
         @fake_cluster ||= FakeClusterClient.new(@settings, recorder)
+      end
+
+      def connector
+        @fake_connector ||= FakeConnectorClient.new(@settings, recorder)
       end
 
       def encryption
