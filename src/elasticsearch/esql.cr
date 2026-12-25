@@ -158,7 +158,7 @@ module Elasticsearch
       # :ditto:
       def sort(columns : Enumerable) : Query
         terms = columns.map do |term|
-          match = term.to_s.match!(/\A(.*?)((?: +(?:asc|desc))?(?: +nulls +(?:first|last))?)\z/im)
+          match = term.to_s.match(/\A(.*?)((?: +(?:asc|desc))?(?: +nulls +(?:first|last))?)\z/im).not_nil!
           "#{ESQL.identifier(match[1])}#{match[2]}"
         end
         list("SORT", terms)
