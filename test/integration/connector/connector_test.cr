@@ -1,7 +1,7 @@
 require "../../spec_helper"
 
 # Connector APIs work with a basic license, so this runs on the default CI cluster.
-# Connectors live in a system index that wipe_cluster keeps: delete them here.
+# Connectors live in a hidden index that wipe_cluster keeps: clean them up here.
 describe "Connector" do
   client = Elasticsearch::Test.client
   id = "es-crystal-connector"
@@ -21,6 +21,12 @@ describe "Connector" do
       end
       created.clear
     end
+  end
+
+  # The first write creates a hidden index and alias that the wipe keeps, and that
+  # other specs would see in `cat.indices` and `cat.aliases`.
+  after_all do
+    client.indices.delete({:index => ".elastic-connectors-v1", :ignore => 404})
   end
 
   it "creates, gets, lists, checks in, updates and deletes a connector" do
