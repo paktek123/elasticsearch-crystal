@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Observability: each request is logged to the `elasticsearch` `Log` source (`debug`: method, path, status, duration; `trace`: bodies, redacted for credential-bearing APIs; headers are never logged), and the `:instrumentation` setting takes an `Elasticsearch::Instrumentation` called before and after each request with the API name, such as `indices.create`. `perform_request` accepts `endpoint:`. (#67)
 - `ingest.processor_grok`, `ingest.geo_ip_stats` (Elasticsearch 7.13+) and a `simulate` namespace with `simulate.ingest` (Elasticsearch 8.12+). (#72)
 - `cat.component_templates`, `cat.transforms`, `cat.ml_jobs`, `cat.ml_datafeeds`, `cat.ml_data_frame_analytics` and `cat.ml_trained_models` (Elasticsearch 8.x and 9.x). The ML ones need machine learning to be enabled and licensed on the cluster, depending on the API. (#71)
 - `security.put_role`, `get_role`, `delete_role`, `put_role_mapping`, `get_role_mapping`, `delete_role_mapping`, `has_privileges`, `get_user_privileges` and `get_builtin_privileges`. `get_role` accepts `include_implicit` (Elasticsearch 9.5+). (#202)
@@ -112,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `ignore` option now works on every action that forwards its arguments as params, and is no longer sent to Elasticsearch as a query parameter.
 
 ### Changed
+- Overrides of `perform_request` must accept `endpoint:` (or `**options`); otherwise `index`, `create` and the inference actions do not call them. (#67)
 - CI: added Dependabot to keep GitHub Actions pins up to date, checked weekly, with all updates grouped into one pull request. (#188)
 - API coverage report: private, feature-flagged and serverless-only endpoints are no longer counted as missing and are listed in a separate section; missing experimental and deprecated endpoints are marked, and the summary table has a "Missing (stable)" column. (#174)
 - The API coverage report no longer lists common query parameters as missing from the client, or client-only options as query parameters. (#219)

@@ -2,6 +2,7 @@ require "compress/gzip"
 require "http/client"
 require "json"
 require "../../errors"
+require "../../instrumentation"
 require "../../transport/pool"
 require "../../transport/stream_body"
 require "../auth"
@@ -101,7 +102,7 @@ module Elasticsearch
 
       alias JsonResponse = Response
 
-      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String))
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Elasticsearch::Instrumentation)
 
       class Client
         @product_verified = false
@@ -319,21 +320,27 @@ module Elasticsearch
           end
         end
 
-        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
-          target, request_headers, send_body, request_timeout, ignore = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
+        # `endpoint` is the API name reported to logs and `:instrumentation`. It defaults
+        # to the name of the calling action, taken from `caller_path`.
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil, caller_path : String = __FILE__)
+          target, request_headers, wire_body, request_timeout, ignore, send_body = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
 
-          response = exchange(method.to_s, target, request_headers, send_body, request_timeout)
+          instrument(endpoint || endpoint_name(caller_path), method.to_s, target, send_body) do |event|
+            response = exchange(method.to_s, target, request_headers, wire_body, request_timeout)
+            event.status = response.status_code
+            trace_body("response", event.path, response.body)
 
-          verify_product(response)
+            verify_product(response)
 
-          final_response = Client.parse_response(response, method)
-          log_warnings(final_response.warnings)
+            final_response = Client.parse_response(response, method)
+            log_warnings(final_response.warnings)
 
-          raise_on_error(final_response, ignore)
+            raise_on_error(final_response, ignore)
 
-          final_response
-        rescue e : IO::Error | OpenSSL::SSL::Error
-          raise transport_error(e)
+            final_response
+          rescue e : IO::Error | OpenSSL::SSL::Error
+            raise transport_error(e)
+          end
         end
 
         # Streaming form: yields the `HTTP::Client::Response` before its body has been
@@ -347,31 +354,108 @@ module Elasticsearch
         #
         # The connection is held until the block ends. It goes back to the pool if the body
         # was read to the end, and is closed otherwise.
-        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, &)
-          target, request_headers, send_body, request_timeout, ignore = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
-          from_block = false
+        def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil, caller_path : String = __FILE__, &)
+          target, request_headers, wire_body, request_timeout, ignore, send_body = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
 
-          exchange_stream(method.to_s, target, request_headers, send_body, request_timeout) do |response|
-            verify_product(response)
-            log_warnings(Response.parse_warnings(response.headers.get?("Warning")))
+          instrument(endpoint || endpoint_name(caller_path), method.to_s, target, send_body) do |event|
+            from_block = false
+            begin
+              exchange_stream(method.to_s, target, request_headers, wire_body, request_timeout) do |response|
+                event.status = response.status_code
+                verify_product(response)
+                log_warnings(Response.parse_warnings(response.headers.get?("Warning")))
 
-            if response.status_code >= 400
-              error = HTTP::Client::Response.new(response.status, response.body_io?.try(&.gets_to_end), response.headers)
-              raise_on_error(Client.parse_response(error, method), ignore)
-              nil
-            else
-              begin
-                yield response
-              rescue ex
-                from_block = true
-                raise ex
+                if response.status_code >= 400
+                  error = HTTP::Client::Response.new(response.status, response.body_io?.try(&.gets_to_end), response.headers)
+                  trace_body("response", event.path, error.body?)
+                  raise_on_error(Client.parse_response(error, method), ignore)
+                  nil
+                else
+                  begin
+                    yield response
+                  rescue ex
+                    from_block = true
+                    raise ex
+                  end
+                end
               end
+            rescue e : IO::Error | OpenSSL::SSL::Error
+              # The caller's own exceptions pass through untouched
+              raise e if from_block
+              raise transport_error(e)
             end
           end
-        rescue e : IO::Error | OpenSSL::SSL::Error
-          # The caller's own exceptions pass through untouched
-          raise e if from_block
-          raise transport_error(e)
+        end
+
+        # Path segments of APIs whose bodies can carry credentials. Extend this list whenever
+        # a credential-bearing API is added.
+        SENSITIVE_SEGMENTS = {"_security", "_inference", "_snapshot", "_reindex", "_watcher",
+                              "_connector", "_logstash", "reload_secure_settings"}
+
+        ACTIONS_DIR = "#{File.dirname(__DIR__)}/actions/"
+        HELPERS_DIR = "#{File.dirname(File.dirname(__DIR__))}/helpers/"
+
+        # Each action has its own file named after its API: `actions/indices/create.cr`
+        # is `indices.create`. Returns nil for callers outside this library.
+        private def endpoint_name(caller_path : String) : String?
+          {ACTIONS_DIR, HELPERS_DIR}.each do |dir|
+            return caller_path.lchop(dir).rchop(".cr").tr("/", ".") if caller_path.starts_with?(dir)
+          end
+          nil
+        end
+
+        # Emits the log lines and `:instrumentation` hooks around one request.
+        private def instrument(endpoint : String?, method : String, target : String, body : String?, &)
+          event = Elasticsearch::RequestEvent.new(endpoint, method, target.partition('?')[0])
+          hook = @settings[:instrumentation]?.as?(Elasticsearch::Instrumentation)
+          trace_body("request", event.path, body)
+          run_hook(hook, "before_request", &.before_request(event))
+          started = monotonic_now
+          begin
+            yield event
+          rescue ex
+            # A HEAD 404 is the normal "does not exist" answer of the `exists` APIs
+            event.error = ex unless method == "HEAD" && ex.is_a?(Elasticsearch::NotFoundError)
+            raise ex
+          ensure
+            duration = event.duration = monotonic_now - started
+            Elasticsearch::Log.debug do
+              outcome = event.status || event.error.try(&.class)
+              "#{method} #{event.path} #{outcome} #{duration.total_milliseconds.round(1)}ms"
+            end
+            run_hook(hook, "after_request", &.after_request(event))
+          end
+        end
+
+        # Time.monotonic is deprecated since Crystal 1.19 in favour of Time.instant.
+        private def monotonic_now
+          {% if compare_versions(Crystal::VERSION, "1.19.0") >= 0 %}
+            Time.instant
+          {% else %}
+            Time.monotonic
+          {% end %}
+        end
+
+        private def run_hook(hook : Elasticsearch::Instrumentation?, name : String, &)
+          yield hook if hook
+        rescue ex
+          Elasticsearch::Log.warn { "Instrumentation hook failed: #{hook.class}##{name} raised #{ex.class}" }
+        end
+
+        # Bodies are only logged at `trace`. Headers are never logged.
+        private def trace_body(kind : String, path : String, body : String?) : Nil
+          return if body.nil? || body.empty?
+          Elasticsearch::Log.trace do
+            sensitive = path.split('/').any? { |segment| SENSITIVE_SEGMENTS.includes?(segment) }
+            text = if sensitive
+                     "[REDACTED]"
+                   elsif body.valid_encoding?
+                     body
+                   else
+                     "[#{body.bytesize} bytes]"
+                   end
+            "#{kind} body: #{text}"
+          end
         end
 
         # Builds what both forms of `perform_request` send.
@@ -438,7 +522,7 @@ module Elasticsearch
             wire_body = compress_body(send_body)
           end
 
-          {target, request_headers, wire_body, request_timeout, ignore}
+          {target, request_headers, wire_body, request_timeout, ignore, send_body}
         end
 
         # The `:compression` setting (default false): gzip request bodies. Raises

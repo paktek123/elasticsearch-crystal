@@ -687,6 +687,63 @@ result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_r
 client.esql.async_query_delete({:id => id})
 ```
 
+## Observability
+
+Requests are logged to the `elasticsearch` source of Crystal's `Log`:
+
+```crystal
+require "log"
+
+Log.setup("elasticsearch", :debug) # GET /test_index/_search 200 3.2ms
+# Log.setup("elasticsearch", :trace) also logs request and response bodies
+```
+
+Query strings and headers (including `Authorization`) are never logged. At `trace`, bodies are
+logged as sent and received, so they can contain your documents; bodies of the `_security`,
+`_inference`, `_snapshot`, `_reindex`, `_watcher`, `_connector` and `_logstash` APIs and
+`reload_secure_settings` are redacted, and a body that is not valid UTF-8 is logged as
+`[N bytes]`. Bodies of successful streamed responses are not logged.
+
+For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same
+`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`),
+so an OpenTelemetry span can be opened in one and closed in the other:
+
+```crystal
+class RequestMetrics < Elasticsearch::Instrumentation
+  def after_request(event : Elasticsearch::RequestEvent) : Nil
+    puts "#{event.endpoint_name} #{event.status} #{event.duration}"
+  end
+end
+
+client = Elasticsearch::API::Client.new({:instrumentation => RequestMetrics.new})
+client.indices.exists({:index => "test_index"}) # indices.exists 200 00:00:00.003...
+```
+
+`RequestEvent` has no slot for your own data. To carry a value such as a span from
+`before_request` to `after_request`, keep it in the hook, keyed by the event, behind a `Mutex`
+because requests run in concurrent fibers:
+
+```crystal
+class RequestTimer < Elasticsearch::Instrumentation
+  @started = {} of Elasticsearch::RequestEvent => Time
+  @lock = Mutex.new
+
+  def before_request(event : Elasticsearch::RequestEvent) : Nil
+    @lock.synchronize { @started[event] = Time.utc }
+  end
+
+  def after_request(event : Elasticsearch::RequestEvent) : Nil
+    if started = @lock.synchronize { @started.delete(event) }
+      puts "#{event.endpoint_name} started at #{started}"
+    end
+  end
+end
+```
+
+`endpoint_name` is the API name from the Elasticsearch specification. One event covers a request
+including its connection retry, and for the block form of `perform_request` it includes the time
+spent in the block.
+
 ## Custom headers and X-Opaque-Id
 
 Every request sends `Content-Type: application/json`, `User-Agent: elasticsearch-crystal/<VERSION> (Crystal <Crystal::VERSION>)` and `x-elastic-client-meta: es=<VERSION>,cr=<Crystal::VERSION>,t=<VERSION>`.
