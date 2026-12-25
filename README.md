@@ -45,6 +45,14 @@ client.cat.component_templates({:name => "logs*", :v => true})
 client.cat.transforms({:format => "json"})
 client.cat.ml_trained_models({:h => "id,heap_size,operations"})
 
+# true/false: does the document have a `_source`?
+client.exists_source({:index => "test_index", :id => "1"})
+# circuit breaker statistics (9.3+)
+client.cat.circuit_breaker({:circuit_breaker_patterns => "parent", :v => true})
+# repositories metering (7.16+, experimental)
+client.nodes.get_repositories_metering_info({:node_id => "_all"})
+client.nodes.clear_repositories_metering_archive({:node_id => "_all", :max_archive_version => 5})
+
 # resize and block APIs (split/clone need the source index to be write-blocked)
 client.indices.add_block({:index => "test_index", :block => "write"})
 client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
@@ -434,7 +442,19 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot`, `ssl`, `synonyms`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`.
+
+### Node shutdown
+
+`client.shutdown` (Elasticsearch 7.13+) has `put_node`, `get_node` and `delete_node`. Elasticsearch documents these APIs as
+meant for Elastic's orchestration products, and may require operator privileges. They take node IDs, not names or `_local`,
+and `put_node` does not stop the node.
+
+```
+client.shutdown.put_node({:node_id => node_id, :body => {"type" => "restart", "reason" => "upgrade"}})
+client.shutdown.get_node({:node_id => node_id})
+client.shutdown.delete_node({:node_id => node_id}) # records are never removed automatically
+```
 
 ### Synonym sets
 
@@ -563,6 +583,18 @@ client.snapshot.repository_analyze({:repository => "backups", :blob_count => 10,
 client.snapshot.repository_verify_integrity({:repository => "backups"})
 ```
 
+### Searchable snapshots
+
+`client.searchable_snapshots` has `mount`, `stats`, `cache_stats` and `clear_cache`. They need an
+Enterprise or trial license.
+
+```
+client.searchable_snapshots.mount({:repository => "backups", :snapshot => "snap1", :storage => "full_copy",
+                                   :wait_for_completion => true, :body => {"index" => "my_index"}})
+client.searchable_snapshots.stats({:index => "my_index"})
+client.searchable_snapshots.clear_cache({:index => "my_index"})
+```
+
 ### EQL (Event Query Language)
 
 Supported on Elasticsearch 8.19.x and 9.x.
@@ -628,6 +660,22 @@ client.terms_enum({:index => "myindex", :body => {"field" => "tags", "string" =>
 
 # Cluster health report (ES 8.7+)
 client.health_report({:feature => "disk", :verbose => false})
+
+# Ranking evaluation
+client.rank_eval({:index => "myindex", :body => {
+  "requests" => [{"id" => "q1", "request" => {"query" => {"match" => {"title" => "foo"}}},
+                  "ratings" => [{"_index" => "myindex", "_id" => "1", "rating" => 1}]}],
+  "metric" => {"precision" => {"k" => 10}}
+}})
+
+# Vector tile of a geo_point or geo_shape field: binary, returned as a raw String
+tile = client.search_mvt({:index => "museums", :field => "location", :zoom => 13, :x => 4207, :y => 2692}).as(String)
+File.write("tile.mvt", tile.to_slice)
+
+# Painless: run a script (experimental), list script contexts and languages
+client.scripts_painless_execute({:body => {"script" => {"source" => "1 + 1"}}})
+client.get_script_context
+client.get_script_languages
 ```
 
 ## Authentication

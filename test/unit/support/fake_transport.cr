@@ -172,6 +172,13 @@ module Elasticsearch
       end
     end
 
+    class FakeSearchableSnapshotsClient < Elasticsearch::API::SearchableSnapshots::SearchableSnapshotsClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeQueryRulesClient < Elasticsearch::API::QueryRules::QueryRulesClient
       include FakeTransport
 
@@ -215,6 +222,13 @@ module Elasticsearch
     end
 
     class FakeNodesClient < Elasticsearch::API::Nodes::NodesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeShutdownClient < Elasticsearch::API::Shutdown::ShutdownClient
       include FakeTransport
 
       def initialize(@settings, @recorder)
@@ -331,6 +345,10 @@ module Elasticsearch
         @fake_search_application ||= FakeSearchApplicationClient.new(@settings, recorder)
       end
 
+      def searchable_snapshots
+        @fake_searchable_snapshots ||= FakeSearchableSnapshotsClient.new(@settings, recorder)
+      end
+
       def query_rules
         @fake_query_rules ||= FakeQueryRulesClient.new(@settings, recorder)
       end
@@ -373,6 +391,10 @@ module Elasticsearch
 
       def nodes
         @fake_nodes ||= FakeNodesClient.new(@settings, recorder)
+      end
+
+      def shutdown
+        @fake_shutdown ||= FakeShutdownClient.new(@settings, recorder)
       end
 
       def simulate
