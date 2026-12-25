@@ -64,6 +64,28 @@ describe "Autoscaling (fake transport)" do
     expect_raises(ArgumentError) { client.autoscaling.delete_autoscaling_policy({:name => ".."}) }
   end
 
+  it "delete_autoscaling_policy rejects wildcards, lists, _all and blank names" do
+    ["*", "p*", "p1,p2", "_all", "  "].each do |name|
+      expect_raises(ArgumentError) { client.autoscaling.delete_autoscaling_policy({:name => name}) }
+    end
+    client.recorder.requests.empty?.should be_true
+  end
+
+  it "rejects a nil :body for put_autoscaling_policy and a nil :name" do
+    expect_raises(ArgumentError) { client.autoscaling.put_autoscaling_policy({:name => "p1", :body => nil}) }
+    expect_raises(ArgumentError) { client.autoscaling.put_autoscaling_policy({:name => nil, :body => "{}"}) }
+    expect_raises(ArgumentError) { client.autoscaling.get_autoscaling_policy({:name => nil}) }
+    expect_raises(ArgumentError) { client.autoscaling.delete_autoscaling_policy({:name => nil}) }
+    client.recorder.requests.empty?.should be_true
+  end
+
+  it "accepts a Symbol policy name" do
+    client.autoscaling.put_autoscaling_policy({:name => :p1, :body => "{}"})
+    client.autoscaling.get_autoscaling_policy({:name => :p1})
+    client.autoscaling.delete_autoscaling_policy({:name => :p1})
+    client.recorder.requests.map(&.path).should eq ["_autoscaling/policy/p1"] * 3
+  end
+
   it "does not modify the caller's arguments" do
     args = {:name => "p1", :body => "{}", :master_timeout => "1s"}
     original = args.dup

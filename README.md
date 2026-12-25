@@ -440,7 +440,7 @@ Besides the top-level document and search actions, the following namespaces are 
 
 `client.autoscaling` (Elasticsearch 7.11+) has `put_autoscaling_policy`, `get_autoscaling_policy`,
 `delete_autoscaling_policy` and `get_autoscaling_capacity`. These APIs are intended for Elastic Cloud/ECK
-(and ECE); direct use is not supported by Elastic. They need a trial or paid license.
+(and ECE); direct use is not supported by Elastic. They need a trial or Enterprise license.
 
 ```
 client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})

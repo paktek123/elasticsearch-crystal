@@ -13,7 +13,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/deploy-manage/autoscaling
         #
         def put_autoscaling_policy(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:name) || !arguments.has_key?(:body)
+          if !arguments.has_key?(:name) || arguments[:body]?.nil?
             raise ArgumentError.new("Required argument 'name' or 'body' missing")
           end
           valid_params = [:master_timeout, :timeout]
@@ -23,7 +23,7 @@ module Elasticsearch
           body = arguments.delete(:body)
 
           method = "PUT"
-          path = Utils.__pathify("_autoscaling", "policy", Utils.__path_segment(name.as?(String), "name"))
+          path = Utils.__pathify("_autoscaling", "policy", Utils.__path_segment(name, "name"))
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           perform_request(method, path, params, body).body

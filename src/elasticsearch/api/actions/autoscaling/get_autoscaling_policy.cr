@@ -20,7 +20,7 @@ module Elasticsearch
           name = arguments.delete(:name)
 
           method = "GET"
-          path = Utils.__pathify("_autoscaling", "policy", Utils.__path_segment(name.as?(String), "name"))
+          path = Utils.__pathify("_autoscaling", "policy", Utils.__path_segment(name, "name"))
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

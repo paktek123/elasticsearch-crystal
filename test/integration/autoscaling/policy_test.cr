@@ -5,7 +5,7 @@ describe "Autoscaling: policies" do
   name = "es_crystal_test_autoscaling_policy"
 
   # Autoscaling is not covered by the basic license, so this only runs against a cluster
-  # that is known to have a trial or paid license.
+  # that is known to have a trial or Enterprise license.
   if ENV["ES_TEST_TRIAL"]? == "1"
     it "puts, gets and deletes a policy and gets the capacity" do
       policy = {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}
@@ -20,6 +20,6 @@ describe "Autoscaling: policies" do
       end
     end
   else
-    pending "puts, gets and deletes a policy (needs a trial or paid license; set ES_TEST_TRIAL=1)" { }
+    pending "puts, gets and deletes a policy (needs a trial or Enterprise license; set ES_TEST_TRIAL=1)" { }
   end
 end

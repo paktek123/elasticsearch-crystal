@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- `autoscaling` namespace with `autoscaling.put_autoscaling_policy`, `get_autoscaling_policy`, `delete_autoscaling_policy` and `get_autoscaling_capacity` (Elasticsearch 7.11+). Designed for use by Elastic Cloud, ECE and ECK; needs a trial or paid license. (#127)
+- `autoscaling` namespace with `autoscaling.put_autoscaling_policy`, `get_autoscaling_policy`, `delete_autoscaling_policy` and `get_autoscaling_capacity` (Elasticsearch 7.11+). Designed for use by Elastic Cloud, ECE and ECK; needs a trial or Enterprise license. (#127)
 - `rank_eval`, `search_mvt` (returns the binary vector tile as a raw `String`, not parsed), `scripts_painless_execute` (experimental), `get_script_context` and `get_script_languages`. (#82)
 - `shutdown` namespace with `shutdown.put_node`, `get_node` and `delete_node` for node shutdown preparation (Elasticsearch 7.13+; operator privileges may be required). (#93)
 - `ml.start_trained_model_deployment`, `stop_trained_model_deployment`, `update_trained_model_deployment`, `clear_trained_model_deployment_cache` and `infer_trained_model` (Elasticsearch 8.x and 9.x). Deployments need a trial or platinum license or higher. (#214)
