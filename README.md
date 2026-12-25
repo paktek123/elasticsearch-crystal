@@ -462,6 +462,20 @@ result.success_count
 
 `_id` and routing are preserved (`preserve_routing: false` drops routing). Mappings and settings are
 not copied, so create the target index first. Documents without `_source` raise `ArgumentError`.
+Vector fields (`dense_vector` and others) are copied, although Elasticsearch 9.2+ leaves them out of
+`_source` by default: `reindex` reads the source cluster's version with `client.info` and, from 9.1 or
+on serverless, sends `_source.exclude_vectors: false`. If `info` does not tell the version (an API key
+without the `monitor` cluster privilege gets 403), the option is sent and, when the server rejects it
+as unknown, the search is repeated without it. The stored embeddings of `semantic_text` fields
+(`_inference_fields`) are not copied: the target runs inference again, as `_reindex` does by default,
+so it may use another inference endpoint. Indices in the legacy `semantic_text` format keep the
+embeddings inside the field itself, so those are copied as they are.
+
+With several source indices, documents that share an `_id` overwrite each other under the default
+`op_type`, and `success_count` counts each of them. Documents pass through `JSON::Any`, so an
+`unsigned_long` above the `Int64` maximum raises `JSON::ParseException` and stops the copy, and
+decimals beyond `Float64` precision are rounded.
+
 Options: `chunk_size` (500), `scroll` (`"5m"`), `op_type` (`"index"` overwrites; `"create"` reports
 existing ids as 409 errors, and is required for data streams), `raise_on_error` (true) and
 `max_retries` (0, for 429 rejections).

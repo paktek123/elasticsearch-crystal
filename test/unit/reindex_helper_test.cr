@@ -32,14 +32,34 @@ private def items(*statuses : Int32) : String
   {"items" => statuses.to_a.map { |s| {"index" => {"status" => s}} }}.to_json
 end
 
-private def source_with(*pages : String) : ReindexClient
+private def info(number = "9.5.0", build_flavor = "default") : String
+  {"version" => {"number" => number, "build_flavor" => build_flavor}}.to_json
+end
+
+# A client that has `info` queued as the answer to the version check.
+private def source_client(answer : String | Exception = info) : ReindexClient
   client = ReindexClient.new
+  client.replies << answer
+  client
+end
+
+private def source_with(*pages : String) : ReindexClient
+  client = source_client
   pages.each { |page| client.replies << page }
   client.replies << hits_page([] of String) << "{}"
   client
 end
 
-private SOURCE_CALLS = ["GET src/_search", "POST _search/scroll", "DELETE _search/scroll"]
+private def rejection(reason : String) : Elasticsearch::BadRequestError
+  body = JSON.parse({"error" => {"type" => "parsing_exception", "reason" => reason}}.to_json)
+  Elasticsearch::BadRequestError.new(400, body, "parsing_exception", reason)
+end
+
+private def search_body(client : ReindexClient, i = 1)
+  JSON.parse(client.recorder.requests[i].body.not_nil!)
+end
+
+private SOURCE_CALLS = ["GET ", "GET src/_search", "POST _search/scroll", "DELETE _search/scroll"]
 
 describe "Elasticsearch::Helpers.reindex" do
   it "reads from one client and writes to the other, keeping _id and routing" do
@@ -53,9 +73,9 @@ describe "Elasticsearch::Helpers.reindex" do
     result.success_count.should eq 2
     result.errors.should be_empty
     source.calls.should eq SOURCE_CALLS
-    source.recorder.requests[0].params["scroll"].should eq "5m"
-    source.recorder.requests[0].params["size"].should eq "500"
-    JSON.parse(source.recorder.requests[0].body.not_nil!)["query"].should eq JSON.parse(query.to_json)
+    source.recorder.requests[1].params["scroll"].should eq "5m"
+    source.recorder.requests[1].params["size"].should eq "500"
+    search_body(source)["query"].should eq JSON.parse(query.to_json)
     query.should eq({"term" => {"a" => "b"}})
     target.calls.should eq ["POST dst/_bulk"]
     target.lines(0).should eq [
@@ -65,7 +85,7 @@ describe "Elasticsearch::Helpers.reindex" do
   end
 
   it "uses one client by default, with op_type create and without routing" do
-    client = ReindexClient.new
+    client = source_client
     client.replies << hits_page(["1"], routing: "r") << hits_page([] of String) << "{}" << items(201)
     indices = ["src"]
 
@@ -74,13 +94,13 @@ describe "Elasticsearch::Helpers.reindex" do
 
     indices.should eq ["src"]
     client.calls.should eq SOURCE_CALLS + ["POST dst/_bulk"]
-    client.recorder.requests[0].params["size"].should eq "10000"
-    client.recorder.requests[0].params["scroll"].should eq "1m"
-    client.lines(3)[0].should eq JSON.parse(%({"create":{"_id":"1"}}))
+    client.recorder.requests[1].params["size"].should eq "10000"
+    client.recorder.requests[1].params["scroll"].should eq "1m"
+    client.lines(4)[0].should eq JSON.parse(%({"create":{"_id":"1"}}))
   end
 
   it "raises BulkIndexError on the first failed chunk and clears the scroll" do
-    source = ReindexClient.new
+    source = source_client
     source.replies << hits_page(["1", "2"]) << "{}"
     target = ReindexClient.new
     target.replies << items(409)
@@ -89,7 +109,7 @@ describe "Elasticsearch::Helpers.reindex" do
       Elasticsearch::Helpers.reindex(source, "src", "dst", target_client: target, chunk_size: 1)
     end
     error.errors.size.should eq 1
-    source.calls.should eq ["GET src/_search", "DELETE _search/scroll"]
+    source.calls.should eq ["GET ", "GET src/_search", "DELETE _search/scroll"]
     target.calls.size.should eq 1
   end
 
@@ -107,7 +127,7 @@ describe "Elasticsearch::Helpers.reindex" do
   end
 
   it "clears the scroll when the bulk request fails" do
-    source = ReindexClient.new
+    source = source_client
     source.replies << hits_page(["1", "2"]) << "{}"
     target = ReindexClient.new
     target.replies << Elasticsearch::ConnectionError.new("target down")
@@ -115,17 +135,17 @@ describe "Elasticsearch::Helpers.reindex" do
     expect_raises(Elasticsearch::ConnectionError, "target down") do
       Elasticsearch::Helpers.reindex(source, "src", "dst", target_client: target, chunk_size: 1)
     end
-    source.calls.should eq ["GET src/_search", "DELETE _search/scroll"]
+    source.calls.should eq ["GET ", "GET src/_search", "DELETE _search/scroll"]
   end
 
   it "raises for a hit without _source and clears the scroll" do
-    client = ReindexClient.new
+    client = source_client
     client.replies << %({"_scroll_id":"s1","hits":{"hits":[{"_id":"1"}]}}) << "{}"
 
     expect_raises(ArgumentError, "without _source") do
       Elasticsearch::Helpers.reindex(client, "src", "dst")
     end
-    client.calls.should eq ["GET src/_search", "DELETE _search/scroll"]
+    client.calls.should eq ["GET ", "GET src/_search", "DELETE _search/scroll"]
   end
 
   it "rejects invalid arguments without a request" do
@@ -135,5 +155,73 @@ describe "Elasticsearch::Helpers.reindex" do
     expect_raises(ArgumentError, "target_index") { Elasticsearch::Helpers.reindex(client, "src", " ") }
     expect_raises(ArgumentError, "at least one index") { Elasticsearch::Helpers.reindex(client, "", "dst") }
     client.calls.should be_empty
+  end
+
+  [{"9.1.0", "default"}, {"9.6.0-SNAPSHOT", "default"}, {"10.0.0", "default"}, {"8.11.0", "serverless"}].each do |(number, flavor)|
+    it "asks for vectors and drops _inference_fields on #{number} (#{flavor})" do
+      client = source_client(info(number, flavor))
+      client.replies << %({"hits":{"hits":[{"_id":"1","_source":{"v":[1.5],"_inference_fields":{}}}]}}) << items(201)
+
+      Elasticsearch::Helpers.reindex(client, "src", "dst")
+
+      search_body(client)["_source"].should eq JSON.parse(%({"exclude_vectors":false}))
+      client.lines(2)[1].should eq JSON.parse(%({"v":[1.5]}))
+    end
+  end
+
+  ["7.17.0", "8.19.0", "9.0.4"].each do |number|
+    it "sends no _source option to #{number}" do
+      client = source_client(info(number))
+      client.replies << hits_page([] of String) << "{}"
+
+      Elasticsearch::Helpers.reindex(client, "src", "dst")
+
+      search_body(client)["_source"]?.should be_nil
+    end
+  end
+
+  it "checks the version of the source cluster, not of the target" do
+    source = source_client(info("9.0.0"))
+    source.replies << hits_page(["1"]) << hits_page([] of String) << "{}"
+    target = ReindexClient.new
+    target.replies << items(201)
+
+    Elasticsearch::Helpers.reindex(source, "src", "dst", target_client: target)
+
+    search_body(source)["_source"]?.should be_nil
+    target.calls.should eq ["POST dst/_bulk"]
+  end
+
+  forbidden = Elasticsearch::AuthorizationError.new(403)
+  {"info is forbidden" => forbidden, "info has no version" => "{}"}.each do |name, answer|
+    it "asks for vectors when #{name}" do
+      client = source_client(answer)
+      client.replies << hits_page([] of String) << "{}"
+
+      Elasticsearch::Helpers.reindex(client, "src", "dst")
+
+      search_body(client)["_source"].should eq JSON.parse(%({"exclude_vectors":false}))
+    end
+  end
+
+  it "repeats the search without the option when an unknown version rejects it" do
+    client = source_client(forbidden)
+    client.replies << rejection("Unknown key for a VALUE_BOOLEAN in [exclude_vectors].")
+    client.replies << hits_page(["1"]) << hits_page([] of String) << "{}" << items(201)
+
+    Elasticsearch::Helpers.reindex(client, "src", "dst").success_count.should eq 1
+
+    search_body(client, 1)["_source"]?.should_not be_nil
+    search_body(client, 2)["_source"]?.should be_nil
+  end
+
+  it "does not repeat the search after another bad request" do
+    client = source_client(forbidden)
+    client.replies << rejection("failed to create query")
+
+    expect_raises(Elasticsearch::BadRequestError, "failed to create query") do
+      Elasticsearch::Helpers.reindex(client, "src", "dst")
+    end
+    client.calls.should eq ["GET ", "GET src/_search"]
   end
 end

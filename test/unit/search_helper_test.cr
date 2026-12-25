@@ -156,6 +156,17 @@ describe "Elasticsearch::Helpers.scan" do
     client.calls.should be_empty
   end
 
+  it "sends _source only when given" do
+    client = ScriptedSearchClient.new
+    client.reply(page([] of Int32))
+    client.reply(page([] of Int32))
+    Elasticsearch::Helpers.scan(client, index: "a") { }
+    Elasticsearch::Helpers.scan(client, index: "a", _source: false) { }
+
+    client.sent(0).as_h.has_key?("_source").should be_false
+    client.sent(1)["_source"].should eq false
+  end
+
   it "drops empty index names" do
     client = ScriptedSearchClient.new
     client.reply(page([] of Int32))

@@ -111,15 +111,16 @@ module Elasticsearch
 
     # Scroll-based alternative to `each_hit`, for clusters or cases where a point in time
     # cannot be used. Yields every hit in `_doc` order and always clears the scroll.
+    # `_source` is sent as the `_source` option of the search body, e.g. `false`, a list
+    # of fields or `{"excludes" => ["a"]}`; nothing is sent when it is nil.
     # Raises `ArgumentError` when `index` names no index, and `ScanError` when a shard fails.
     def self.scan(client : Elasticsearch::API::Client, index : String | Array(String), query = nil,
-                  size : Int32 = 1000, scroll : String = "1m", & : JSON::Any ->) : Nil
+                  size : Int32 = 1000, scroll : String = "1m", *, _source = nil, & : JSON::Any ->) : Nil
       raise ArgumentError.new("Argument 'size' must be positive") unless size > 0
       body = {"sort" => JSON.parse(%(["_doc"]))}
       body["query"] = JSON.parse(query.to_json) unless query.nil?
-      # Without a name the search would run against every index.
-      names = (index.is_a?(Array) ? index : [index]).flat_map(&.split(',')).reject(&.empty?)
-      raise ArgumentError.new("Required argument 'index' must name at least one index") if names.empty?
+      body["_source"] = JSON.parse(_source.to_json) unless _source.nil?
+      names = index_names(index)
       scroll_id = nil
       begin
         response = client.search({:index => names.join(","), :scroll => scroll, :size => size,
@@ -145,6 +146,14 @@ module Elasticsearch
           end
         end
       end
+    end
+
+    # :nodoc:
+    # The names in `index`. Without a name a search would run against every index.
+    def self.index_names(index : String | Array(String)) : Array(String)
+      names = (index.is_a?(Array) ? index : [index]).flat_map(&.split(',')).reject(&.empty?)
+      raise ArgumentError.new("Required argument 'index' must name at least one index") if names.empty?
+      names
     end
   end
 end
