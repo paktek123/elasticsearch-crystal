@@ -3,6 +3,7 @@ require "json"
 
 require "./api/namespace/common"
 require "./api/utils"
+require "./esql"
 require "./helpers/bulk"
 require "./helpers/esql"
 require "./helpers/reindex"
