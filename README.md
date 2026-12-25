@@ -45,6 +45,14 @@ client.cat.component_templates({:name => "logs*", :v => true})
 client.cat.transforms({:format => "json"})
 client.cat.ml_trained_models({:h => "id,heap_size,operations"})
 
+# true/false: does the document have a `_source`?
+client.exists_source({:index => "test_index", :id => "1"})
+# circuit breaker statistics (9.3+)
+client.cat.circuit_breaker({:circuit_breaker_patterns => "parent", :v => true})
+# repositories metering (7.16+, experimental)
+client.nodes.get_repositories_metering_info({:node_id => "_all"})
+client.nodes.clear_repositories_metering_archive({:node_id => "_all", :max_archive_version => 5})
+
 # resize and block APIs (split/clone need the source index to be write-blocked)
 client.indices.add_block({:index => "test_index", :block => "write"})
 client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
@@ -434,7 +442,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `dangling_indices`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`.
+`cat`, `cluster`, `dangling_indices`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`.
 
 ### Dangling indices and cluster resolution
 
@@ -569,6 +577,18 @@ client.snapshot.cleanup_repository({:repository => "backups"})
 client.snapshot.repository_analyze({:repository => "backups", :blob_count => 10, :max_blob_size => "1mb", :timeout => "120s"})
 # Elasticsearch 9.x only (technical preview)
 client.snapshot.repository_verify_integrity({:repository => "backups"})
+```
+
+### Searchable snapshots
+
+`client.searchable_snapshots` has `mount`, `stats`, `cache_stats` and `clear_cache`. They need an
+Enterprise or trial license.
+
+```
+client.searchable_snapshots.mount({:repository => "backups", :snapshot => "snap1", :storage => "full_copy",
+                                   :wait_for_completion => true, :body => {"index" => "my_index"}})
+client.searchable_snapshots.stats({:index => "my_index"})
+client.searchable_snapshots.clear_cache({:index => "my_index"})
 ```
 
 ### EQL (Event Query Language)

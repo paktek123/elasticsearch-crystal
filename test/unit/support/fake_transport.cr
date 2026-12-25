@@ -179,6 +179,13 @@ module Elasticsearch
       end
     end
 
+    class FakeSearchableSnapshotsClient < Elasticsearch::API::SearchableSnapshots::SearchableSnapshotsClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeQueryRulesClient < Elasticsearch::API::QueryRules::QueryRulesClient
       include FakeTransport
 
@@ -333,6 +340,10 @@ module Elasticsearch
 
       def search_application
         @fake_search_application ||= FakeSearchApplicationClient.new(@settings, recorder)
+      end
+
+      def searchable_snapshots
+        @fake_searchable_snapshots ||= FakeSearchableSnapshotsClient.new(@settings, recorder)
       end
 
       def query_rules
