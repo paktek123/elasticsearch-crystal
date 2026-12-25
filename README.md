@@ -442,7 +442,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots` (needs an Enterprise or trial license), `simulate`, `snapshot`, `synonyms`, `tasks`.
 
 ### Node shutdown
 
@@ -564,6 +564,18 @@ client.snapshot.cleanup_repository({:repository => "backups"})
 client.snapshot.repository_analyze({:repository => "backups", :blob_count => 10, :max_blob_size => "1mb", :timeout => "120s"})
 # Elasticsearch 9.x only (technical preview)
 client.snapshot.repository_verify_integrity({:repository => "backups"})
+```
+
+### Searchable snapshots
+
+`client.searchable_snapshots` has `mount`, `stats`, `cache_stats` and `clear_cache`. They need an
+Enterprise or trial license.
+
+```
+client.searchable_snapshots.mount({:repository => "backups", :snapshot => "snap1", :storage => "full_copy",
+                                   :wait_for_completion => true, :body => {"index" => "my_index"}})
+client.searchable_snapshots.stats({:index => "my_index"})
+client.searchable_snapshots.clear_cache({:index => "my_index"})
 ```
 
 ### EQL (Event Query Language)
