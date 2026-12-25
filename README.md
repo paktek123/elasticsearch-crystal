@@ -244,6 +244,23 @@ client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {
 Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental).
 `put` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
 Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
+### Trained model deployments (ELSER)
+
+Deployments need a trial or platinum license (or higher) and a machine learning node.
+
+```
+# download ELSER, then wait until `fully_defined` is true
+client.ml.put_trained_model({:model_id => ".elser_model_2", :body => {"input" => {"field_names" => ["text_field"]}}})
+client.ml.get_trained_models({:model_id => ".elser_model_2", :include => "definition_status"})
+
+client.ml.start_trained_model_deployment({:model_id => ".elser_model_2", :deployment_id => "my-elser", :wait_for => "started"})
+client.ml.infer_trained_model({:model_id => "my-elser", :body => {"docs" => [{"text_field" => "hello world"}]}})
+
+client.ml.update_trained_model_deployment({:model_id => "my-elser", :body => {"number_of_allocations" => 2}})
+client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
+client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
+```
+
 ### Security API keys
 
 ```
