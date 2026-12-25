@@ -17,7 +17,7 @@ module Elasticsearch
 
         it "puts, queries, gets and deletes a view" do
           skip_unless_es(">= 9.4")
-          subject.index({:index => "esql_view_source", :id => "1", :refresh => true, :body => {"n" => 7}})
+          subject.index({:index => "esql_view_source", :type => "_doc", :id => "1", :refresh => true, :body => {"n" => 7}})
 
           put = subject.esql.put_view({:name => "esql_test_view", :body => {"query" => "FROM esql_view_source | KEEP n"}}).as(JSON::Any)
           put["acknowledged"].as_bool.should be_true
