@@ -39,6 +39,12 @@ client.reindex_rethrottle({:task_id => "node:123", :requests_per_second => "-1"}
 
 client.cat.indices({:format => "json"}).as(JSON::Any)
 
+# component templates, transforms and ML tables (ml_jobs, ml_datafeeds,
+# ml_data_frame_analytics, ml_trained_models)
+client.cat.component_templates({:name => "logs*", :v => true})
+client.cat.transforms({:format => "json"})
+client.cat.ml_trained_models({:h => "id,heap_size,operations"})
+
 # resize and block APIs (split/clone need the source index to be write-blocked)
 client.indices.add_block({:index => "test_index", :block => "write"})
 client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
@@ -378,7 +384,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `simulate`, `snapshot`, `tasks`.
 
 ### Encryption (experimental, destructive)
 
@@ -389,6 +395,19 @@ can no longer be accessed. The client raises `ArgumentError`, without sending a 
 
 ```
 client.encryption.reset({:accept_data_loss => true}) # POST /_encryption/_reset
+```
+
+### Ingest and simulate
+
+`client.ingest.processor_grok` lists the built-in grok patterns and `client.ingest.geo_ip_stats` returns GeoIP
+download statistics. `client.simulate.ingest` (Elasticsearch 8.12+) runs pipelines against sample documents without
+indexing them; `:index`, `:pipeline` and `:merge_type` are optional.
+
+```
+client.simulate.ingest({:pipeline => "my-pipeline", :body => {
+  "docs"                   => [{"_index" => "my_index", "_source" => {"a" => "b"}}],
+  "pipeline_substitutions" => {"my-pipeline" => {"processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}},
+}})
 ```
 
 ### Snapshot and restore
