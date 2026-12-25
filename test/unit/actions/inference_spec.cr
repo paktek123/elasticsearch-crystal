@@ -63,6 +63,26 @@ describe "Inference request construction (fake transport)" do
     client.recorder.last.path.should eq "_inference/completion/my-id"
   end
 
+  it "performs embedding inference with a timeout and body" do
+    body = {"input" => ["a", "b"], "input_type" => "search", "task_settings" => {"k" => "v"}}
+    client.inference.embedding({:inference_id => "my/id", :body => body, :timeout => "10s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_inference/embedding/my%2Fid"
+    r.params.should eq({"timeout" => "10s"})
+    r.body.should eq body.to_json
+  end
+
+  it "requires inference_id and body for embedding" do
+    expect_raises(ArgumentError, "Required argument 'inference_id' missing") do
+      client.inference.embedding({:body => {"input" => "a"}})
+    end
+    expect_raises(ArgumentError, "Required argument 'body' missing") do
+      client.inference.embedding({:inference_id => "my-id"})
+    end
+    client.recorder.requests.should be_empty
+  end
+
   it "lists the endpoints of a task type with _all, not as an inference ID" do
     client.inference.get({:task_type => "sparse_embedding"})
     client.recorder.last.path.should eq "_inference/sparse_embedding/_all"
