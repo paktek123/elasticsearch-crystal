@@ -254,9 +254,17 @@ module Elasticsearch
         # With the `:compatibility_version` setting, `Accept` is the versioned JSON vendor
         # media type and `Content-Type` (only when a body is actually sent, on any method)
         # is the versioned JSON, or NDJSON for `ndjson` requests, vendor media type.
+        #
+        # With `:server_mode => :serverless` the `elastic-api-version` header is added,
+        # the media types are the plain ones and `:compatibility_version` is not applied.
         def build_headers(headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, has_body : Bool = true, ndjson : Bool = false) : HTTP::Headers
           result = HTTP::Headers.new
-          compat_version = @settings[:compatibility_version]?
+          serverless = config.serverless?
+          compat_version = @settings[:compatibility_version]? unless serverless
+          if serverless
+            result["elastic-api-version"] = ::SERVERLESS_API_VERSION
+            result["Accept"] = "application/json"
+          end
           if compat_version
             kind = ndjson ? "x-ndjson" : "json"
             result["Accept"] = "application/vnd.elasticsearch+json; compatible-with=#{compat_version}"
@@ -525,8 +533,9 @@ module Elasticsearch
           {target, request_headers, wire_body, request_timeout, ignore, send_body}
         end
 
-        # The `:compression` setting (default false): gzip request bodies. Raises
-        # `ArgumentError` unless it is true, false, "true", "false" or nil.
+        # The `:compression` setting: gzip request bodies. When unset or nil it is false,
+        # or true with `:server_mode => :serverless`. Raises `ArgumentError` unless it
+        # is true, false, "true", "false" or nil.
         #
         # Responses need no handling here. No `Accept-Encoding` header is set on purpose:
         # `HTTP::Client` then sends `gzip, deflate` itself and decompresses the response,
@@ -534,8 +543,9 @@ module Elasticsearch
         # header is set explicitly.
         private def compression? : Bool
           case value = @settings[:compression]?
-          when true, "true"        then true
-          when false, "false", nil then false
+          when true, "true"   then true
+          when false, "false" then false
+          when nil            then config.serverless?
           else
             raise ArgumentError.new(":compression must be true or false, got #{value.inspect}")
           end

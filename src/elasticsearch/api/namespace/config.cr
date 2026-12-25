@@ -68,6 +68,7 @@ module Elasticsearch
       # * `:client_cert`, `:client_key` - paths to a PEM client certificate (chain) and
       #   its unencrypted private key, for mutual TLS. Set both or neither; requires `https`.
       # * `:allow_insecure_auth` - allow credentials over plain `http` (default `false`)
+      # * `:server_mode` - `:stack` (default) or `:serverless` for Elastic Cloud Serverless
       #
       # `:ca_file` is trusted in addition to the system CA store, it does not
       # replace it.
@@ -105,6 +106,7 @@ module Elasticsearch
         getter client_cert : String?
         getter client_key : String?
         getter? verify : Bool
+        getter? serverless : Bool
 
         @password : String?
         @ca_fingerprint : Bytes?
@@ -115,9 +117,15 @@ module Elasticsearch
         def self.normalize(hash : Hash(Symbol, _)) : Settings
           settings = Settings.new
           # Deep copy: nested values such as the `:headers` hash must not be shared with the caller.
+          # Symbol values (such as `:server_mode => :serverless`) are stored as Strings: settings
+          # are read as Strings, and `Settings` has no Symbol value type.
           hash.each do |key, value|
             # An instrumentation object is shared with the caller, not copied.
-            settings[key] = value.is_a?(Elasticsearch::Instrumentation) ? value : value.clone
+            settings[key] = case value
+                            when Elasticsearch::Instrumentation then value
+                            when Symbol                         then value.to_s
+                            else                                     value.clone
+                            end
           end
           settings
         end
@@ -175,6 +183,7 @@ module Elasticsearch
           @password = effective[:password]?.try(&.to_s)
           @ca_file = effective[:ca_file]?.try(&.to_s)
           @verify = bool_from(effective[:verify]?)
+          @serverless = serverless_from(effective[:server_mode]?)
           @ca_fingerprint = fingerprint_from(effective[:ca_fingerprint]?)
           if @ca_fingerprint && @scheme != "https"
             raise ArgumentError.new("`:ca_fingerprint` requires the https scheme")
@@ -361,6 +370,15 @@ module Elasticsearch
           when Int32  then value
           when String then value.to_i? || raise ArgumentError.new("Invalid port #{value.inspect}")
           else             nil
+          end
+        end
+
+        private def serverless_from(value) : Bool
+          case value
+          when Nil, "stack" then false
+          when "serverless" then true
+          else
+            raise ArgumentError.new(":server_mode must be :stack or :serverless, got #{value.inspect}")
           end
         end
 
