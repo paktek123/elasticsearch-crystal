@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `exists_source` (Elasticsearch 7.x, 8.x and 9.x), `cat.circuit_breaker` (Elasticsearch 9.3+), and `nodes.get_repositories_metering_info` and `nodes.clear_repositories_metering_archive` (Elasticsearch 7.16+, experimental). (#124)
 - `ml.start_trained_model_deployment`, `stop_trained_model_deployment`, `update_trained_model_deployment`, `clear_trained_model_deployment_cache` and `infer_trained_model` (Elasticsearch 8.x and 9.x). Deployments need a trial or platinum license or higher. (#214)
 - `:hosts` setting for multiple nodes (Elasticsearch 7.x, 8.x and 9.x): requests rotate round-robin over them, and a node that fails with a connection error or timeout is skipped for a capped exponential backoff (`:dead_node_backoff_factor`, `:max_dead_node_backoff`). Failed requests are not yet retried on another node. (#277)
 - `indices.get_data_stream_options`, `put_data_stream_options` and `delete_data_stream_options` (Elasticsearch 8.19+), `indices.get_data_stream_settings` and `put_data_stream_settings` (9.1+), `indices.get_data_stream_mappings` (9.1+) and `put_data_stream_mappings` (9.2+), and `indices.remove_block` (9.1+). (#92)
