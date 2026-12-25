@@ -468,7 +468,20 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots` (needs an Enterprise or trial license), `simulate`, `snapshot`, `synonyms`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+
+### Graph and text structure
+
+```
+# needs a Platinum or trial license
+client.graph.explore({:index => "clicks", :body => {"vertices" => [{"field" => "product"}]}})
+
+# a String body is sent unchanged, an Array as NDJSON
+client.text_structure.find_structure({:body => "name,age\nalice,30\nbob,41\n"})
+client.text_structure.find_field_structure({:index => "logs", :field => "message"})  # 8.15+
+client.text_structure.find_message_structure({:body => {"messages" => ["2024-01-01T10:00:00Z INFO up", "2024-01-01T10:00:01Z INFO ready"]}})  # 8.15+
+client.text_structure.test_grok_pattern({:body => {"grok_pattern" => "Hello %{WORD:name}", "text" => ["Hello world"]}})  # 8.13+
+```
 
 ### Node shutdown
 
