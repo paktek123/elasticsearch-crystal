@@ -235,6 +235,13 @@ module Elasticsearch
       end
     end
 
+    class FakeSynonymsClient < Elasticsearch::API::Synonyms::SynonymsClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeTasksClient < Elasticsearch::API::Tasks::TasksClient
       include FakeTransport
 
@@ -342,6 +349,10 @@ module Elasticsearch
 
       def snapshot
         @fake_snapshot ||= FakeSnapshotClient.new(@settings, recorder)
+      end
+
+      def synonyms
+        @fake_synonyms ||= FakeSynonymsClient.new(@settings, recorder)
       end
 
       def tasks
