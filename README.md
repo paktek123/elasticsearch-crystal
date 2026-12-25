@@ -419,7 +419,7 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", ref
 result = indexer.run(actions) # => BulkResult(success_count, errors)
 ```
 
-Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source). Actions are processed sequentially; there are no parallel workers.
+Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`. Actions are processed sequentially; there are no parallel workers.
 
 ## Iterating over all documents
 
@@ -447,6 +447,44 @@ Elasticsearch::Helpers.scan(client, index: "my_index") { |hit| puts hit["_id"] }
 
 `keep_alive` (and `scroll` for `scan`) only has to cover the time spent processing one page.
 
+## Reindexing documents
+
+`Elasticsearch::Helpers.reindex` copies documents through the client (scroll to read, bulk to write),
+optionally into another cluster with `target_client`. Unlike the `_reindex` API it needs no
+`reindex.remote.whitelist`. It works with Elasticsearch 7.x, 8.x and 9.x.
+
+```crystal
+result = Elasticsearch::Helpers.reindex(client, "my_index", "my_index_copy",
+  query: {"term" => {"status" => "published"}}, # a query clause; all documents when omitted
+  target_client: other_client)                  # omit to copy within the same cluster
+result.success_count
+```
+
+`_id` and routing are preserved (`preserve_routing: false` drops routing). Mappings and settings are
+not copied, so create the target index first. Documents without `_source` raise `ArgumentError`.
+Vector fields (`dense_vector` and others) are copied, although Elasticsearch 9.2+ leaves them out of
+`_source` by default: `reindex` reads the source cluster's version with `client.info` and, from 9.1 or
+on serverless, sends `_source.exclude_vectors: false`. If `info` does not tell the version (an API key
+without the `monitor` cluster privilege gets 403), the option is sent and, when the server rejects it
+as unknown, the search is repeated without it. The stored embeddings of `semantic_text` fields
+(`_inference_fields`) are not copied: the target runs inference again, as `_reindex` does by default,
+so it may use another inference endpoint. Indices in the legacy `semantic_text` format keep the
+embeddings inside the field itself, so those are copied as they are.
+
+With several source indices, documents that share an `_id` overwrite each other under the default
+`op_type`, and `success_count` counts each of them. Documents pass through `JSON::Any`, so an
+`unsigned_long` above the `Int64` maximum raises `JSON::ParseException` and stops the copy, and
+decimals beyond `Float64` precision are rounded.
+
+Options: `chunk_size` (500), `scroll` (`"5m"`), `op_type` (`"index"` overwrites; `"create"` reports
+existing ids as 409 errors, and is required for data streams), `raise_on_error` (true) and
+`max_retries` (0, for 429 rejections).
+
+Failures are handled as by the bulk helper: by default the first chunk with a failed item raises
+`BulkIndexError`; with `raise_on_error: false` the copy continues and failed items are in
+`result.errors`. Failed requests and shards always raise. The copy is not atomic, so documents
+written before a failure remain in the target. The scroll is cleared in every case.
+
 ## Common query parameters
 
 Every API accepts these arguments without raising `ArgumentError`:
@@ -468,7 +506,18 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling` (intended for Elastic Cloud/ECK), `cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+
+### Autoscaling
+
+`client.autoscaling` (Elasticsearch 7.11+) has `put_autoscaling_policy`, `get_autoscaling_policy`,
+`delete_autoscaling_policy` and `get_autoscaling_capacity`. These APIs are intended for Elastic Cloud/ECK
+(and ECE); direct use is not supported by Elastic. They need a trial or Enterprise license.
+
+```
+client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})
+client.autoscaling.get_autoscaling_capacity
+```
 
 ### Graph and text structure
 
