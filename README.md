@@ -256,6 +256,21 @@ Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`).
 
 The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
 
+### Security roles, role mappings and privileges
+
+```
+client.security.put_role({:name => "logs-reader", :body => {"indices" => [{"names" => ["logs-*"], "privileges" => ["read"]}]}})
+client.security.put_role_mapping({:name => "ops", :body => {"roles" => ["logs-reader"], "enabled" => true, "rules" => {"field" => {"username" => "jdoe"}}}})
+client.security.get_role({:name => "logs-reader"}) # omit :name to list all; same for get_role_mapping
+client.security.has_privileges({:body => {"cluster" => ["monitor"]}}) # :user checks a named user
+client.security.get_user_privileges
+client.security.get_builtin_privileges
+client.security.delete_role_mapping({:name => "ops"})
+client.security.delete_role({:name => "logs-reader"})
+```
+
+The `put_*` and `delete_*` calls accept `:refresh`. `get_role` accepts `:include_implicit` (Elasticsearch 9.5+; older versions reject it).
+
 ### Security native users
 
 ```
