@@ -17,6 +17,53 @@ describe "Security: tokens, service accounts and cross-cluster API keys" do
     expect_request(client, "DELETE", "_security/oauth2/token", %({"token":"t"}))
   end
 
+  it "rejects blank selectors when invalidating tokens" do
+    sent = client.recorder.requests.size
+    bodies = [
+      {"realm_name" => "native1", "username" => ""},
+      {"token" => "", "username" => "bob"},
+      {"refresh_token" => " ", "username" => "bob"},
+      {"realm_name" => nil, "username" => "bob"},
+      {:realm_name => "native1", :username => ""},
+      {realm_name: "native1", username: nil},
+      JSON.parse(%({"realm_name":"native1","username":""})),
+      JSON.parse(%({"token":null,"username":"bob"})),
+      JSON.parse("null"),
+      nil,
+    ]
+    bodies.each do |body|
+      expect_raises(ArgumentError) { client.security.invalidate_token({:body => body}) }
+    end
+    client.recorder.requests.size.should eq(sent)
+  end
+
+  it "sends non-blank selectors in any body type" do
+    expected = %({"realm_name":"native1","username":"bob"})
+    [
+      {:realm_name => "native1", :username => "bob"},
+      {realm_name: "native1", username: "bob"},
+      JSON.parse(expected),
+    ].each do |body|
+      client.security.invalidate_token({:body => body})
+      expect_request(client, "DELETE", "_security/oauth2/token", expected)
+    end
+  end
+
+  it "does not modify the caller's arguments when updating API keys" do
+    cross_cluster = {:id => "a", :body => {"k" => "v"}}
+    2.times do
+      client.security.update_cross_cluster_api_key(cross_cluster)
+      expect_request(client, "PUT", "_security/cross_cluster/api_key/a", %({"k":"v"}))
+    end
+    api_key = {:id => "a", :body => {"k" => "v"}}
+    2.times do
+      client.security.update_api_key(api_key)
+      expect_request(client, "PUT", "_security/api_key/a", %({"k":"v"}))
+    end
+    cross_cluster[:id].should eq("a")
+    api_key[:id].should eq("a")
+  end
+
   it "gets service accounts and credentials" do
     client.security.get_service_accounts
     expect_request(client, "GET", "_security/service")

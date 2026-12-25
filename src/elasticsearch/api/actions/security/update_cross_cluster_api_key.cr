@@ -15,7 +15,7 @@ module Elasticsearch
           end
           id = Utils.__path_segment(arguments[:id], "id")
           valid_params = [] of Symbol
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:id]
+          params = Utils.__validate_and_extract_params arguments.reject(:id), valid_params
 
           perform_request("PUT", "_security/cross_cluster/api_key/#{id}", params, arguments[:body]?).body
         end

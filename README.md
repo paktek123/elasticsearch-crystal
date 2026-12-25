@@ -301,7 +301,7 @@ api_key = ENV["ES_API_KEY"] # placeholder, never hardcode a real key
 
 Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`). `create_api_key` accepts `:refresh`; `update_api_key` takes no query parameters. `invalidate_api_key` does not raise on failure: check `invalidated_api_keys` and `error_count` in the response.
 
-The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
+Connect over `https` when using these APIs, as `create_api_key` returns secrets (`api_key` and `encoded`); see [Connecting to a secured cluster](#connecting-to-a-secured-cluster).
 
 ### Service account tokens
 
