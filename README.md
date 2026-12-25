@@ -744,6 +744,23 @@ client = Elasticsearch::API::Client.new({
 Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded.
 
 Supported with Elasticsearch 7.x (secured), 8.x and 9.x.
+
+## Connecting to Elastic Cloud Serverless
+
+Use your project's Elasticsearch endpoint URL and an [API key](#authentication), and set `:server_mode => :serverless`. Include port `443` in the URL: without a port the client uses `9200`.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :url         => ENV["ELASTICSEARCH_URL"], # e.g. https://my-project.es.us-east-1.aws.elastic.cloud:443
+  :api_key     => ENV["ELASTIC_API_KEY"],
+  :server_mode => :serverless,
+})
+```
+
+In serverless mode every request carries `elastic-api-version: 2023-10-31` and uses plain `application/json` / `application/x-ndjson` media types (`:compatibility_version` is not applied). Request bodies are gzip compressed unless you set `:compression => false`. The default `:server_mode` is `:stack`. Serverless does not offer every Elasticsearch API.
+
+Cat APIs return parsed JSON (`JSON::Any`), not a text table, in serverless mode unless `:format => "text"` is passed.
+
 ## ES|QL
 
 Run synchronous ES|QL queries (`POST /_query`, Elasticsearch 8.11+):
@@ -922,7 +939,7 @@ client = Elasticsearch::API::Client.new({
 
 ## Compression
 
-Set `:compression => true` (default `false`) to gzip request bodies, including bulk and msearch NDJSON, and send them with `Content-Encoding: gzip`. This saves bandwidth on large requests at the cost of some CPU. Any value other than `true`, `false`, `"true"`, `"false"` or `nil` raises `ArgumentError` on the first request.
+Set `:compression => true` (default `false`, `true` with `:server_mode => :serverless`) to gzip request bodies, including bulk and msearch NDJSON, and send them with `Content-Encoding: gzip`. This saves bandwidth on large requests at the cost of some CPU. Any value other than `true`, `false`, `"true"`, `"false"` or `nil` raises `ArgumentError` on the first request.
 
 ```crystal
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :compression => true})
