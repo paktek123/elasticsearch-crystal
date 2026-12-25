@@ -221,6 +221,13 @@ module Elasticsearch
       end
     end
 
+    class FakeWatcherClient < Elasticsearch::API::Watcher::WatcherClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeClient < Elasticsearch::API::Client
       include FakeTransport
 
@@ -313,6 +320,10 @@ module Elasticsearch
 
       def tasks
         @fake_tasks ||= FakeTasksClient.new(@settings, recorder)
+      end
+
+      def watcher
+        @fake_watcher ||= FakeWatcherClient.new(@settings, recorder)
       end
     end
   end

@@ -60,6 +60,7 @@ module Elasticsearch
       include Elasticsearch::API::Features
       include Elasticsearch::API::Esql
       include Elasticsearch::API::ML
+      include Elasticsearch::API::Watcher
 
       # Read-only copy of the settings with credentials redacted. The client reads
       # its settings once at construction, so changing them afterwards has no effect.
@@ -93,6 +94,7 @@ module Elasticsearch
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @watcher = Elasticsearch::API::Watcher::WatcherClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
 
@@ -120,6 +122,7 @@ module Elasticsearch
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @watcher = Elasticsearch::API::Watcher::WatcherClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
 
@@ -132,7 +135,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @security, @simulate, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
+        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @security, @simulate, @snapshot, @sql, @tasks, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -217,6 +220,10 @@ module Elasticsearch
 
       def tasks
         @tasks
+      end
+
+      def watcher
+        @watcher
       end
 
       def xpack

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `watcher` namespace with `watcher.put_watch`, `get_watch`, `delete_watch` and `execute_watch` (Elasticsearch 8.19 and 9.x). Watcher needs a trial or paid license. (#230)
 - `enrich` namespace with `enrich.put_policy`, `get_policy`, `delete_policy`, `execute_policy` and `stats` (Elasticsearch 7.5+). (#79)
 - `indices.disk_usage` and `indices.field_usage_stats` (Elasticsearch 7.15+, experimental), `indices.reload_search_analyzers` and `indices.downsample` (8.7+, time series indices). (#70)
 - Observability: each request is logged to the `elasticsearch` `Log` source (`debug`: method, path, status, duration; `trace`: bodies, redacted for credential-bearing APIs; headers are never logged), and the `:instrumentation` setting takes an `Elasticsearch::Instrumentation` called before and after each request with the API name, such as `indices.create`. `perform_request` accepts `endpoint:`. (#67)
