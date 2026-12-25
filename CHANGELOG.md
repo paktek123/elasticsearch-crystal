@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `watcher` namespace with `watcher.put_watch`, `get_watch`, `delete_watch` and `execute_watch` (Elasticsearch 8.19 and 9.x). Watcher needs a trial or paid license. (#230)
 - `ccr` namespace with the follower index APIs `ccr.follow`, `pause_follow`, `resume_follow`, `unfollow`, `follow_info`, `follow_stats` and `forget_follower`. Cross-cluster replication needs a suitable license and a remote cluster. (#229)
 - `:server_mode` setting (`:stack` by default, or `:serverless`) for Elastic Cloud Serverless. Serverless mode sends `elastic-api-version: 2023-10-31` and plain JSON/NDJSON media types (`:compatibility_version` is not applied), and turns `:compression` on unless it is set. Other values raise `ArgumentError`. In serverless mode cat APIs return parsed JSON unless `:format => "text"` is passed. (#136)
 - `synonyms` namespace with `synonyms.put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets` (Elasticsearch 8.10+). `put_synonym` accepts `refresh` (9.1+) and `append` (9.5+). (#210)
