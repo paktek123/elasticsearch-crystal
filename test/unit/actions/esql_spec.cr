@@ -83,6 +83,61 @@ describe "ES|QL (fake transport)" do
     end
   end
 
+  describe "esql views" do
+    it "PUTs the definition to _query/view/{name}" do
+      client.esql.put_view({:name => "a/b", :validate => true, :body => {"query" => "FROM i"}})
+      r = client.recorder.last
+      {r.method, r.path, r.body}.should eq({"PUT", "_query/view/a%2Fb", %({"query":"FROM i"})})
+      r.params.keys.map(&.to_s).should eq ["validate"]
+    end
+
+    it "builds the get and delete requests" do
+      client.esql.get_view
+      client.esql.get_view({:name => "v1"})
+      client.esql.get_view({:name => ["v1", "v/2"]})
+      client.esql.delete_view({:name => "v1,v2"})
+      requests = client.recorder.requests
+      requests.map(&.method).should eq ["GET", "GET", "GET", "DELETE"]
+      requests.map(&.path).should eq ["_query/view", "_query/view/v1", "_query/view/v1,v%2F2", "_query/view/v1,v2"]
+      requests.all?(&.params.empty?).should be_true
+    end
+
+    it "requires a usable name and body" do
+      expect_raises(ArgumentError, /name/) { client.esql.put_view({:body => {"query" => "FROM i"}}) }
+      expect_raises(ArgumentError, /body/) { client.esql.put_view({:name => "v"}) }
+      expect_raises(ArgumentError, /name/) { client.esql.get_view({:name => ""}) }
+      expect_raises(ArgumentError, /name/) { client.esql.delete_view }
+      expect_raises(ArgumentError, /name/) { client.esql.delete_view({:name => ""}) }
+      expect_raises(ArgumentError) { client.esql.delete_view({:name => ".."}) }
+      client.recorder.requests.should be_empty
+    end
+
+    it "rejects unknown params" do
+      expect_raises(ArgumentError) { client.esql.put_view({:name => "v", :bogus => "x", :body => {"query" => "FROM i"}}) }
+      expect_raises(ArgumentError) { client.esql.get_view({:bogus => "x"}) }
+      expect_raises(ArgumentError) { client.esql.delete_view({:name => "v", :bogus => "x"}) }
+    end
+  end
+
+  describe "esql running queries" do
+    it "builds the list and get requests" do
+      client.esql.list_queries
+      client.esql.get_query({:id => "node/1:23"})
+      requests = client.recorder.requests
+      requests.map(&.method).should eq ["GET", "GET"]
+      requests.map(&.path).should eq ["_query/queries", "_query/queries/node%2F1%3A23"]
+      requests.all?(&.params.empty?).should be_true
+    end
+
+    it "requires a usable id and rejects unknown params" do
+      expect_raises(ArgumentError, /id/) { client.esql.get_query }
+      expect_raises(ArgumentError, /id/) { client.esql.get_query({:id => ""}) }
+      expect_raises(ArgumentError) { client.esql.get_query({:id => "x", :bogus => "y"}) }
+      expect_raises(ArgumentError) { client.esql.list_queries({:bogus => "y"}) }
+      client.recorder.requests.should be_empty
+    end
+  end
+
   describe "esql.to_hashes" do
     it "turns columns and values into hashes" do
       response = JSON.parse(%({"columns":[{"name":"a","type":"long"},{"name":"b","type":"keyword"}],"values":[[1,"x"],[2,"y"]]}))
