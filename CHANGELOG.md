@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- `:server_mode` setting (`:stack` by default, or `:serverless`) for Elastic Cloud Serverless. Serverless mode sends `elastic-api-version: 2023-10-31` and plain JSON/NDJSON media types (`:compatibility_version` is not applied), and turns `:compression` on unless it is set. Other values raise `ArgumentError`. (#136)
+- `:server_mode` setting (`:stack` by default, or `:serverless`) for Elastic Cloud Serverless. Serverless mode sends `elastic-api-version: 2023-10-31` and plain JSON/NDJSON media types (`:compatibility_version` is not applied), and turns `:compression` on unless it is set. Other values raise `ArgumentError`. In serverless mode cat APIs return parsed JSON unless `:format => "text"` is passed. (#136)
 - `inference.put_region_policy`, `get_region_policy` and `delete_region_policy` (Elasticsearch 9.5+). `put_region_policy` requires a `body` and accepts `force`. (#177)
 - `knn_eval` to evaluate the recall and cost of approximate kNN search settings (Elasticsearch 9.6+, experimental; the field must use the `bbq_disk` index type). (#145)
 - `search_application` namespace with `put`, `get`, `delete`, `list`, `search` (Elasticsearch 8.8+ and 9.x, beta) and `render_query` (8.9+, experimental). Needs a Platinum or trial license. Behavioral analytics APIs are not included. (#81)

@@ -1,24 +1,20 @@
 require "../spec_helper_base"
-require "http/server"
+require "./support/recording_server"
 
 # Runs the block against a local server and returns the headers it received.
 private def recorded_headers(extra, &) : Array(HTTP::Headers)
   requests = [] of HTTP::Headers
-  server = HTTP::Server.new do |context|
-    requests << context.request.headers.dup
-    context.request.body.try &.gets_to_end # drain, so the connection can be reused
-    context.response.content_type = "application/json"
-    context.response.print "{}"
+  record = ->(headers : HTTP::Headers, _body : Bytes) do
+    requests << headers
+    nil
   end
-  address = server.bind_tcp "127.0.0.1", 0
-  spawn { server.listen }
-  Fiber.yield
-  client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => address.port}.merge(extra))
-  begin
-    yield client
-  ensure
-    client.close
-    server.close
+  RecordingServer.open(record) do |port|
+    client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port}.merge(extra))
+    begin
+      yield client
+    ensure
+      client.close
+    end
   end
   requests
 end

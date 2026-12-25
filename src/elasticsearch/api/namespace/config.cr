@@ -117,6 +117,8 @@ module Elasticsearch
         def self.normalize(hash : Hash(Symbol, _)) : Settings
           settings = Settings.new
           # Deep copy: nested values such as the `:headers` hash must not be shared with the caller.
+          # Symbol values (such as `:server_mode => :serverless`) are stored as Strings: settings
+          # are read as Strings, and `Settings` has no Symbol value type.
           hash.each do |key, value|
             # An instrumentation object is shared with the caller, not copied.
             settings[key] = case value

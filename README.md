@@ -734,6 +734,7 @@ client = Elasticsearch::API::Client.new({
 Passwords are never included in `inspect`/`to_s` output of the client or in exceptions raised by it. Note that a password embedded in `:url` must be URL-encoded.
 
 Supported with Elasticsearch 7.x (secured), 8.x and 9.x.
+
 ## Connecting to Elastic Cloud Serverless
 
 Use your project's Elasticsearch endpoint URL and an [API key](#authentication), and set `:server_mode => :serverless`. Include port `443` in the URL: without a port the client uses `9200`.
@@ -747,6 +748,8 @@ client = Elasticsearch::API::Client.new({
 ```
 
 In serverless mode every request carries `elastic-api-version: 2023-10-31` and uses plain `application/json` / `application/x-ndjson` media types (`:compatibility_version` is not applied). Request bodies are gzip compressed unless you set `:compression => false`. The default `:server_mode` is `:stack`. Serverless does not offer every Elasticsearch API.
+
+Cat APIs return parsed JSON (`JSON::Any`), not a text table, in serverless mode unless `:format => "text"` is passed.
 
 ## ES|QL
 
