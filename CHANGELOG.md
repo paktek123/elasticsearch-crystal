@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `indices.get_data_stream_options`, `put_data_stream_options` and `delete_data_stream_options` (Elasticsearch 8.19+), `indices.get_data_stream_settings` and `put_data_stream_settings` (9.1+), `indices.get_data_stream_mappings` (9.1+) and `put_data_stream_mappings` (9.2+), and `indices.remove_block` (9.1+). (#92)
 - `esql.put_view`, `get_view` and `delete_view` for ES|QL views (Elasticsearch 9.4+), and `esql.get_query` and `list_queries` for running queries (Elasticsearch 9.1+, experimental). `put_view` accepts `validate` (9.7+). (#91)
 - `watcher` namespace with `watcher.put_watch`, `get_watch`, `delete_watch` and `execute_watch` (Elasticsearch 8.19 and 9.x). Watcher needs a trial or paid license. (#230)
 - `ccr` namespace with the follower index APIs `ccr.follow`, `pause_follow`, `resume_follow`, `unfollow`, `follow_info`, `follow_stats` and `forget_follower`. Cross-cluster replication needs a suitable license and a remote cluster. (#229)
