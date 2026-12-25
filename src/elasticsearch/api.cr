@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `slm`, `snapshot`, `synonyms` and `tasks`
+    # `cat`, `ccr`, `cluster`, `dangling_indices`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `slm`, `snapshot`, `synonyms` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -41,6 +41,7 @@ module Elasticsearch
       include Elasticsearch::API::Actions
       include Elasticsearch::API::CCR
       include Elasticsearch::API::Cluster
+      include Elasticsearch::API::DanglingIndices
       include Elasticsearch::API::Nodes
       include Elasticsearch::API::Indices
       include Elasticsearch::API::Encryption
@@ -83,6 +84,7 @@ module Elasticsearch
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @ccr = Elasticsearch::API::CCR::CCRClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @dangling_indices = Elasticsearch::API::DanglingIndices::DanglingIndicesClient.new @settings
         @encryption = Elasticsearch::API::Encryption::EncryptionClient.new @settings
         @enrich = Elasticsearch::API::Enrich::EnrichClient.new @settings
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
@@ -117,6 +119,7 @@ module Elasticsearch
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @ccr = Elasticsearch::API::CCR::CCRClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
+        @dangling_indices = Elasticsearch::API::DanglingIndices::DanglingIndicesClient.new @settings
         @encryption = Elasticsearch::API::Encryption::EncryptionClient.new @settings
         @enrich = Elasticsearch::API::Enrich::EnrichClient.new @settings
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
@@ -153,7 +156,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @watcher, @xpack}.each &.close_pool
+        {@async_search, @cat, @ccr, @cluster, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -170,6 +173,10 @@ module Elasticsearch
 
       def cluster
         @cluster
+      end
+
+      def dangling_indices
+        @dangling_indices
       end
 
       def encryption
