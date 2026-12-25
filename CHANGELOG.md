@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `graph` namespace with `graph.explore` (needs a Platinum or trial license), and `text_structure` namespace with `find_structure`, `test_grok_pattern` (Elasticsearch 8.13+), `find_field_structure` and `find_message_structure` (8.15+). (#107)
+- `exists_source` (Elasticsearch 7.x, 8.x and 9.x), `cat.circuit_breaker` (Elasticsearch 9.3+), and `nodes.get_repositories_metering_info` and `nodes.clear_repositories_metering_archive` (Elasticsearch 7.16+, experimental). (#124)
+- `searchable_snapshots` namespace with `searchable_snapshots.mount`, `stats`, `cache_stats` and `clear_cache` (Elasticsearch 8.x and 9.x). Needs an Enterprise or trial license. (#97)
 - `rank_eval`, `search_mvt` (returns the binary vector tile as a raw `String`, not parsed), `scripts_painless_execute` (experimental), `get_script_context` and `get_script_languages`. (#82)
 - `shutdown` namespace with `shutdown.put_node`, `get_node` and `delete_node` for node shutdown preparation (Elasticsearch 7.13+; operator privileges may be required). (#93)
 - `ml.start_trained_model_deployment`, `stop_trained_model_deployment`, `update_trained_model_deployment`, `clear_trained_model_deployment_cache` and `infer_trained_model` (Elasticsearch 8.x and 9.x). Deployments need a trial or platinum license or higher. (#214)
