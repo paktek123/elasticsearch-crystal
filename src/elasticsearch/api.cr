@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot` and `tasks`
+    # `cat`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `slm`, `snapshot` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -49,6 +49,7 @@ module Elasticsearch
       include Elasticsearch::API::QueryRules
       include Elasticsearch::API::Security
       include Elasticsearch::API::Simulate
+      include Elasticsearch::API::SLM
       include Elasticsearch::API::Snapshot
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
@@ -95,6 +96,7 @@ module Elasticsearch
         @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
+        @slm = Elasticsearch::API::SLM::SLMClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
@@ -125,6 +127,7 @@ module Elasticsearch
         @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
+        @slm = Elasticsearch::API::SLM::SLMClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
@@ -141,7 +144,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @snapshot, @sql, @tasks, @watcher, @xpack}.each &.close_pool
+        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @tasks, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -222,6 +225,10 @@ module Elasticsearch
 
       def simulate
         @simulate
+      end
+
+      def slm
+        @slm
       end
 
       def snapshot
