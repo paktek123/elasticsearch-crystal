@@ -19,9 +19,9 @@ module Elasticsearch
               created["created"].as_bool.should be_true
               fetch.call["enabled"].as_bool.should be_true
 
-              client.security.disable_user(user.dup)
+              client.security.disable_user({:username => name})
               fetch.call["enabled"].as_bool.should be_false
-              client.security.enable_user(user.dup)
+              client.security.enable_user({:username => name})
               fetch.call["enabled"].as_bool.should be_true
 
               client.security.change_password({:username => name, :refresh => "true", :body => {"password" => Random::Secure.hex(16)}})

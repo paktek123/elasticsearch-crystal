@@ -4,6 +4,9 @@ module Elasticsearch
       module Actions
         # Disable a user
         #
+        # :refresh is in the API specification, but Elasticsearch (7.17 to 9.6) rejects it
+        # here with a 400 error, so leave it out.
+        #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/security-api-disable-user.html
         #
         def disable_user(arguments = {} of Symbol => String)

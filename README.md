@@ -268,7 +268,7 @@ client.security.change_password({:username => "jdoe", :body => {"password" => EN
 client.security.delete_user({:username => "jdoe"})
 ```
 
-`change_password` without `:username` changes the password of the authenticated user. All of these except `get_user` accept `:refresh`; `get_user` accepts `:with_profile_uid` (Elasticsearch 8.5+).
+`change_password` without `:username` changes the password of the authenticated user. `put_user`, `delete_user` and `change_password` accept `:refresh`. The specification also lists it for `enable_user` and `disable_user`, but Elasticsearch rejects it there with a 400 error, so leave it out. `get_user` accepts `:with_profile_uid` (Elasticsearch 8.5+).
 
 For more example see under the `test` folder
 
