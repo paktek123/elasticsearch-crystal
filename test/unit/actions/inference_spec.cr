@@ -92,4 +92,37 @@ describe "Inference request construction (fake transport)" do
     expect_raises(ArgumentError) { client.inference.update({:inference_id => "i"}) }
     expect_raises(ArgumentError) { client.inference.inference({:inference_id => "i"}) }
   end
+
+  it "puts the region policy with its body and no params" do
+    client.inference.put_region_policy({:body => {"region_policy" => {"a" => "b"}}})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_inference/_region_policy"
+    r.body.should eq %({"region_policy":{"a":"b"}})
+    r.params.should be_empty
+  end
+
+  it "sends force as true or false when putting the region policy" do
+    {true, false}.each do |force|
+      client.inference.put_region_policy({:body => {"region_policy" => {"a" => "b"}}, :force => force})
+      client.recorder.last.params.should eq({"force" => force.to_s})
+    end
+  end
+
+  it "requires a body to put the region policy" do
+    expect_raises(ArgumentError, "body") { client.inference.put_region_policy }
+    expect_raises(ArgumentError, "body") { client.inference.put_region_policy({:force => true}) }
+    client.recorder.requests.should be_empty
+  end
+
+  it "gets and deletes the region policy" do
+    client.inference.get_region_policy
+    client.inference.delete_region_policy
+    client.recorder.requests.map(&.method).should eq ["GET", "DELETE"]
+    client.recorder.requests.each do |r|
+      r.path.should eq "_inference/_region_policy"
+      r.params.should be_empty
+      r.body.should be_nil
+    end
+  end
 end
