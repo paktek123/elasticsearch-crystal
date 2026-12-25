@@ -17,7 +17,7 @@ module Elasticsearch
           valid_params = [] of Symbol
           method = "PUT"
           path = Utils.__pathify "_security/api_key", URI.encode_www_form(id, space_to_plus: false)
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:id]
+          params = Utils.__validate_and_extract_params arguments.reject(:id), valid_params
           body = arguments[:body]?
 
           perform_request(method, path, params, body).body
