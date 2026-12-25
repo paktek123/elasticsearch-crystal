@@ -45,6 +45,14 @@ client.cat.component_templates({:name => "logs*", :v => true})
 client.cat.transforms({:format => "json"})
 client.cat.ml_trained_models({:h => "id,heap_size,operations"})
 
+# true/false: does the document have a `_source`?
+client.exists_source({:index => "test_index", :id => "1"})
+# circuit breaker statistics (9.3+)
+client.cat.circuit_breaker({:circuit_breaker_patterns => "parent", :v => true})
+# repositories metering (7.16+, experimental)
+client.nodes.get_repositories_metering_info({:node_id => "_all"})
+client.nodes.clear_repositories_metering_archive({:node_id => "_all", :max_archive_version => 5})
+
 # resize and block APIs (split/clone need the source index to be write-blocked)
 client.indices.add_block({:index => "test_index", :block => "write"})
 client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
