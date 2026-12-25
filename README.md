@@ -468,7 +468,18 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling` (intended for Elastic Cloud/ECK), `cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+
+### Autoscaling
+
+`client.autoscaling` (Elasticsearch 7.11+) has `put_autoscaling_policy`, `get_autoscaling_policy`,
+`delete_autoscaling_policy` and `get_autoscaling_capacity`. These APIs are intended for Elastic Cloud/ECK
+(and ECE); direct use is not supported by Elastic. They need a trial or Enterprise license.
+
+```
+client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})
+client.autoscaling.get_autoscaling_capacity
+```
 
 ### Graph and text structure
 
