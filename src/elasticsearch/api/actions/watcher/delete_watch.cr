@@ -14,9 +14,10 @@ module Elasticsearch
           end
           valid_params = [] of Symbol
 
-          id = arguments.delete(:id)
+          arguments = arguments.dup
+          id = Utils.__path_segment(arguments.delete(:id), "id")
           method = "DELETE"
-          path = Utils.__pathify("_watcher", "watch", Utils.__encode_segment(id.as(String)))
+          path = Utils.__pathify("_watcher", "watch", id)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

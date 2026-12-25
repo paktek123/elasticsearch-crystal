@@ -13,11 +13,13 @@ module Elasticsearch
         def execute_watch(arguments = {} of Symbol => String)
           valid_params = [:debug]
 
-          id = arguments.delete(:id) || ""
+          arguments = arguments.dup
+          # Only an absent :id means an inline watch; a blank one is an error.
+          id = arguments.has_key?(:id) ? Utils.__path_segment(arguments.delete(:id), "id") : ""
           body = arguments.delete(:body)
 
           method = "PUT"
-          path = Utils.__pathify("_watcher", "watch", Utils.__encode_segment(id.as(String)), "_execute")
+          path = Utils.__pathify("_watcher", "watch", id, "_execute")
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           perform_request(method, path, params, body).body

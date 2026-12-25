@@ -76,4 +76,35 @@ describe "Watcher (fake transport)" do
     expect_raises(ArgumentError) { client.watcher.delete_watch({:id => "w1", :force => true}) }
     expect_raises(ArgumentError) { client.watcher.execute_watch({:active => true}) }
   end
+
+  it "rejects a blank or nil id without sending a request" do
+    ["", " ", nil].each do |id|
+      expect_raises(ArgumentError) { client.watcher.get_watch({:id => id}) }
+      expect_raises(ArgumentError) { client.watcher.delete_watch({:id => id}) }
+      expect_raises(ArgumentError) { client.watcher.put_watch({:id => id, :body => "{}"}) }
+      expect_raises(ArgumentError) { client.watcher.execute_watch({:id => id}) }
+    end
+    client.recorder.requests.empty?.should be_true
+  end
+
+  it "leaves the caller's hash unchanged, so it can be reused" do
+    args = {:id => "w1", :body => {"record_execution" => true}}
+    2.times do
+      client.watcher.put_watch(args)
+      client.recorder.last.path.should eq "_watcher/watch/w1"
+      client.watcher.execute_watch(args)
+      client.recorder.last.path.should eq "_watcher/watch/w1/_execute"
+      client.recorder.last.body.should eq %({"record_execution":true})
+    end
+
+    id_only = {:id => "w1"}
+    2.times do
+      client.watcher.get_watch(id_only)
+      client.watcher.delete_watch(id_only)
+      client.recorder.last.path.should eq "_watcher/watch/w1"
+    end
+
+    args.should eq({:id => "w1", :body => {"record_execution" => true}})
+    id_only.should eq({:id => "w1"})
+  end
 end

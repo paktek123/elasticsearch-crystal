@@ -19,11 +19,12 @@ module Elasticsearch
           end
           valid_params = [:active, :if_primary_term, :if_seq_no, :version]
 
-          id = arguments.delete(:id)
+          arguments = arguments.dup
+          id = Utils.__path_segment(arguments.delete(:id), "id")
           body = arguments.delete(:body)
 
           method = "PUT"
-          path = Utils.__pathify("_watcher", "watch", Utils.__encode_segment(id.as(String)))
+          path = Utils.__pathify("_watcher", "watch", id)
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           perform_request(method, path, params, body).body
