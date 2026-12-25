@@ -62,7 +62,7 @@ module Elasticsearch
     module FakeTransport
       getter recorder : Recorder = Recorder.new
 
-      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
+      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil)
         recorder.record(method, path, params, body, headers, ndjson)
       end
     end
@@ -96,6 +96,13 @@ module Elasticsearch
     end
 
     class FakeEncryptionClient < Elasticsearch::API::Encryption::EncryptionClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeEnrichClient < Elasticsearch::API::Enrich::EnrichClient
       include FakeTransport
 
       def initialize(@settings, @recorder)
@@ -241,6 +248,10 @@ module Elasticsearch
 
       def encryption
         @fake_encryption ||= FakeEncryptionClient.new(@settings, recorder)
+      end
+
+      def enrich
+        @fake_enrich ||= FakeEnrichClient.new(@settings, recorder)
       end
 
       def eql

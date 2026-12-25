@@ -12,7 +12,7 @@ module Elasticsearch
         super(settings)
       end
 
-      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil)
+      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, *, endpoint : String? = nil)
         @last_method = method
         @last_path = path
         @last_params = {} of String => String

@@ -115,7 +115,10 @@ module Elasticsearch
         def self.normalize(hash : Hash(Symbol, _)) : Settings
           settings = Settings.new
           # Deep copy: nested values such as the `:headers` hash must not be shared with the caller.
-          hash.each { |key, value| settings[key] = value.clone }
+          hash.each do |key, value|
+            # An instrumentation object is shared with the caller, not copied.
+            settings[key] = value.is_a?(Elasticsearch::Instrumentation) ? value : value.clone
+          end
           settings
         end
 
@@ -156,6 +159,10 @@ module Elasticsearch
           # Auth owns the policy: scheme default, credential rules, Cloud ID and conflicts.
           Elasticsearch::API::Auth.validate!(effective)
           @effective = effective
+
+          if (hook = effective[:instrumentation]?) && !hook.is_a?(Elasticsearch::Instrumentation)
+            raise ArgumentError.new(":instrumentation must be an Elasticsearch::Instrumentation, got #{hook.class}")
+          end
 
           @scheme = Elasticsearch::API::Auth.scheme(effective).downcase
           if cloud_id = effective[:cloud_id]?

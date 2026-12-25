@@ -98,6 +98,8 @@ module Elasticsearch
                           "{" + value.keys.map { |name| "#{name.to_s.inspect} => \"[REDACTED]\"" }.join(", ") + "}"
                         elsif (key == :client_cert || key == :client_key) && pem_text?(value.to_s)
                           "[REDACTED]"
+                        elsif value.is_a?(Elasticsearch::Instrumentation)
+                          value.class.name
                         elsif key == :url
                           value.to_s.gsub(/\/\/[^\/@]*@/, "//[REDACTED]@")
                         else

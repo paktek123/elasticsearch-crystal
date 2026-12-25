@@ -50,6 +50,12 @@ client.indices.add_block({:index => "test_index", :block => "write"})
 client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
 client.indices.clone({:index => "test_index", :target => "test_clone"})
 client.indices.resolve_index({:name => "test_*"})
+# index maintenance (disk_usage and field_usage_stats are experimental)
+client.indices.disk_usage({:index => "test_index", :run_expensive_tasks => true})
+client.indices.field_usage_stats({:index => "test_index"})
+client.indices.reload_search_analyzers({:index => "test_index"})
+# downsample needs a write-blocked time series (TSDS) index
+client.indices.downsample({:index => "tsds-index", :target_index => "tsds-index-1h", :body => {"fixed_interval" => "1h"}})
 # data streams (requires a matching index template with `data_stream: {}`)
 client.indices.create_data_stream({:name => "logs-app"})
 client.indices.get_data_stream({:name => "logs-*"})
@@ -378,7 +384,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `simulate`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `simulate`, `snapshot`, `tasks`.
 
 ### Encryption (experimental, destructive)
 
@@ -426,6 +432,22 @@ client.search({:index => "my_index", :body => {"retriever" => {"rule" => {
 }}}})
 
 client.query_rules.delete_ruleset({:ruleset_id => "promos"})
+```
+
+### Enrich policies
+
+`client.enrich` has `put_policy`, `get_policy`, `delete_policy`, `execute_policy` and `stats`. Execute a policy
+before using it in an `enrich` ingest processor, and delete the pipelines that use it before deleting it.
+
+```
+client.enrich.put_policy({:name => "users-policy", :body => {
+  "match" => {"indices" => "users", "match_field" => "email", "enrich_fields" => ["first_name"]},
+}})
+client.enrich.execute_policy({:name => "users-policy", :wait_for_completion => true})
+
+client.ingest.put_pipeline({:id => "add-user", :body => {"processors" => [
+  {"enrich" => {"policy_name" => "users-policy", "field" => "email", "target_field" => "user"}},
+]}})
 ```
 
 ### Snapshot and restore
@@ -710,6 +732,63 @@ result = client.esql.async_query_get({:id => id, :wait_for_completion_timeout =>
 result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_running"].as_bool
 client.esql.async_query_delete({:id => id})
 ```
+
+## Observability
+
+Requests are logged to the `elasticsearch` source of Crystal's `Log`:
+
+```crystal
+require "log"
+
+Log.setup("elasticsearch", :debug) # GET /test_index/_search 200 3.2ms
+# Log.setup("elasticsearch", :trace) also logs request and response bodies
+```
+
+Query strings and headers (including `Authorization`) are never logged. At `trace`, bodies are
+logged as sent and received, so they can contain your documents; bodies of the `_security`,
+`_inference`, `_snapshot`, `_reindex`, `_watcher`, `_connector` and `_logstash` APIs and
+`reload_secure_settings` are redacted, and a body that is not valid UTF-8 is logged as
+`[N bytes]`. Bodies of successful streamed responses are not logged.
+
+For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same
+`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`),
+so an OpenTelemetry span can be opened in one and closed in the other:
+
+```crystal
+class RequestMetrics < Elasticsearch::Instrumentation
+  def after_request(event : Elasticsearch::RequestEvent) : Nil
+    puts "#{event.endpoint_name} #{event.status} #{event.duration}"
+  end
+end
+
+client = Elasticsearch::API::Client.new({:instrumentation => RequestMetrics.new})
+client.indices.exists({:index => "test_index"}) # indices.exists 200 00:00:00.003...
+```
+
+`RequestEvent` has no slot for your own data. To carry a value such as a span from
+`before_request` to `after_request`, keep it in the hook, keyed by the event, behind a `Mutex`
+because requests run in concurrent fibers:
+
+```crystal
+class RequestTimer < Elasticsearch::Instrumentation
+  @started = {} of Elasticsearch::RequestEvent => Time
+  @lock = Mutex.new
+
+  def before_request(event : Elasticsearch::RequestEvent) : Nil
+    @lock.synchronize { @started[event] = Time.utc }
+  end
+
+  def after_request(event : Elasticsearch::RequestEvent) : Nil
+    if started = @lock.synchronize { @started.delete(event) }
+      puts "#{event.endpoint_name} started at #{started}"
+    end
+  end
+end
+```
+
+`endpoint_name` is the API name from the Elasticsearch specification. One event covers a request
+including its connection retry, and for the block form of `perform_request` it includes the time
+spent in the block.
 
 ## Custom headers and X-Opaque-Id
 
