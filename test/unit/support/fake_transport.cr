@@ -284,6 +284,20 @@ module Elasticsearch
       end
     end
 
+    class FakeGraphClient < Elasticsearch::API::Graph::GraphClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeTextStructureClient < Elasticsearch::API::TextStructure::TextStructureClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeClient < Elasticsearch::API::Client
       include FakeTransport
 
@@ -324,6 +338,10 @@ module Elasticsearch
 
       def esql
         @fake_esql ||= FakeEsqlClient.new(@settings, recorder)
+      end
+
+      def graph
+        @fake_graph ||= FakeGraphClient.new(@settings, recorder)
       end
 
       def ingest
@@ -408,6 +426,10 @@ module Elasticsearch
 
       def tasks
         @fake_tasks ||= FakeTasksClient.new(@settings, recorder)
+      end
+
+      def text_structure
+        @fake_text_structure ||= FakeTextStructureClient.new(@settings, recorder)
       end
 
       def watcher
