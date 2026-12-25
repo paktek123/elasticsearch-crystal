@@ -123,6 +123,13 @@ module Elasticsearch
       end
     end
 
+    class FakeIngestClient < Elasticsearch::API::Ingest::IngestClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeMigrationClient < Elasticsearch::API::Migration::MigrationClient
       include FakeTransport
 
@@ -186,6 +193,13 @@ module Elasticsearch
       end
     end
 
+    class FakeSimulateClient < Elasticsearch::API::Simulate::SimulateClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeSnapshotClient < Elasticsearch::API::Snapshot::SnapshotClient
       include FakeTransport
 
@@ -230,6 +244,10 @@ module Elasticsearch
         @fake_esql ||= FakeEsqlClient.new(@settings, recorder)
       end
 
+      def ingest
+        @fake_ingest ||= FakeIngestClient.new(@settings, recorder)
+      end
+
       def ilm
         @fake_ilm ||= FakeILMClient.new(@settings, recorder)
       end
@@ -272,6 +290,10 @@ module Elasticsearch
 
       def nodes
         @fake_nodes ||= FakeNodesClient.new(@settings, recorder)
+      end
+
+      def simulate
+        @fake_simulate ||= FakeSimulateClient.new(@settings, recorder)
       end
 
       def snapshot
