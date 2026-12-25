@@ -50,6 +50,7 @@ client.indices.add_block({:index => "test_index", :block => "write"})
 client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
 client.indices.clone({:index => "test_index", :target => "test_clone"})
 client.indices.resolve_index({:name => "test_*"})
+client.indices.remove_block({:index => "test_index", :block => "write"}) # 9.1+
 # index maintenance (disk_usage and field_usage_stats are experimental)
 client.indices.disk_usage({:index => "test_index", :run_expensive_tasks => true})
 client.indices.field_usage_stats({:index => "test_index"})
@@ -60,6 +61,15 @@ client.indices.downsample({:index => "tsds-index", :target_index => "tsds-index-
 client.indices.create_data_stream({:name => "logs-app"})
 client.indices.get_data_stream({:name => "logs-*"})
 client.indices.data_streams_stats({:name => "logs-app"})
+# failure store and other data stream options (8.19+)
+client.indices.put_data_stream_options({:name => "logs-app", :body => {"failure_store" => {"enabled" => true}}})
+client.indices.get_data_stream_options({:name => "logs-app"})
+client.indices.delete_data_stream_options({:name => "logs-app"})
+# data stream settings (9.1+) and mappings (get 9.1+, put 9.2+)
+client.indices.put_data_stream_settings({:name => "logs-app", :body => {"index.number_of_shards" => 2}})
+client.indices.get_data_stream_settings({:name => "logs-app"})
+client.indices.put_data_stream_mappings({:name => "logs-app", :body => {"properties" => {"user" => {"type" => "keyword"}}}})
+client.indices.get_data_stream_mappings({:name => "logs-app"})
 client.indices.delete_data_stream({:name => "logs-app"})
 
 # Bulk requests are sent as NDJSON (one JSON document per line).
@@ -802,6 +812,21 @@ result = client.esql.async_query_get({:id => id, :wait_for_completion_timeout =>
 result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_running"].as_bool
 client.esql.async_query_delete({:id => id})
 ```
+
+### Views and running queries
+
+Views need Elasticsearch 9.4+:
+
+```crystal
+client.esql.put_view({:name => "errors", :body => {"query" => "FROM logs | WHERE level == \"error\""}})
+client.esql.query({:body => {"query" => "FROM errors | LIMIT 10"}})
+client.esql.get_view({:name => "errors"}) # without :name, returns all views
+client.esql.delete_view({:name => "errors"})
+```
+
+The view `description` body field needs 9.6+, and `put_view`'s `validate` parameter needs 9.7+.
+
+`client.esql.list_queries` returns the running queries under `queries`, keyed by id, and `client.esql.get_query({:id => id})` returns one of them (Elasticsearch 9.1+, experimental).
 
 ## Observability
 
