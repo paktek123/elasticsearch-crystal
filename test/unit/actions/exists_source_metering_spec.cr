@@ -1,5 +1,12 @@
 require "../support/fake_transport"
 
+# Raises on a 404, as the real transport does.
+class ExistsSourceNotFoundClient < Elasticsearch::Test::FakeClient
+  def perform_request(method, path, params, body)
+    raise Elasticsearch::NotFoundError.new(404)
+  end
+end
+
 describe "exists_source, cat.circuit_breaker and repositories metering requests (fake transport)" do
   client = Elasticsearch::Test::FakeClient.new
 
@@ -20,6 +27,10 @@ describe "exists_source, cat.circuit_breaker and repositories metering requests 
 
     client.recorder.respond_with(status: 404)
     client.exists_source({:index => "i", :id => "1"}).should be_false
+  end
+
+  it "exists_source returns false when the transport raises NotFoundError" do
+    ExistsSourceNotFoundClient.new.exists_source({:index => "i", :id => "1"}).should be_false
   end
 
   it "exists_source requires :index and :id and rejects unknown params" do
@@ -43,6 +54,19 @@ describe "exists_source, cat.circuit_breaker and repositories metering requests 
     r.params["s"].should eq "limit:desc"
     r.params.keys.sort.should eq ["bytes", "format", "h", "local", "master_timeout", "s", "time", "v"]
     expect_raises(ArgumentError) { client.cat.circuit_breaker({:nope => true}) }
+  end
+
+  it "cat.circuit_breaker accepts arguments whose values are all arrays" do
+    client.cat.circuit_breaker({:circuit_breaker_patterns => ["parent"]})
+    client.recorder.last.path.should eq "_cat/circuit_breaker/parent"
+    client.recorder.last.params.should be_empty
+
+    client.cat.circuit_breaker({:h => ["breaker", "limit"]})
+    client.recorder.last.params.should eq({"h" => "breaker,limit"})
+
+    client.cat.circuit_breaker({:circuit_breaker_patterns => ["parent"], :s => ["limit"]})
+    client.recorder.last.path.should eq "_cat/circuit_breaker/parent"
+    client.recorder.last.params.should eq({"s" => "limit"})
   end
 
   it "nodes repositories metering builds the requests" do

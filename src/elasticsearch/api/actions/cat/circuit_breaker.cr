@@ -40,11 +40,10 @@ module Elasticsearch
 
           method = "GET"
           path = Utils.__pathify "_cat/circuit_breaker", patterns.to_s
-          params = Utils.__validate_and_extract_params arguments, valid_params
-          [:h, :s].each do |key|
-            value = params[key]?
-            params[key] = Utils.__list_argument(value) if value.is_a?(Array)
-          end
+          validated = Utils.__validate_and_extract_params arguments, valid_params
+          # A separate hash: writing back would have to match the caller's value type.
+          params = {} of Symbol => String
+          validated.each { |key, value| params[key] = value.is_a?(Array) ? value.join(",") : value.to_s }
           body = nil
 
           perform_request(method, path, params, body).body

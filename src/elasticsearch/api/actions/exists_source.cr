@@ -45,11 +45,10 @@ module Elasticsearch
           "_source",
           Utils.__path_segment(arguments[:id], "id")
 
-        params = Utils.__validate_and_extract_params arguments, valid_params
-        [:_source, :_source_excludes, :_source_includes].each do |key|
-          value = params[key]?
-          params[key] = Utils.__list_argument(value) if value.is_a?(Array)
-        end
+        validated = Utils.__validate_and_extract_params arguments, valid_params
+        # A separate hash: writing back would have to match the caller's value type.
+        params = {} of Symbol => String
+        validated.each { |key, value| params[key] = value.is_a?(Array) ? value.join(",") : value.to_s }
         body = nil
 
         begin
