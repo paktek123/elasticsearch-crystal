@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `slm`, `snapshot`, `synonyms` and `tasks`
+    # `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `slm`, `snapshot`, `synonyms`, `tasks` and `text_structure`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -66,6 +66,8 @@ module Elasticsearch
       include Elasticsearch::API::ML
       include Elasticsearch::API::Watcher
       include Elasticsearch::API::SearchApplication
+      include Elasticsearch::API::Graph
+      include Elasticsearch::API::TextStructure
 
       # Read-only copy of the settings with credentials redacted. The client reads
       # its settings once at construction, so changing them afterwards has no effect.
@@ -87,6 +89,7 @@ module Elasticsearch
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
+        @graph = Elasticsearch::API::Graph::GraphClient.new @settings
         @ilm = Elasticsearch::API::ILM::ILMClient.new @settings
         @indices = Elasticsearch::API::Indices::IndicesClient.new @settings
         @inference = Elasticsearch::API::Inference::InferenceClient.new @settings
@@ -104,6 +107,7 @@ module Elasticsearch
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
         @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @text_structure = Elasticsearch::API::TextStructure::TextStructureClient.new @settings
         @watcher = Elasticsearch::API::Watcher::WatcherClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
@@ -120,6 +124,7 @@ module Elasticsearch
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
+        @graph = Elasticsearch::API::Graph::GraphClient.new @settings
         @ilm = Elasticsearch::API::ILM::ILMClient.new @settings
         @indices = Elasticsearch::API::Indices::IndicesClient.new @settings
         @inference = Elasticsearch::API::Inference::InferenceClient.new @settings
@@ -137,6 +142,7 @@ module Elasticsearch
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
         @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @text_structure = Elasticsearch::API::TextStructure::TextStructureClient.new @settings
         @watcher = Elasticsearch::API::Watcher::WatcherClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
@@ -150,7 +156,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @watcher, @xpack}.each &.close_pool
+        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @graph, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -187,6 +193,10 @@ module Elasticsearch
 
       def features
         @features
+      end
+
+      def graph
+        @graph
       end
 
       def ilm
@@ -255,6 +265,10 @@ module Elasticsearch
 
       def tasks
         @tasks
+      end
+
+      def text_structure
+        @text_structure
       end
 
       def watcher
