@@ -221,6 +221,13 @@ module Elasticsearch
       end
     end
 
+    class FakeShutdownClient < Elasticsearch::API::Shutdown::ShutdownClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeSimulateClient < Elasticsearch::API::Simulate::SimulateClient
       include FakeTransport
 
@@ -355,6 +362,10 @@ module Elasticsearch
 
       def nodes
         @fake_nodes ||= FakeNodesClient.new(@settings, recorder)
+      end
+
+      def shutdown
+        @fake_shutdown ||= FakeShutdownClient.new(@settings, recorder)
       end
 
       def simulate
