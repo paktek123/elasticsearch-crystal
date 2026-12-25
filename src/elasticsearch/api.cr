@@ -64,6 +64,7 @@ module Elasticsearch
       include Elasticsearch::API::Features
       include Elasticsearch::API::Esql
       include Elasticsearch::API::ML
+      include Elasticsearch::API::Watcher
       include Elasticsearch::API::SearchApplication
 
       # Read-only copy of the settings with credentials redacted. The client reads
@@ -103,6 +104,7 @@ module Elasticsearch
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
         @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @watcher = Elasticsearch::API::Watcher::WatcherClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
 
@@ -135,6 +137,7 @@ module Elasticsearch
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
         @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
+        @watcher = Elasticsearch::API::Watcher::WatcherClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
 
@@ -147,7 +150,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @xpack}.each &.close_pool
+        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -252,6 +255,10 @@ module Elasticsearch
 
       def tasks
         @tasks
+      end
+
+      def watcher
+        @watcher
       end
 
       def xpack

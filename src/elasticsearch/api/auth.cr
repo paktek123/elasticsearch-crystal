@@ -100,7 +100,7 @@ module Elasticsearch
                           "[REDACTED]"
                         elsif value.is_a?(Elasticsearch::Instrumentation)
                           value.class.name
-                        elsif key == :url
+                        elsif key == :url || key == :hosts
                           value.to_s.gsub(/\/\/[^\/@]*@/, "//[REDACTED]@")
                         else
                           value.to_s
