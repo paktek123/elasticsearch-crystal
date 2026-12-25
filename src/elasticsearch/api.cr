@@ -5,6 +5,7 @@ require "./api/namespace/common"
 require "./api/utils"
 require "./helpers/bulk"
 require "./helpers/esql"
+require "./helpers/reindex"
 require "./helpers/search"
 
 require "./api/actions/**"
