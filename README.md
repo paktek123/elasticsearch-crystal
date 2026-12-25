@@ -434,7 +434,19 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot`, `synonyms`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`.
+
+### Node shutdown
+
+`client.shutdown` (Elasticsearch 7.13+) has `put_node`, `get_node` and `delete_node`. Elasticsearch documents these APIs as
+meant for Elastic's orchestration products, and may require operator privileges. They take node IDs, not names or `_local`,
+and `put_node` does not stop the node.
+
+```
+client.shutdown.put_node({:node_id => node_id, :body => {"type" => "restart", "reason" => "upgrade"}})
+client.shutdown.get_node({:node_id => node_id})
+client.shutdown.delete_node({:node_id => node_id}) # records are never removed automatically
+```
 
 ### Synonym sets
 
