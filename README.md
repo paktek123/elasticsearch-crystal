@@ -378,7 +378,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `simulate`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `simulate`, `snapshot`, `tasks`.
 
 ### Encryption (experimental, destructive)
 
@@ -402,6 +402,30 @@ client.simulate.ingest({:pipeline => "my-pipeline", :body => {
   "docs"                   => [{"_index" => "my_index", "_source" => {"a" => "b"}}],
   "pipeline_substitutions" => {"my-pipeline" => {"processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}},
 }})
+```
+
+### Query rules
+
+Query rules pin or exclude documents when the criteria of a search match. `client.query_rules` has `put_ruleset`,
+`get_ruleset`, `delete_ruleset` and `list_rulesets` (Elasticsearch 8.10+ and 9.x), `put_rule`, `get_rule` and
+`delete_rule` (8.15+) and `test` (8.16+). They need an Enterprise or trial license (Platinum before 8.15).
+
+```
+client.query_rules.put_ruleset({:ruleset_id => "promos", :body => {"rules" => [{
+  "rule_id"  => "pin-crystal",
+  "type"     => "pinned",
+  "criteria" => [{"type" => "exact", "metadata" => "user_query", "values" => ["crystal"]}],
+  "actions"  => {"ids" => ["1"]},
+}]}})
+
+# ES >= 8.16 / 9.x: apply the ruleset to a search with the `rule` retriever
+client.search({:index => "my_index", :body => {"retriever" => {"rule" => {
+  "ruleset_ids"    => ["promos"],
+  "match_criteria" => {"user_query" => "crystal"},
+  "retriever"      => {"standard" => {"query" => {"match" => {"title" => "crystal"}}}},
+}}}})
+
+client.query_rules.delete_ruleset({:ruleset_id => "promos"})
 ```
 
 ### Snapshot and restore
