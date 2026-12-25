@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::DSL`, a first Query DSL builder: `DSL::Search`, query helpers (`DSL::Q`, combined with `&`, `|` and `~`) and aggregation helpers (`DSL::A`). `client.search` accepts a `DSL::Search` as `:body`. (#117)
 - `security.get_token` and `invalidate_token`; `security.get_service_accounts`, `create_service_token`, `delete_service_token`, `get_service_credentials` and `clear_cached_service_tokens` (service accounts need Elasticsearch 7.13+); `security.create_cross_cluster_api_key` and `update_cross_cluster_api_key` (8.10+). (#106)
 - `graph` namespace with `graph.explore` (needs a Platinum or trial license), and `text_structure` namespace with `find_structure`, `test_grok_pattern` (Elasticsearch 8.13+), `find_field_structure` and `find_message_structure` (8.15+). (#107)
 - `exists_source` (Elasticsearch 7.x, 8.x and 9.x), `cat.circuit_breaker` (Elasticsearch 9.3+), and `nodes.get_repositories_metering_info` and `nodes.clear_repositories_metering_archive` (Elasticsearch 7.16+, experimental). (#124)
@@ -110,6 +111,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. (#16)
 
 ### Fixed
+- `search` and `search_with_meta` no longer remove `:body`, `:index` and `:type` from the arguments Hash passed to them. (#117)
 - `indices.put_template` now sends its query params (`create`, `order`, `cause`, `master_timeout`); before, none reached Elasticsearch. Unknown params now raise `ArgumentError` (**breaking**). (#168)
 - `cluster.allocation_explain` no longer raises `KeyError` when called without `:body`. (#169)
 - `cluster.state` with `:index` but no `:metric` now requests `_cluster/state/_all/{index}` instead of sending the index in the metric position; `:metric` and `:index` also accept Arrays. (#169)

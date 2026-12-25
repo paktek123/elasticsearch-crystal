@@ -406,6 +406,50 @@ client.search({:index => "vectors", :body => {
 }})
 ```
 
+## Query DSL
+
+`Elasticsearch::DSL` builds search bodies in code (Elasticsearch 8.19 and 9.x). `Q` makes queries, `A` makes
+aggregations and `Search` puts them together; pass it as the `:body` of `client.search`.
+
+```crystal
+alias Q = Elasticsearch::DSL::Q
+alias A = Elasticsearch::DSL::A
+
+search = Elasticsearch::DSL::Search.new
+  .query(Q.match("title", "crystal") | Q.match_phrase("summary", "type safety"))
+  .filter(Q.term("genre", "tech") & Q.range("year", gte: 2020))
+  .exclude(Q.term("status", "draft"))
+  .sort("-year", "_score")
+  .source(["title", "year"])
+  .from(0).size(10)
+  .aggs("genres", A.terms("genre", size: 5).aggs("avg_price", A.avg("price")))
+  .aggs("per_month", A.date_histogram("published_at", calendar_interval: "month"))
+
+response = client.search({:index => "books", :body => search}).as(JSON::Any)
+
+search.to_h    # Hash(String, JSON::Any)
+search.to_json # the request body as a String
+```
+
+- Queries: `match_all`, `match_none`, `match`, `match_phrase`, `multi_match`, `term`, `terms`, `range`, `exists`,
+  `prefix`, `wildcard`, `ids` and `bool` (`must`, `should`, `filter`, `must_not`). Extra named arguments become
+  query options, such as `boost:` or `operator:`.
+- Aggregations: `terms`, `date_histogram`, `avg`, `sum`, `min`, `max`, nested with `aggs(name, aggregation)`.
+- `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
+  elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
+  match, or what its `boost` applies to.
+- Calling `query`, `filter` or `exclude` again ANDs with what is there; `sort` replaces the earlier sort.
+- Objects are immutable: every method returns a new one, so a base search can be shared and reused.
+- Field names and values are JSON encoded, never spliced into the query. Some queries, such as `wildcard`,
+  still give characters like `*` and `?` in the value their usual meaning.
+
+Approximate kNN search (Elasticsearch 8.4+) can be combined with a query:
+
+```crystal
+search = Elasticsearch::DSL::Search.new
+  .knn("embedding", [0.1, 0.2, 0.3], k: 10, num_candidates: 100, filter: Q.term("genre", "tech"))
+```
+
 ## Bulk helper
 
 `Elasticsearch::Helpers::BulkIndexer` builds the NDJSON `_bulk` body, sends it in chunks and inspects per-item results.

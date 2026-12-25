@@ -1,0 +1,168 @@
+require "spec"
+require "json"
+require "../../src/elasticsearch/dsl"
+
+private alias Q = Elasticsearch::DSL::Q
+
+private def render(query, json : String)
+  JSON.parse(query.to_json).should eq JSON.parse(json)
+end
+
+private A_ = Q.term("t", "a")
+private B_ = Q.term("t", "b")
+private C_ = Q.term("t", "c")
+private D_ = Q.term("t", "d")
+
+private TA = %({"term":{"t":"a"}})
+private TB = %({"term":{"t":"b"}})
+private TC = %({"term":{"t":"c"}})
+private TD = %({"term":{"t":"d"}})
+
+# Whether a document holding `terms` matches, following Elasticsearch's `bool` rules.
+# A bool with only `should` clauses needs one of them even with minimum_should_match 0.
+private def matches?(query : JSON::Any, terms : Set(String)) : ::Bool
+  name, body = query.as_h.first
+  case name
+  when "term"       then terms.includes?(body["t"].as_s)
+  when "match_all"  then true
+  when "match_none" then false
+  else
+    list = ->(key : String) { body[key]?.try(&.as_a) || [] of JSON::Any }
+    required = list.call("must") + list.call("filter")
+    should = list.call("should")
+    count = should.count { |q| matches?(q, terms) }
+    minimum = body["minimum_should_match"]?.try(&.as_i) || 0
+    minimum = 1 if required.empty? && !should.empty? && minimum < 1
+    required.all? { |q| matches?(q, terms) } &&
+      list.call("must_not").none? { |q| matches?(q, terms) } &&
+      count >= minimum
+  end
+end
+
+private DOCUMENTS = (0..15).map do |mask|
+  Set(String).new(["a", "b", "c", "d"].each_with_index.select { |(_, i)| mask.bit(i) == 1 }.map(&.[0]).to_a)
+end
+
+private def truth(query) : Array(::Bool)
+  json = JSON.parse(query.to_json)
+  DOCUMENTS.map { |terms| matches?(json, terms) }
+end
+
+private def samples : Array(Elasticsearch::DSL::Query)
+  list = [A_, B_, Q.match_all, Q.match_none, Q.bool] of Elasticsearch::DSL::Query
+  list << (A_ & B_) << (C_ | D_) << ~A_ << ~(A_ & B_) << (~C_ & ~D_)
+  list << Q.bool(should: [A_, B_, C_], minimum_should_match: 2)
+  list << Q.bool(should: [A_, B_], minimum_should_match: 0)
+  list << Q.bool(must: D_, should: [A_, B_])
+  list << Q.bool(filter: D_, should: [A_, B_, C_], minimum_should_match: 2)
+  list << Q.bool(must_not: A_, should: [B_, C_])
+  list << Q.bool(should: [A_, B_], minimum_should_match: 3)
+  list << Q.bool(must: A_, minimum_should_match: 1)
+  list << Q.bool(should: [C_, D_], boost: 2)
+  list
+end
+
+describe Elasticsearch::DSL::Q do
+  it "renders the leaf queries" do
+    render Q.match_all, %({"match_all":{}})
+    render Q.match_all(boost: 2), %({"match_all":{"boost":2}})
+    render Q.match_none, %({"match_none":{}})
+    render Q.match("title", "crystal"), %({"match":{"title":"crystal"}})
+    render Q.match(:title, "a b", operator: "and", fuzziness: nil), %({"match":{"title":{"query":"a b","operator":"and"}}})
+    render Q.match_phrase("title", "a b"), %({"match_phrase":{"title":"a b"}})
+    render Q.match_phrase("title", "a b", slop: 1), %({"match_phrase":{"title":{"query":"a b","slop":1}}})
+    render Q.multi_match("x", ["title^2", "body"]), %({"multi_match":{"query":"x","fields":["title^2","body"]}})
+    render Q.multi_match("x", [:title], type: "phrase"), %({"multi_match":{"query":"x","fields":["title"],"type":"phrase"}})
+    render Q.term("n", 3), %({"term":{"n":3}})
+    render Q.term("s", "x", boost: 1.5), %({"term":{"s":{"value":"x","boost":1.5}}})
+    render Q.terms("s", ["x", "y"]), %({"terms":{"s":["x","y"]}})
+    render Q.terms("n", {1, 2}, boost: 2), %({"terms":{"n":[1,2],"boost":2}})
+    render Q.range("year", gte: 2000, lt: 2010, gt: nil), %({"range":{"year":{"gte":2000,"lt":2010}}})
+    render Q.range("at", lte: Time.utc(2020, 1, 2), format: "strict_date_time"),
+      %({"range":{"at":{"lte":"2020-01-02T00:00:00Z","format":"strict_date_time"}}})
+    render Q.exists(:title), %({"exists":{"field":"title"}})
+    render Q.prefix("s", "cr"), %({"prefix":{"s":"cr"}})
+    render Q.prefix("s", "cr", case_insensitive: true), %({"prefix":{"s":{"value":"cr","case_insensitive":true}}})
+    render Q.wildcard("s", "c*l"), %({"wildcard":{"s":"c*l"}})
+    render Q.wildcard("s", "c?l", boost: 2), %({"wildcard":{"s":{"value":"c?l","boost":2}}})
+    render Q.ids(["1", "2"]), %({"ids":{"values":["1","2"]}})
+  end
+
+  it "renders bool queries" do
+    render Q.bool, %({"bool":{}})
+    render Q.bool(must: A_, should: [B_, C_], filter: [] of Elasticsearch::DSL::Query, must_not: D_,
+      minimum_should_match: "50%", boost: 2),
+      %({"bool":{"must":[#{TA}],"should":[#{TB},#{TC}],"must_not":[#{TD}],"minimum_should_match":"50%","boost":2}})
+    render Q.bool(filter: [Q.bool(must: A_)]), %({"bool":{"filter":[{"bool":{"must":[#{TA}]}}]}})
+  end
+
+  it "escapes values and keeps its own copy of them" do
+    values = [%(a"}},{"x)]
+    query = Q.terms(%(f"ield), values)
+    values << "later"
+    query.to_h["terms"].as_h.should eq({ %(f"ield) => JSON.parse([%(a"}},{"x)].to_json) })
+    query.to_h.clear
+    query.to_h.size.should eq 1
+  end
+
+  it "combines with &" do
+    render A_ & B_, %({"bool":{"must":[#{TA},#{TB}]}})
+    render A_ & B_ & C_, %({"bool":{"must":[#{TA},#{TB},#{TC}]}})
+    render A_ & (B_ & C_), %({"bool":{"must":[#{TA},#{TB},#{TC}]}})
+    render (A_ | B_) & C_, %({"bool":{"must":[#{TC}],"should":[#{TA},#{TB}],"minimum_should_match":1}})
+    render A_ & ~B_, %({"bool":{"must":[#{TA}],"must_not":[#{TB}]}})
+    render (A_ | B_) & (C_ | D_),
+      %({"bool":{"must":[{"bool":{"should":[#{TC},#{TD}],"minimum_should_match":1}}],"should":[#{TA},#{TB}],"minimum_should_match":1}})
+    render Q.bool(should: A_) & Q.bool(should: B_), %({"bool":{"must":[#{TA},#{TB}]}})
+    # An optional should stays at the top level, where it only affects scoring.
+    render (A_ | B_) & Q.bool(must: C_, should: D_),
+      %({"bool":{"must":[#{TC},{"bool":{"should":[#{TA},#{TB}],"minimum_should_match":1}}],"should":[#{TD}],"minimum_should_match":0}})
+    render Q.bool(must: A_, should: B_) & Q.bool(must: C_, should: D_),
+      %({"bool":{"must":[#{TA},#{TC}],"should":[#{TB},#{TD}],"minimum_should_match":0}})
+    # Options such as boost stay on the query they were given to.
+    render Q.bool(must: A_, boost: 2) & B_, %({"bool":{"must":[{"bool":{"must":[#{TA}],"boost":2}},#{TB}]}})
+  end
+
+  it "combines with |" do
+    render A_ | B_, %({"bool":{"should":[#{TA},#{TB}]}})
+    render A_ | B_ | C_, %({"bool":{"should":[#{TA},#{TB},#{TC}]}})
+    render A_ | (B_ | C_), %({"bool":{"should":[#{TA},#{TB},#{TC}]}})
+    render (A_ & B_) | C_, %({"bool":{"should":[{"bool":{"must":[#{TA},#{TB}]}},#{TC}]}})
+  end
+
+  it "negates with ~" do
+    render ~A_, %({"bool":{"must_not":[#{TA}]}})
+    render ~~A_, TA
+    render ~(A_ | B_), %({"bool":{"must_not":[#{TA},#{TB}]}})
+    render ~(A_ & B_), %({"bool":{"should":[{"bool":{"must_not":[#{TA}]}},{"bool":{"must_not":[#{TB}]}}]}})
+    two = Q.bool(should: [A_, B_, C_], minimum_should_match: 2)
+    render ~two, %({"bool":{"must_not":[{"bool":{"should":[#{TA},#{TB},#{TC}],"minimum_should_match":2}}]}})
+  end
+
+  it "treats match_all and match_none as identities" do
+    (Q.match_all & A_).should be A_
+    (A_ & Q.bool).should be A_
+    (Q.match_none & A_).to_h.should eq Q.match_none.to_h
+    (A_ | Q.match_all).to_h.should eq Q.match_all.to_h
+    (Q.match_none | A_).should be A_
+    (~Q.match_all).to_h.should eq Q.match_none.to_h
+    (~Q.match_none).to_h.should eq Q.match_all.to_h
+    (~Q.bool).to_h.should eq Q.match_none.to_h
+  end
+
+  it "keeps the meaning of every combination" do
+    queries = samples
+    queries.each do |x|
+      truth(~x).should eq(truth(x).map { |v| !v })
+      queries.each do |y|
+        {x & y, ~x & y, x | ~y}.zip({ {false, false}, {true, false}, {false, true} }) do |combined, (negate_x, negate_y)|
+          both = truth(x).zip(truth(y)).map { |(l, r)| {l != negate_x, r != negate_y} }
+          expected = negate_y ? both.map { |(l, r)| l || r } : both.map { |(l, r)| l && r }
+          truth(combined).should eq expected
+        end
+        # A third operand, to merge already merged queries.
+        truth((x & y) & (x | C_)).should eq truth(x).zip(truth(y), truth(C_)).map { |(l, r, c)| l && r && (l || c) }
+      end
+    end
+  end
+end
