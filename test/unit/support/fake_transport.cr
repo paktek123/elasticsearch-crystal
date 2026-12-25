@@ -74,6 +74,13 @@ module Elasticsearch
       end
     end
 
+    class FakeAutoscalingClient < Elasticsearch::API::Autoscaling::AutoscalingClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeCatClient < Elasticsearch::API::Cat::CatClient
       include FakeTransport
 
@@ -313,6 +320,10 @@ module Elasticsearch
 
       def async_search
         @fake_async_search ||= FakeAsyncSearchClient.new(@settings, recorder)
+      end
+
+      def autoscaling
+        @fake_autoscaling ||= FakeAutoscalingClient.new(@settings, recorder)
       end
 
       def cat

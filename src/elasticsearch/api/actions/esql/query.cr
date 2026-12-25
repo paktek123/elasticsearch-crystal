@@ -12,8 +12,14 @@ module Elasticsearch
         #
         #     client.esql.query({:format => "csv", :body => {"query" => "FROM idx | LIMIT 10"}})
         #
-        # @option arguments [Hash] :body The request body (required, must be a Hash; it is serialised to JSON).
-        #                                Fields: `query` (required), `params`, `filter`, `columnar`, `locale`,
+        # @example Run a built query, passing values as params
+        #
+        #     query = Elasticsearch::ESQL.from("idx").where("name == ?")
+        #     client.esql.query({:query => query, :body => {"params" => ["a"]}})
+        #
+        # @option arguments [Elasticsearch::ESQL::Query, String] :query Added to the body as `query`
+        # @option arguments [Hash] :body The request body (required unless `:query` is given, must be a Hash; it is serialised to JSON).
+        #                                Fields: `query`, `params`, `filter`, `columnar`, `locale`,
         #                                `include_ccs_metadata`
         # @option arguments [String] :format Response format: json (default), csv, tsv, txt (arrow is not supported)
         # @option arguments [String] :delimiter Separator for csv responses (single character)
@@ -35,7 +41,7 @@ module Elasticsearch
           path = "_query"
 
           arguments = arguments.clone
-          body = arguments.delete(:body)
+          body = Esql.body_with_query(arguments.delete(:body), arguments.delete(:query))
           raise ArgumentError.new("Required argument 'body' missing") if body.nil?
 
           params = Utils.__validate_and_extract_params arguments, valid_params
