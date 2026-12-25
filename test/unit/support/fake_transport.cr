@@ -228,6 +228,13 @@ module Elasticsearch
       end
     end
 
+    class FakeSLMClient < Elasticsearch::API::SLM::SLMClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeSnapshotClient < Elasticsearch::API::Snapshot::SnapshotClient
       include FakeTransport
 
@@ -338,6 +345,10 @@ module Elasticsearch
 
       def simulate
         @fake_simulate ||= FakeSimulateClient.new(@settings, recorder)
+      end
+
+      def slm
+        @fake_slm ||= FakeSLMClient.new(@settings, recorder)
       end
 
       def snapshot
