@@ -6,6 +6,7 @@ require "./api/utils"
 require "./helpers/bulk"
 require "./helpers/esql"
 require "./helpers/search"
+require "./helpers/vector_store"
 
 require "./api/actions/**"
 require "./types/*"

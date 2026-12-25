@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::Helpers::VectorStore` with `add_texts`, `search` and `delete`, the `EmbeddingService` interface, and the `DenseVectorStrategy` (kNN, optional hybrid search with RRF, which needs a paid or trial license and Elasticsearch 8.16+) and `BM25Strategy` strategies. (#118)
 - `security.get_token` and `invalidate_token`; `security.get_service_accounts`, `create_service_token`, `delete_service_token`, `get_service_credentials` and `clear_cached_service_tokens` (service accounts need Elasticsearch 7.13+); `security.create_cross_cluster_api_key` and `update_cross_cluster_api_key` (8.10+). (#106)
 - `graph` namespace with `graph.explore` (needs a Platinum or trial license), and `text_structure` namespace with `find_structure`, `test_grok_pattern` (Elasticsearch 8.13+), `find_field_structure` and `find_message_structure` (8.15+). (#107)
 - `exists_source` (Elasticsearch 7.x, 8.x and 9.x), `cat.circuit_breaker` (Elasticsearch 9.3+), and `nodes.get_repositories_metering_info` and `nodes.clear_repositories_metering_archive` (Elasticsearch 7.16+, experimental). (#124)

@@ -421,6 +421,45 @@ result = indexer.run(actions) # => BulkResult(success_count, errors)
 
 Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source). Actions are processed sequentially; there are no parallel workers.
 
+## Vector store helper
+
+`Elasticsearch::Helpers::VectorStore` stores texts with metadata in one index and searches them, with a pluggable retrieval strategy.
+
+```crystal
+# Wrap your embedding model. This toy one only shows the interface.
+class MyEmbeddings
+  include Elasticsearch::Helpers::EmbeddingService
+
+  def embed_documents(texts : Array(String)) : Array(Array(Float64))
+    texts.map { |text| embed_query(text) }
+  end
+
+  def embed_query(text : String) : Array(Float64)
+    [text.size.to_f, 1.0, 0.5]
+  end
+end
+
+store = Elasticsearch::Helpers::VectorStore.new(client, index: "docs",
+  strategy: Elasticsearch::Helpers::DenseVectorStrategy.new,
+  embedding_service: MyEmbeddings.new)
+
+ids = store.add_texts(["a red fox", "a blue car"], metadata: [{"kind" => "animal"}, {"kind" => "vehicle"}])
+hits = store.search("fox", k: 3, filter: {"term" => {"metadata.kind.keyword" => "animal"}})
+hits.each { |hit| puts hit["_source"]["text_field"] }
+store.delete(ids)
+```
+
+Strategies:
+
+- `DenseVectorStrategy.new(similarity: "cosine", num_candidates: nil, hybrid: false, rank_constant: nil, rank_window_size: nil)`: approximate kNN. `hybrid: true` adds a BM25 match and fuses both with the `rrf` retriever (Elasticsearch 8.16+). RRF needs a paid or trial license; on a basic license the search raises `Elasticsearch::ApiError`.
+- `BM25Strategy.new(k1: nil, b: nil)`: full-text search, no embedding service needed. Leave `k1` and `b` nil where custom similarities are not allowed.
+
+Sparse vector (ELSER) and script-score strategies are not included.
+
+`add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
+
+Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
+
 ## Iterating over all documents
 
 `Elasticsearch::Helpers.each_hit` yields every hit of a search, using a point in time (PIT)
