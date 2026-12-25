@@ -49,9 +49,10 @@ module Elasticsearch
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           unless options.empty?
-            hash = JSON.parse(body.to_json).as_h?
+            hash = Esql.body_fields(body)
             raise ArgumentError.new("Argument 'body' must be a Hash") if hash.nil?
-            body = hash.merge(options)
+            options.each { |key, value| hash[key] = Esql::RawJSON.new(value.to_json) }
+            body = hash
           end
 
           perform_request(method, path, params, body).body

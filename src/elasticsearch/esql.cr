@@ -12,12 +12,15 @@ module Elasticsearch
   # `row`, `dissect` and `grok` are quoted. **Expression strings** (`where`, `eval`,
   # `stats` and its `by:`) are inserted as they are: never interpolate user input into
   # them, use `?` placeholders and the request's `params` instead.
+  #
+  # Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an
+  # expression. To group by a column the user chose, pass `by: ESQL.identifier(name)`.
   module ESQL
     # A column (or index) name.
     alias Name = String | Symbol
 
     # Reserved words that must be backticked when used as a name.
-    private KEYWORDS = %w(and asc by desc false first in info is last like metadata not null nulls on or rlike true with)
+    private KEYWORDS = %w(and as asc by desc false first in info is last like metadata not null nulls on or rlike true where with)
 
     # Returns *name* as an ES|QL identifier, backticked unless it is safe without.
     def self.identifier(name : Name) : String
@@ -45,7 +48,12 @@ module Elasticsearch
     end
 
     # :ditto:
-    def self.literal(value : Int | Bool) : String
+    def self.literal(value : Int) : String
+      value.to_s
+    end
+
+    # :ditto:
+    def self.literal(value : Bool) : String
       value.to_s
     end
 
@@ -80,10 +88,23 @@ module Elasticsearch
       index.matches?(Regex.new("\\A(?:#{part}:)?#{part}(?:::#{part})?\\z")) ? index : literal(index)
     end
 
+    # A `METADATA` field name. Backticks do not quote here, so the name is checked instead.
+    private def self.metadata_field(name : Name) : String
+      name = name.to_s
+      unless name.matches?(/\A_[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*\z/)
+        raise ArgumentError.new("Invalid metadata field #{name.inspect}: expected a name like _id")
+      end
+      name
+    end
+
     # `FROM index, ... [METADATA field, ...]`
     def self.from(*indices : Name, metadata : Enumerable? = nil) : Query
       command = "FROM #{indices.map { |i| source(i) }.join(", ")}"
-      command += " METADATA #{metadata.map { |f| identifier(f) }.join(", ")}" if metadata
+      if metadata
+        fields = metadata.map { |f| metadata_field(f) }
+        raise ArgumentError.new("from metadata: needs at least one field") if fields.empty?
+        command += " METADATA #{fields.join(", ")}"
+      end
       Query.new([command])
     end
 
@@ -93,7 +114,16 @@ module Elasticsearch
     end
 
     # :ditto:
-    def self.row(values : Hash | NamedTuple) : Query
+    def self.row(values : Hash) : Query
+      row_of(values)
+    end
+
+    # :ditto:
+    def self.row(values : NamedTuple) : Query
+      row_of(values)
+    end
+
+    private def self.row_of(values) : Query
       raise ArgumentError.new("row needs at least one column") if values.size == 0
       columns = [] of String
       values.each { |name, value| columns << "#{identifier(name)} = #{literal(value)}" }
@@ -130,7 +160,13 @@ module Elasticsearch
       end
 
       # :ditto:
-      def eval(definitions : Hash | NamedTuple) : Query
+      def eval(definitions : Hash) : Query
+        raise ArgumentError.new("eval needs at least one column") if definitions.size == 0
+        add("EVAL #{assignments(definitions)}")
+      end
+
+      # :ditto:
+      def eval(definitions : NamedTuple) : Query
         raise ArgumentError.new("eval needs at least one column") if definitions.size == 0
         add("EVAL #{assignments(definitions)}")
       end
@@ -146,7 +182,12 @@ module Elasticsearch
       end
 
       # :ditto:
-      def stats(definitions : Hash | NamedTuple, by : String | Enumerable(String) | Nil = nil) : Query
+      def stats(definitions : Hash, by : String | Enumerable(String) | Nil = nil) : Query
+        add_stats(assignments(definitions), by)
+      end
+
+      # :ditto:
+      def stats(definitions : NamedTuple, by : String | Enumerable(String) | Nil = nil) : Query
         add_stats(assignments(definitions), by)
       end
 
@@ -190,7 +231,16 @@ module Elasticsearch
       end
 
       # :ditto:
-      def rename(names : Hash | NamedTuple) : Query
+      def rename(names : Hash) : Query
+        rename_all(names)
+      end
+
+      # :ditto:
+      def rename(names : NamedTuple) : Query
+        rename_all(names)
+      end
+
+      private def rename_all(names) : Query
         pairs = [] of String
         names.each { |old, new| pairs << "#{ESQL.identifier(old)} AS #{ESQL.identifier(new)}" }
         list("RENAME", pairs)
@@ -211,11 +261,14 @@ module Elasticsearch
         command += " ON #{ESQL.identifier(on)}" if on
         case fields
         when Hash, NamedTuple
+          raise ArgumentError.new("enrich with: needs at least one field") if fields.size == 0
           pairs = [] of String
           fields.each { |new, field| pairs << "#{ESQL.identifier(new)} = #{ESQL.identifier(field)}" }
           command += " WITH #{pairs.join(", ")}"
         when Enumerable
-          command += " WITH #{fields.map { |f| ESQL.identifier(f) }.join(", ")}"
+          names = fields.map { |f| ESQL.identifier(f) }
+          raise ArgumentError.new("enrich with: needs at least one field") if names.empty?
+          command += " WITH #{names.join(", ")}"
         end
         add(command)
       end
@@ -278,6 +331,7 @@ module Elasticsearch
       end
 
       private def add_stats(aggregations : String, by : String | Enumerable(String) | Nil) : Query
+        raise ArgumentError.new("stats by: cannot be blank") if by.is_a?(String) && by.blank?
         groups = by.is_a?(String) ? by : by.try(&.join(", ")).presence
         raise ArgumentError.new("stats needs an aggregation or by:") if aggregations.empty? && !groups
         command = aggregations.empty? ? "STATS" : "STATS #{aggregations}"

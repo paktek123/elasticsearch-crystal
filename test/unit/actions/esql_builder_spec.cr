@@ -8,6 +8,7 @@ describe Elasticsearch::ESQL do
     Q.from("<logs-{now/d}>").to_s.should eq "FROM <logs-{now/d}>"
     Q.from("cluster_one:employees-00001", :"other-*").to_s.should eq "FROM cluster_one:employees-00001, other-*"
     Q.from("employees", metadata: ["_id"]).to_s.should eq "FROM employees METADATA _id"
+    Q.from("e", metadata: [:_index_mode, "_file.path"]).to_s.should eq "FROM e METADATA _index_mode, _file.path"
     Q.row(a: 1, b: "two", c: nil).to_s.should eq %(ROW a = 1, b = "two", c = null)
     Q.row(a: [2, 1], d: 1.5, e: true).to_s.should eq "ROW a = [2, 1], d = 1.5, e = true"
     Q.row({"first name" => "x"}).to_s.should eq %(ROW `first name` = "x")
@@ -64,7 +65,7 @@ describe Elasticsearch::ESQL do
   it "backticks identifiers that need it" do
     {"a" => "a", "@timestamp" => "@timestamp", "host.name" => "host.name", "a b" => "`a b`",
      "1a" => "`1a`", "a.1" => "`a.1`", "_" => "`_`", "é" => "`é`", "a-b" => "`a-b`", "field.in.x" => "`field.in.x`",
-     "Null" => "`Null`", "a`b" => "`a``b`", "x` | DROP y" => "`x`` | DROP y`"}.each do |name, expected|
+     "Null" => "`Null`", "as" => "`as`", "where" => "`where`", "source.as.number" => "`source.as.number`", "a`b" => "`a``b`", "x` | DROP y" => "`x`` | DROP y`"}.each do |name, expected|
       Q.identifier(name).should eq expected
     end
   end
@@ -90,6 +91,10 @@ describe Elasticsearch::ESQL do
       -> { query.enrich("p | x") }, -> { query.limit(-1) }, -> { query.keep([] of String) },
       -> { query.sort("") }, -> { query.stats({} of String => String) },
       -> { query.lookup_join("l", on: [] of String) },
+      -> { Q.from("i", metadata: [] of String) }, -> { Q.from("i", metadata: ["id"]) },
+      -> { Q.from("i", metadata: ["_id | LIMIT 1"]) }, -> { Q.from("i", metadata: ["_id, x"]) },
+      -> { query.enrich("p", with: [] of String) }, -> { query.enrich("p", with: {} of String => String) },
+      -> { query.stats("COUNT(*)", by: "") }, -> { query.stats(by: " ") },
     ].each { |invalid| expect_raises(ArgumentError) { invalid.call } }
   end
 
@@ -114,6 +119,22 @@ describe Elasticsearch::ESQL do
       JSON.parse(client.recorder.last.body.not_nil!)["query"].should eq query.to_s
       client.esql.query({:body => {"query" => query}})
       JSON.parse(client.recorder.last.body.not_nil!)["query"].should eq query.to_s
+    end
+
+    it "keeps integers above Int64::MAX when adding the query or options to the body" do
+      body = {"params" => [UInt64::MAX]}
+      client.esql.query({:query => query, :body => body})
+      client.recorder.last.body.not_nil!.should contain %("params":[18446744073709551615])
+      client.esql.async_query({:query => query, :body => body, :keep_on_completion => true})
+      sent = client.recorder.last.body.not_nil!
+      sent.should contain %("params":[18446744073709551615])
+      sent.should contain %("keep_on_completion":true)
+      body.should eq({"params" => [UInt64::MAX]})
+    end
+
+    it "accepts a NamedTuple body with a built query" do
+      client.esql.query({:query => query, :body => {params: ["a"]}})
+      JSON.parse(client.recorder.last.body.not_nil!)["params"].should eq ["a"]
     end
 
     it "rejects a query given twice or of the wrong type" do

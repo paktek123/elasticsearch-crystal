@@ -3,6 +3,27 @@ module Elasticsearch
     module Esql
       module Actions; end
 
+      # An already serialized JSON value, so that changing a body never parses it
+      # (`JSON.parse` rejects integers above `Int64::MAX`).
+      #
+      # :nodoc:
+      record RawJSON, text : String do
+        def to_json(json : JSON::Builder) : Nil
+          json.raw(text)
+        end
+      end
+
+      # The top-level fields of *body* in a new Hash, or `nil` if it is not a JSON object.
+      #
+      # :nodoc:
+      def self.body_fields(body) : Hash(String, RawJSON)?
+        object = body.is_a?(Hash) || body.is_a?(NamedTuple) ? body : JSON.parse(body.to_json).as_h?
+        return unless object
+        fields = {} of String => RawJSON
+        object.each { |key, value| fields[key.to_s] = RawJSON.new(value.to_json) }
+        fields
+      end
+
       # Returns *body* with the `:query` argument (an `Elasticsearch::ESQL::Query`
       # or a `String`) added as its `query` field.
       #
@@ -12,10 +33,11 @@ module Elasticsearch
         unless query.is_a?(Elasticsearch::ESQL::Query | String)
           raise ArgumentError.new("Argument 'query' must be an ES|QL query or a String")
         end
-        hash = body.nil? ? {} of String => JSON::Any : JSON.parse(body.to_json).as_h?
+        hash = body.nil? ? {} of String => RawJSON : body_fields(body)
         raise ArgumentError.new("Argument 'body' must be a Hash") unless hash
         raise ArgumentError.new("Pass the query as 'query' or in 'body', not both") if hash.has_key?("query")
-        hash.merge({"query" => JSON::Any.new(query.to_s)})
+        hash["query"] = RawJSON.new(query.to_s.to_json)
+        hash
       end
 
       # Convert a JSON ES|QL response (`columns` + row-oriented `values`) into
@@ -57,8 +79,8 @@ module Elasticsearch
         # See `Elasticsearch::Helpers::ESQL.to_records`.
         def query_records(arguments = {} of Symbol => String)
           response = query(arguments)
-          columnar = JSON.parse(arguments[:body]?.to_json).as_h?.try(&.["columnar"]?).try(&.as_bool?)
-          Elasticsearch::Helpers::ESQL.to_records(response, columnar: columnar || false)
+          columnar = Esql.body_fields(arguments[:body]?).try(&.["columnar"]?).try(&.text) == "true"
+          Elasticsearch::Helpers::ESQL.to_records(response, columnar: columnar)
         end
       end
     end

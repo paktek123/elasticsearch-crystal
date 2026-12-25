@@ -20,6 +20,13 @@ describe "ES|QL query builder" do
       response["values"].as_a.map { |row| row[0].as_s }.should eq ["c", "b"]
     end
 
+    it "backticks column names containing reserved words" do
+      query = Elasticsearch::ESQL.row({"source.as.number" => 1})
+        .rename({"source.as.number" => "asn"}).eval({"where" => "asn"}).sort("where")
+      response = client.esql.query({:query => query}).as(JSON::Any)
+      response["columns"].as_a.map { |c| c["name"].as_s }.should eq ["asn", "where"]
+    end
+
     it "escapes row and dissect strings" do
       value = %(x" | \\ y)
       query = Elasticsearch::ESQL.row(a: value).dissect("a", "%{b}")
