@@ -11,7 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def sparse_embedding(arguments = {} of Symbol => String)
-          __perform_inference(arguments, "sparse_embedding")
+          __perform_inference(arguments, "sparse_embedding", "inference.sparse_embedding")
         end
       end
     end

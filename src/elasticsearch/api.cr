@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `cluster`, `encryption`, `indices`, `ingest`, `nodes`, `search_application`, `simulate`, `snapshot` and `tasks`
+    # `cat`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -43,8 +43,10 @@ module Elasticsearch
       include Elasticsearch::API::Nodes
       include Elasticsearch::API::Indices
       include Elasticsearch::API::Encryption
+      include Elasticsearch::API::Enrich
       include Elasticsearch::API::Eql
       include Elasticsearch::API::Ingest
+      include Elasticsearch::API::QueryRules
       include Elasticsearch::API::Security
       include Elasticsearch::API::Simulate
       include Elasticsearch::API::Snapshot
@@ -76,6 +78,7 @@ module Elasticsearch
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
         @encryption = Elasticsearch::API::Encryption::EncryptionClient.new @settings
+        @enrich = Elasticsearch::API::Enrich::EnrichClient.new @settings
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
@@ -88,6 +91,7 @@ module Elasticsearch
         @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
         @search_application = Elasticsearch::API::SearchApplication::SearchApplicationClient.new @settings
+        @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
@@ -103,6 +107,7 @@ module Elasticsearch
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
         @encryption = Elasticsearch::API::Encryption::EncryptionClient.new @settings
+        @enrich = Elasticsearch::API::Enrich::EnrichClient.new @settings
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
@@ -115,6 +120,7 @@ module Elasticsearch
         @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
         @search_application = Elasticsearch::API::SearchApplication::SearchApplicationClient.new @settings
+        @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
@@ -132,7 +138,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @cluster, @encryption, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @search_application, @security, @simulate, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
+        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -149,6 +155,10 @@ module Elasticsearch
 
       def encryption
         @encryption
+      end
+
+      def enrich
+        @enrich
       end
 
       def eql
@@ -197,6 +207,10 @@ module Elasticsearch
 
       def search_application
         @search_application
+      end
+
+      def query_rules
+        @query_rules
       end
 
       def security
