@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `streams` namespace with `streams.logs_enable`, `logs_disable` and `status` (Elasticsearch 9.1+, experimental; 9.1.x releases need the `logs_stream` feature flag). `:name` is `logs.otel` or `logs.ecs` on 9.4+, `logs` before that. (#128)
 - `Elasticsearch::ESQL` query builder for ES|QL (Elasticsearch 8.19 and 9.x), with identifier and string escaping. `esql.query` and `esql.async_query` accept it, or a `String`, as `:query`. (#116)
 - `Elasticsearch::Helpers.reindex` copies documents between indices, or into another cluster with `target_client`, using a scroll and the bulk helper, keeping `_id` and routing (Elasticsearch 7.x, 8.x and 9.x). Vector fields are copied also from 9.2+, which leaves them out of `_source` by default; `semantic_text` embeddings are not, so the target runs inference again. `Helpers.scan` accepts `_source`, and `Helpers::BulkAction` accepts `routing`. (#115)
 - `autoscaling` namespace with `autoscaling.put_autoscaling_policy`, `get_autoscaling_policy`, `delete_autoscaling_policy` and `get_autoscaling_capacity` (Elasticsearch 7.11+). Designed for use by Elastic Cloud, ECE and ECK; needs a trial or Enterprise license. (#127)
