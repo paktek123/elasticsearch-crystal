@@ -11,7 +11,7 @@ describe "Search application" do
   end
 
   it "puts, renders, searches, lists and deletes an application" do
-    client.index({:index => index, :id => "1", :refresh => true, :body => {"title" => "crystal"}})
+    client.index({:index => index, :type => "_doc", :id => "1", :refresh => true, :body => {"title" => "crystal"}})
     application = {
       "indices"  => [index],
       "template" => {"script" => {

@@ -51,6 +51,22 @@ describe "Search application APIs (fake transport)" do
     r.body.should be_nil
   end
 
+  it "render_query sends the body when given one" do
+    client.search_application.render_query({:name => "app", :body => {"params" => {"q" => "a"}}})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "#{path}/app/_render_query"
+    r.body.should eq %({"params":{"q":"a"}})
+  end
+
+  it "search without a body sends no body" do
+    client.search_application.search({:name => "app"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "#{path}/app/_search"
+    r.body.should be_nil
+  end
+
   it "encodes the name, and rejects missing or unsafe arguments without a request" do
     client.search_application.get({:name => "a/b?c"})
     client.recorder.last.path.should eq "#{path}/a%2Fb%3Fc"
