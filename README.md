@@ -50,6 +50,7 @@ client.indices.add_block({:index => "test_index", :block => "write"})
 client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
 client.indices.clone({:index => "test_index", :target => "test_clone"})
 client.indices.resolve_index({:name => "test_*"})
+client.indices.remove_block({:index => "test_index", :block => "write"}) # 9.1+
 # index maintenance (disk_usage and field_usage_stats are experimental)
 client.indices.disk_usage({:index => "test_index", :run_expensive_tasks => true})
 client.indices.field_usage_stats({:index => "test_index"})
@@ -60,6 +61,15 @@ client.indices.downsample({:index => "tsds-index", :target_index => "tsds-index-
 client.indices.create_data_stream({:name => "logs-app"})
 client.indices.get_data_stream({:name => "logs-*"})
 client.indices.data_streams_stats({:name => "logs-app"})
+# failure store and other data stream options (8.19+)
+client.indices.put_data_stream_options({:name => "logs-app", :body => {"failure_store" => {"enabled" => true}}})
+client.indices.get_data_stream_options({:name => "logs-app"})
+client.indices.delete_data_stream_options({:name => "logs-app"})
+# data stream settings (9.1+) and mappings (get 9.1+, put 9.2+)
+client.indices.put_data_stream_settings({:name => "logs-app", :body => {"index.number_of_shards" => 2}})
+client.indices.get_data_stream_settings({:name => "logs-app"})
+client.indices.put_data_stream_mappings({:name => "logs-app", :body => {"properties" => {"user" => {"type" => "keyword"}}}})
+client.indices.get_data_stream_mappings({:name => "logs-app"})
 client.indices.delete_data_stream({:name => "logs-app"})
 
 # Bulk requests are sent as NDJSON (one JSON document per line).
@@ -244,6 +254,23 @@ client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {
 Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental).
 `put` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
 Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
+### Trained model deployments (ELSER)
+
+Deployments need a trial or platinum license (or higher) and a machine learning node.
+
+```
+# download ELSER, then wait until `fully_defined` is true
+client.ml.put_trained_model({:model_id => ".elser_model_2", :body => {"input" => {"field_names" => ["text_field"]}}})
+client.ml.get_trained_models({:model_id => ".elser_model_2", :include => "definition_status"})
+
+client.ml.start_trained_model_deployment({:model_id => ".elser_model_2", :deployment_id => "my-elser", :wait_for => "started"})
+client.ml.infer_trained_model({:model_id => "my-elser", :body => {"docs" => [{"text_field" => "hello world"}]}})
+
+client.ml.update_trained_model_deployment({:model_id => "my-elser", :body => {"number_of_allocations" => 2}})
+client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
+client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
+```
+
 ### Security API keys
 
 ```
@@ -815,6 +842,21 @@ result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_r
 client.esql.async_query_delete({:id => id})
 ```
 
+### Views and running queries
+
+Views need Elasticsearch 9.4+:
+
+```crystal
+client.esql.put_view({:name => "errors", :body => {"query" => "FROM logs | WHERE level == \"error\""}})
+client.esql.query({:body => {"query" => "FROM errors | LIMIT 10"}})
+client.esql.get_view({:name => "errors"}) # without :name, returns all views
+client.esql.delete_view({:name => "errors"})
+```
+
+The view `description` body field needs 9.6+, and `put_view`'s `validate` parameter needs 9.7+.
+
+`client.esql.list_queries` returns the running queries under `queries`, keyed by id, and `client.esql.get_query({:id => id})` returns one of them (Elasticsearch 9.1+, experimental).
+
 ## Observability
 
 Requests are logged to the `elasticsearch` source of Crystal's `Log`:
@@ -948,6 +990,26 @@ client = Elasticsearch::API::Client.new({
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
 - `client.close` closes all pooled connections; the client can not be used afterwards.
+
+## Multiple nodes
+
+Pass the base URL of each node in `:hosts` instead of `:host`/`:port`, `:url` or `:cloud_id`:
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts                    => ["https://es1:9200", "https://es2:9200"],
+  :api_key                  => ENV["ES_API_KEY"],
+  :dead_node_backoff_factor => 1,  # seconds (default 1)
+  :max_dead_node_backoff    => 30, # seconds (default 30)
+})
+```
+
+- All entries use the same scheme. Credentials and TLS settings apply to every node; userinfo and paths in an entry are rejected.
+- Requests rotate round-robin over the live nodes, starting at a random one. `:pool_size` is per node.
+- A node that fails with a connection error or a timeout (including a per-request `:request_timeout`) is skipped for `factor * 2 ** (failures - 1)` seconds, at most the maximum, then tried again. A response resets its failure count. An HTTP error status does not mark a node dead.
+- When every node is dead, the one due back soonest is used.
+- The failed request itself is not retried on another node; its error is raised.
+- Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
 
 ## Compression
 
