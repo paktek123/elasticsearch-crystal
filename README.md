@@ -39,6 +39,12 @@ client.reindex_rethrottle({:task_id => "node:123", :requests_per_second => "-1"}
 
 client.cat.indices({:format => "json"}).as(JSON::Any)
 
+# component templates, transforms and ML tables (ml_jobs, ml_datafeeds,
+# ml_data_frame_analytics, ml_trained_models)
+client.cat.component_templates({:name => "logs*", :v => true})
+client.cat.transforms({:format => "json"})
+client.cat.ml_trained_models({:h => "id,heap_size,operations"})
+
 # resize and block APIs (split/clone need the source index to be write-blocked)
 client.indices.add_block({:index => "test_index", :block => "write"})
 client.indices.split({:index => "test_index", :target => "test_split", :body => {"settings" => {"index.number_of_shards" => 2}}})
