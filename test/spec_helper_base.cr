@@ -63,16 +63,21 @@ module Elasticsearch
     # and ES_CA_FILE (path to http_ca.crt). Certificate verification is only disabled
     # for a local host without ES_CA_FILE. Returns nil when `secured_skip_reason` is set.
     # `password` overrides ELASTIC_PASSWORD, e.g. to test rejected credentials.
-    def self.secured_client(password : String? = nil) : Client?
+    # `bearer_token` authenticates with that token instead of basic auth.
+    def self.secured_client(password : String? = nil, bearer_token : String? = nil) : Client?
       return if secured_skip_reason
 
       settings = Elasticsearch::API::Common::Settings{
-        :scheme   => "https",
-        :host     => secured_host,
-        :port     => (ENV["ES_SECURE_PORT"]?.presence || "9200").to_i,
-        :user     => "elastic",
-        :password => password || ENV["ELASTIC_PASSWORD"],
+        :scheme => "https",
+        :host   => secured_host,
+        :port   => (ENV["ES_SECURE_PORT"]?.presence || "9200").to_i,
       }
+      if bearer_token
+        settings[:bearer_token] = bearer_token
+      else
+        settings[:user] = "elastic"
+        settings[:password] = password || ENV["ELASTIC_PASSWORD"]
+      end
       if ca = ENV["ES_CA_FILE"]?.presence
         settings[:ca_file] = ca
       else
