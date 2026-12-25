@@ -803,6 +803,21 @@ result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_r
 client.esql.async_query_delete({:id => id})
 ```
 
+### Views and running queries
+
+Views need Elasticsearch 9.4+:
+
+```crystal
+client.esql.put_view({:name => "errors", :body => {"query" => "FROM logs | WHERE level == \"error\""}})
+client.esql.query({:body => {"query" => "FROM errors | LIMIT 10"}})
+client.esql.get_view({:name => "errors"}) # without :name, returns all views
+client.esql.delete_view({:name => "errors"})
+```
+
+The view `description` body field needs 9.6+, and `put_view`'s `validate` parameter needs 9.7+.
+
+`client.esql.list_queries` returns the running queries under `queries`, keyed by id, and `client.esql.get_query({:id => id})` returns one of them (Elasticsearch 9.1+, experimental).
+
 ## Observability
 
 Requests are logged to the `elasticsearch` source of Crystal's `Log`:
