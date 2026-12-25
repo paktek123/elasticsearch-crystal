@@ -584,6 +584,22 @@ client.terms_enum({:index => "myindex", :body => {"field" => "tags", "string" =>
 
 # Cluster health report (ES 8.7+)
 client.health_report({:feature => "disk", :verbose => false})
+
+# Ranking evaluation
+client.rank_eval({:index => "myindex", :body => {
+  "requests" => [{"id" => "q1", "request" => {"query" => {"match" => {"title" => "foo"}}},
+                  "ratings" => [{"_index" => "myindex", "_id" => "1", "rating" => 1}]}],
+  "metric" => {"precision" => {"k" => 10}}
+}})
+
+# Vector tile of a geo_point or geo_shape field: binary, returned as a raw String
+tile = client.search_mvt({:index => "museums", :field => "location", :zoom => 13, :x => 4207, :y => 2692}).as(String)
+File.write("tile.mvt", tile.to_slice)
+
+# Painless: run a script (experimental), list script contexts and languages
+client.scripts_painless_execute({:body => {"script" => {"source" => "1 + 1"}}})
+client.get_script_context
+client.get_script_languages
 ```
 
 ## Authentication
