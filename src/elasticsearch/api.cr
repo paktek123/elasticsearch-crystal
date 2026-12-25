@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `simulate`, `snapshot` and `tasks`
+    # `cat`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `simulate`, `snapshot`, `synonyms` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -49,6 +49,7 @@ module Elasticsearch
       include Elasticsearch::API::Security
       include Elasticsearch::API::Simulate
       include Elasticsearch::API::Snapshot
+      include Elasticsearch::API::Synonyms
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
@@ -92,6 +93,7 @@ module Elasticsearch
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
@@ -119,6 +121,7 @@ module Elasticsearch
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
@@ -132,7 +135,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @security, @simulate, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
+        {@async_search, @cat, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @security, @simulate, @snapshot, @sql, @synonyms, @tasks, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -213,6 +216,10 @@ module Elasticsearch
 
       def sql
         @sql
+      end
+
+      def synonyms
+        @synonyms
       end
 
       def tasks
