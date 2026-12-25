@@ -301,7 +301,33 @@ api_key = ENV["ES_API_KEY"] # placeholder, never hardcode a real key
 
 Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`). `create_api_key` accepts `:refresh`; `update_api_key` takes no query parameters. `invalidate_api_key` does not raise on failure: check `invalidated_api_keys` and `error_count` in the response.
 
-The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
+Connect over `https` when using these APIs, as `create_api_key` returns secrets (`api_key` and `encoded`); see [Connecting to a secured cluster](#connecting-to-a-secured-cluster).
+
+### Service account tokens
+
+Services such as Fleet Server authenticate with a service account token (Elasticsearch 7.13+), sent as a bearer token.
+
+```crystal
+# `client` is an administrator client connected over https
+account = {:namespace => "elastic", :service => "fleet-server"}
+created = client.security.create_service_token(account.merge({:name => "my-token"})).as(JSON::Any)
+# The value is only returned here and never expires: store it in a secret manager, never log it
+secret = created["token"]["value"].as_s
+
+# In the service, load the token from the environment
+service = Elasticsearch::API::Client.new({
+  :host         => "localhost",
+  :port         => 9200,
+  :ca_file      => "http_ca.crt",
+  :bearer_token => ENV["ES_SERVICE_TOKEN"],
+})
+service.security.authenticate # "username" is "elastic/fleet-server"
+
+# Delete the token once it is no longer needed
+client.security.delete_service_token(account.merge({:name => "my-token"}))
+```
+
+Also available: `get_service_accounts`, `get_service_credentials` and `clear_cached_service_tokens`; OAuth2 tokens with `get_token` and `invalidate_token`; and `create_cross_cluster_api_key` and `update_cross_cluster_api_key` (8.10+).
 
 ### Security roles, role mappings and privileges
 
@@ -466,7 +492,20 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots` (needs an Enterprise or trial license), `simulate`, `snapshot`, `synonyms`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+
+### Graph and text structure
+
+```
+# needs a Platinum or trial license
+client.graph.explore({:index => "clicks", :body => {"vertices" => [{"field" => "product"}]}})
+
+# a String body is sent unchanged, an Array as NDJSON
+client.text_structure.find_structure({:body => "name,age\nalice,30\nbob,41\n"})
+client.text_structure.find_field_structure({:index => "logs", :field => "message"})  # 8.15+
+client.text_structure.find_message_structure({:body => {"messages" => ["2024-01-01T10:00:00Z INFO up", "2024-01-01T10:00:01Z INFO ready"]}})  # 8.15+
+client.text_structure.test_grok_pattern({:body => {"grok_pattern" => "Hello %{WORD:name}", "text" => ["Hello world"]}})  # 8.13+
+```
 
 ### Node shutdown
 
