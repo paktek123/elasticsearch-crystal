@@ -38,6 +38,6 @@ run-secure-test:
 # Explicit file globs are needed: `crystal spec <dir>` only picks up *_spec.cr
 # files, and these specs are named *_test.cr.
 run-test:
-	@status=0; for dir in actions async_search cat cluster encryption enrich eql esql features helpers ilm indices ingest inference license logstash migration ml nodes query_rules search_application shutdown searchable_snapshots simulate slm snapshot synonyms tasks sql watcher xpack; do \
+	@status=0; for dir in actions async_search cat cluster encryption enrich eql esql features graph helpers ilm indices ingest inference license logstash migration ml nodes query_rules search_application shutdown searchable_snapshots simulate slm snapshot synonyms tasks text_structure sql watcher xpack; do \
 		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
 	done; exit $$status
