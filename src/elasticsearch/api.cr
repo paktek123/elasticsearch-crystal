@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `slm`, `snapshot`, `synonyms` and `tasks`
+    # `autoscaling`, `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `slm`, `snapshot`, `synonyms` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -39,6 +39,7 @@ module Elasticsearch
     class Client < Elasticsearch::API::Common::Client
       include Elasticsearch::API::Common
       include Elasticsearch::API::Actions
+      include Elasticsearch::API::Autoscaling
       include Elasticsearch::API::CCR
       include Elasticsearch::API::Cluster
       include Elasticsearch::API::Nodes
@@ -79,6 +80,7 @@ module Elasticsearch
       def initialize(settings : Hash(Symbol, _))
         super(settings)
         @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
+        @autoscaling = Elasticsearch::API::Autoscaling::AutoscalingClient.new @settings
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @ccr = Elasticsearch::API::CCR::CCRClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
@@ -112,6 +114,7 @@ module Elasticsearch
       # so that a child client's namespaces carry the child's settings.
       protected def reset_namespaces : Nil
         @async_search = Elasticsearch::API::AsyncSearch::AsyncSearchClient.new @settings
+        @autoscaling = Elasticsearch::API::Autoscaling::AutoscalingClient.new @settings
         @cat = Elasticsearch::API::Cat::CatClient.new @settings
         @ccr = Elasticsearch::API::CCR::CCRClient.new @settings
         @cluster = Elasticsearch::API::Cluster::ClusterClient.new @settings
@@ -150,11 +153,15 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @watcher, @xpack}.each &.close_pool
+        {@async_search, @autoscaling, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
         @async_search
+      end
+
+      def autoscaling
+        @autoscaling
       end
 
       def cat
