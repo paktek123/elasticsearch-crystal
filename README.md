@@ -322,6 +322,29 @@ client.search({:index => "vectors", :body => {
 
 Note: the standalone `_knn_search` endpoint was removed in Elasticsearch 9.0 and is not supported; use the `knn` option or a `retriever` of `_search`. For `semantic_text` fields and semantic queries, see "Inference and semantic search" above.
 
+### Evaluating kNN recall (Elasticsearch 9.6+, experimental)
+
+`knn_eval` compares the recall and cost of approximate kNN settings with a more thorough baseline. The field must use the `bbq_disk` index type, which needs an Enterprise or trial license.
+
+```
+client.knn_eval({:index => "vectors", :body => {
+  "field" => "vec", "k" => 10,
+  "query_source" => {"from" => "docs", "size" => 100},
+  "knn_settings" => [{"visit_percentage" => 1}, {"visit_percentage" => 5}]
+}})
+```
+
+### Reading vectors with the `fields` API (Elasticsearch 9.6+)
+
+Elasticsearch 9.6 adds `array` and `binary` formats for `dense_vector` fields and lists this as a breaking change. `array`, the default, returns numbers; `binary` returns base64 strings:
+
+```
+client.search({:index => "vectors", :body => {
+  "_source" => false,
+  "fields" => [{"field" => "vec", "format" => "binary"}]
+}})
+```
+
 ## Bulk helper
 
 `Elasticsearch::Helpers::BulkIndexer` builds the NDJSON `_bulk` body, sends it in chunks and inspects per-item results.
@@ -384,7 +407,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `simulate`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot`, `tasks`.
 
 ### Encryption (experimental, destructive)
 
@@ -408,6 +431,50 @@ client.simulate.ingest({:pipeline => "my-pipeline", :body => {
   "docs"                   => [{"_index" => "my_index", "_source" => {"a" => "b"}}],
   "pipeline_substitutions" => {"my-pipeline" => {"processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}},
 }})
+```
+
+### Search applications
+
+A search application (Elasticsearch 8.8+ and 9.x; beta, needs a Platinum or trial license) puts a search
+template behind a named endpoint. `put`, `get`, `delete`, `list`, `search` and `render_query` (8.9+) are
+supported. The behavioral analytics APIs are deprecated in 9.x and are not provided.
+
+```crystal
+client.search_application.put({:name => "my-app", :body => {
+  "indices"  => ["my-index"],
+  "template" => {"script" => {
+    "source" => %({"query": {"match": {"title": "{{q}}"}}}),
+    "params" => {"q" => "crystal"},
+  }},
+}})
+client.search_application.render_query({:name => "my-app", :body => {"params" => {"q" => "shards"}}})
+client.search_application.search({:name => "my-app", :body => {"params" => {"q" => "shards"}}})
+client.search_application.list({:q => "my-*", :size => 10})
+client.search_application.delete({:name => "my-app"})
+```
+
+### Query rules
+
+Query rules pin or exclude documents when the criteria of a search match. `client.query_rules` has `put_ruleset`,
+`get_ruleset`, `delete_ruleset` and `list_rulesets` (Elasticsearch 8.10+ and 9.x), `put_rule`, `get_rule` and
+`delete_rule` (8.15+) and `test` (8.16+). They need an Enterprise or trial license (Platinum before 8.15).
+
+```
+client.query_rules.put_ruleset({:ruleset_id => "promos", :body => {"rules" => [{
+  "rule_id"  => "pin-crystal",
+  "type"     => "pinned",
+  "criteria" => [{"type" => "exact", "metadata" => "user_query", "values" => ["crystal"]}],
+  "actions"  => {"ids" => ["1"]},
+}]}})
+
+# ES >= 8.16 / 9.x: apply the ruleset to a search with the `rule` retriever
+client.search({:index => "my_index", :body => {"retriever" => {"rule" => {
+  "ruleset_ids"    => ["promos"],
+  "match_criteria" => {"user_query" => "crystal"},
+  "retriever"      => {"standard" => {"query" => {"match" => {"title" => "crystal"}}}},
+}}}})
+
+client.query_rules.delete_ruleset({:ruleset_id => "promos"})
 ```
 
 ### Enrich policies
