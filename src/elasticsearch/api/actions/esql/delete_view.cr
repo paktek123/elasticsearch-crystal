@@ -17,7 +17,7 @@ module Elasticsearch
           name = arguments.delete(:name)
 
           method = "DELETE"
-          path = Utils.__pathify "_query/view", Utils.__name_list(name, "name")
+          path = Utils.__pathify "_query/view", Utils.__name_list(name, "name", wildcards: false)
           params = Utils.__validate_and_extract_params arguments, [] of Symbol
 
           perform_request(method, path, params, nil).body

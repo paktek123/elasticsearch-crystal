@@ -109,6 +109,8 @@ describe "ES|QL (fake transport)" do
       expect_raises(ArgumentError, /name/) { client.esql.delete_view }
       expect_raises(ArgumentError, /name/) { client.esql.delete_view({:name => ""}) }
       expect_raises(ArgumentError) { client.esql.delete_view({:name => ".."}) }
+      expect_raises(ArgumentError) { client.esql.delete_view({:name => "*"}) }
+      expect_raises(ArgumentError) { client.esql.delete_view({:name => "_all"}) }
       client.recorder.requests.should be_empty
     end
 
