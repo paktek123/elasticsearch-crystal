@@ -34,13 +34,16 @@ module Elasticsearch
     # `source` is serialized with `to_json`; for `update` pass the update body,
     # e.g. `{"doc" => {...}}`. `delete` takes no source; the other ops require one.
     # Raises ArgumentError otherwise, as a mismatch would misalign the NDJSON body.
+    # `routing` is the custom routing value of the document, if any.
     struct BulkAction
       getter op : String
       getter index : String?
       getter id : String?
       getter source_json : String?
+      getter routing : String?
 
-      def initialize(@op : String, @index : String? = nil, @id : String? = nil, source = nil)
+      def initialize(@op : String, @index : String? = nil, @id : String? = nil, source = nil,
+                     @routing : String? = nil)
         unless {"index", "create", "update", "delete"}.includes?(@op)
           raise ArgumentError.new("Invalid bulk op: #{@op}")
         end
@@ -146,6 +149,9 @@ module Elasticsearch
                 end
                 if id = action.id
                   json.field "_id", id
+                end
+                if routing = action.routing
+                  json.field "routing", routing
                 end
               end
             end

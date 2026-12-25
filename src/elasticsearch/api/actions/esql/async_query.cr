@@ -11,7 +11,8 @@ module Elasticsearch
         #     client.esql.async_query({:wait_for_completion_timeout => "0s", :keep_on_completion => true,
         #                              :body => {"query" => "FROM idx | LIMIT 10"}})
         #
-        # @option arguments [Hash] :body The request body (required). Takes the same fields as `query`.
+        # @option arguments [Hash] :body The request body (required unless `:query` is given). Takes the same fields as `query`.
+        # @option arguments [Elasticsearch::ESQL::Query, String] :query Added to the body as `query`
         # @option arguments [String] :format Response format: json (default), csv, tsv, txt
         # @option arguments [String] :delimiter Separator for csv responses (single character)
         # @option arguments [Boolean] :drop_null_columns Drop columns that are entirely null
@@ -36,7 +37,7 @@ module Elasticsearch
           path = "_query/async"
 
           arguments = arguments.clone
-          body = arguments.delete(:body)
+          body = Esql.body_with_query(arguments.delete(:body), arguments.delete(:query))
           raise ArgumentError.new("Required argument 'body' missing") if body.nil?
 
           options = {} of String => JSON::Any
@@ -48,9 +49,10 @@ module Elasticsearch
           params = Utils.__validate_and_extract_params arguments, valid_params
 
           unless options.empty?
-            hash = JSON.parse(body.to_json).as_h?
+            hash = Esql.body_fields(body)
             raise ArgumentError.new("Argument 'body' must be a Hash") if hash.nil?
-            body = hash.merge(options)
+            options.each { |key, value| hash[key] = Esql::RawJSON.new(value.to_json) }
+            body = hash
           end
 
           perform_request(method, path, params, body).body
