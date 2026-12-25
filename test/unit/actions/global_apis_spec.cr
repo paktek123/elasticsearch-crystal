@@ -29,15 +29,19 @@ describe "rank_eval, search_mvt and script APIs (fake transport)" do
   end
 
   it "search_mvt POSTs to the tile path and asks for a vector tile" do
-    arguments = {:index => "museums", :field => "a/b", :zoom => 13, :x => 4207, :y => 0, :body => {"size" => 1}, :grid_precision => 0}
+    arguments = {:index => "museums", :field => "a/b", :zoom => 13, :x => 4207, :y => 0, :body => {"size" => 1}, :exact_bounds => false,
+                 :extent => 512, :grid_agg => "geohex", :grid_precision => 0, :grid_type => "point", :size => 5,
+                 :track_total_hits => 100, :with_labels => true}
     client.search_mvt(arguments)
     request = client.recorder.last
     request.method.should eq "POST"
     request.path.should eq "museums/_mvt/a%2Fb/13/4207/0"
     request.body.should eq({"size" => 1}.to_json)
-    request.params.should eq({"grid_precision" => "0"})
+    request.params.should eq({"exact_bounds" => "false", "extent" => "512", "grid_agg" => "geohex",
+                              "grid_precision" => "0", "grid_type" => "point", "size" => "5",
+                              "track_total_hits" => "100", "with_labels" => "true"})
     request.headers.try(&.["Accept"]).should eq "application/vnd.mapbox-vector-tile"
-    arguments.size.should eq 7
+    arguments.size.should eq 14
   end
 
   it "search_mvt requires every path part" do

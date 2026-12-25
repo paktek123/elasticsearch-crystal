@@ -23,6 +23,7 @@ module Elasticsearch
       # @option arguments [Number] :grid_precision Additional zoom levels of the grid
       # @option arguments [String] :grid_type The geometry type of the grid features (grid, point, centroid)
       # @option arguments [Number] :size Maximum number of features in the hits layer
+      # @option arguments [Boolean|Number] :track_total_hits Indicate if the number of documents that match the query should be tracked; a number or boolean
       # @option arguments [Boolean] :with_labels Whether to add label position features
       #
       # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search-mvt
@@ -35,7 +36,7 @@ module Elasticsearch
           Utils.__path_segment(arguments.delete(name), name.to_s)
         end
 
-        valid_params = [:exact_bounds, :extent, :grid_agg, :grid_precision, :grid_type, :size, :with_labels]
+        valid_params = [:exact_bounds, :extent, :grid_agg, :grid_precision, :grid_type, :size, :track_total_hits, :with_labels]
 
         path = Utils.__pathify(index, "_mvt", field, zoom, x, y)
         params = Utils.__validate_and_extract_params arguments, valid_params
