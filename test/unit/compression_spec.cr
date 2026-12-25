@@ -1,10 +1,7 @@
 require "../spec_helper_base"
-require "compress/gzip"
-require "http"
-require "socket"
+require "./support/recording_server"
 
-# Runs against a local TCP server, no Elasticsearch needed. Not HTTP::Server: before
-# Crystal 1.22 it gunzips request bodies and drops their Content-Encoding header.
+# Runs against a local TCP server (support/recording_server.cr), no Elasticsearch needed.
 private class Received
   property headers = HTTP::Headers.new
   property body = Bytes.empty
@@ -15,41 +12,20 @@ private class Received
   end
 end
 
-private def serve(socket : TCPSocket, received : Received, status : Int32)
-  while socket.gets # request line
-    HTTP.parse_headers_and_body(socket, decompress: false) do |headers, body|
-      received.headers = headers
-      io = IO::Memory.new
-      IO.copy(body, io) if body
-      received.body = io.to_slice
-    end
-    payload = IO::Memory.new
-    Compress::Gzip::Writer.open(payload, &.print(%({"errors":false})))
-    socket << "HTTP/1.1 " << status << " Status\r\nContent-Type: application/json\r\n"
-    socket << "Content-Encoding: gzip\r\nContent-Length: " << payload.bytesize << "\r\n\r\n"
-    socket.write(payload.to_slice)
-    socket.flush
-  end
-rescue IO::Error
-  # The client closed the connection
-ensure
-  socket.close
-end
-
 private def with_server(settings = {:compression => true}, status = 200, &)
   received = Received.new
-  server = TCPServer.new("127.0.0.1", 0)
-  spawn do
-    while socket = server.accept?
-      spawn serve(socket, received, status)
-    end
+  record = ->(headers : HTTP::Headers, body : Bytes) do
+    received.headers = headers
+    received.body = body
+    nil
   end
-  client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => server.local_address.port}.merge(settings))
-  begin
-    yield client, received
-  ensure
-    client.close
-    server.close
+  RecordingServer.open(record, status) do |port|
+    client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => port}.merge(settings))
+    begin
+      yield client, received
+    ensure
+      client.close
+    end
   end
 end
 

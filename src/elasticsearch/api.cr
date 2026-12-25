@@ -27,7 +27,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `slm`, `snapshot` and `tasks`
+    # `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `slm`, `snapshot`, `synonyms` and `tasks`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -52,6 +52,7 @@ module Elasticsearch
       include Elasticsearch::API::Simulate
       include Elasticsearch::API::SLM
       include Elasticsearch::API::Snapshot
+      include Elasticsearch::API::Synonyms
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
       include Elasticsearch::API::Cat
@@ -100,6 +101,7 @@ module Elasticsearch
         @slm = Elasticsearch::API::SLM::SLMClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
@@ -131,6 +133,7 @@ module Elasticsearch
         @slm = Elasticsearch::API::SLM::SLMClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
@@ -144,7 +147,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @tasks, @xpack}.each &.close_pool
+        {@async_search, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @security, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -241,6 +244,10 @@ module Elasticsearch
 
       def sql
         @sql
+      end
+
+      def synonyms
+        @synonyms
       end
 
       def tasks
