@@ -12,8 +12,8 @@ describe "Query rules" do
 
   it "manages a ruleset and its rules and pins a document in a search" do
     skip_unless_es(">= 8.16")
-    client.index({:index => index, :id => "1", :body => {"title" => "ruby"}})
-    client.index({:index => index, :id => "2", :refresh => true, :body => {"title" => "crystal"}})
+    client.index({:index => index, :type => "_doc", :id => "1", :body => {"title" => "ruby"}})
+    client.index({:index => index, :type => "_doc", :id => "2", :refresh => true, :body => {"title" => "crystal"}})
     rule = {
       "type"     => "pinned",
       "criteria" => [{"type" => "exact", "metadata" => "user_query", "values" => ["crystal"]}],
