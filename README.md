@@ -407,7 +407,17 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `simulate`, `snapshot`, `synonyms`, `tasks`.
+
+### Synonym sets
+
+`client.synonyms` (Elasticsearch 8.10+) has `put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets`.
+`put_synonym` replaces the whole set unless `:append` is `true` (9.5+).
+
+```
+client.synonyms.put_synonym({:id => "my-set", :body => {"synonyms_set" => [{"id" => "tv", "synonyms" => "tv, television"}]}})
+client.synonyms.get_synonym({:id => "my-set", :size => 100})
+```
 
 ### Encryption (experimental, destructive)
 
