@@ -32,7 +32,7 @@ module TypedWriteResponsesSpec
   class StubClient < Elasticsearch::API::Client
     property canned : JSON::Any = JSON::Any.new({} of String => JSON::Any)
 
-    def perform_request(method, path, params = {} of String => String, body = nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false)
+    def perform_request(method, path, params = {} of String => String, body = nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil)
       Elasticsearch::API::Common::JsonResponse.new(200, canned, HTTP::Headers.new)
     end
   end

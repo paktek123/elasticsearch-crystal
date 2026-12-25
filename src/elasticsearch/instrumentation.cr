@@ -1,0 +1,32 @@
+module Elasticsearch
+  # One request made by the transport, as passed to `Instrumentation` hooks.
+  # The same object is passed to `before_request` and `after_request`.
+  class RequestEvent
+    # Name of the API in the Elasticsearch specification, e.g. `"search"` or
+    # `"indices.create"`; nil for a direct `perform_request` call without `endpoint:`.
+    getter endpoint_name : String?
+    getter method : String
+    # Request path without the query string.
+    getter path : String
+    # HTTP status; nil before the request and when no response was received.
+    property status : Int32?
+    # Time spent on the request; nil in `before_request`.
+    property duration : Time::Span?
+    # The exception the request raised, if any.
+    property error : Exception?
+
+    def initialize(@endpoint_name, @method, @path)
+    end
+  end
+
+  # Subclass and pass as the `:instrumentation` setting to observe requests, e.g.
+  # to create tracing spans or record metrics. Hooks run in the requesting fiber,
+  # and an exception raised by a hook is logged and does not affect the request.
+  abstract class Instrumentation
+    def before_request(event : RequestEvent) : Nil
+    end
+
+    def after_request(event : RequestEvent) : Nil
+    end
+  end
+end

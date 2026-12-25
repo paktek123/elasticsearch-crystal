@@ -115,7 +115,10 @@ module Elasticsearch
         def self.normalize(hash : Hash(Symbol, _)) : Settings
           settings = Settings.new
           # Deep copy: nested values such as the `:headers` hash must not be shared with the caller.
-          hash.each { |key, value| settings[key] = value.clone }
+          hash.each do |key, value|
+            # An instrumentation object is shared with the caller, not copied.
+            settings[key] = value.is_a?(Elasticsearch::Instrumentation) ? value : value.clone
+          end
           settings
         end
 
