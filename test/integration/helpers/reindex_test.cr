@@ -44,7 +44,7 @@ describe "Elasticsearch::Helpers.reindex" do
       # 9.2+ excludes the vectors of these indices from _source by default.
       mappings = {"properties" => {"v" => {"type" => "dense_vector", "dims" => 3, "index" => false}}}
       [source, target].each { |index| client.indices.create({:index => index, :body => {"mappings" => mappings}}) }
-      client.index({:index => source, :id => "1", :body => {"v" => [0.5, 1.0, 2.0]}, :refresh => true})
+      client.index({:index => source, :type => "_doc", :id => "1", :body => {"v" => [0.5, 1.0, 2.0]}, :refresh => true})
 
       Elasticsearch::Helpers.reindex(client, source, target).success_count.should eq 1
 
