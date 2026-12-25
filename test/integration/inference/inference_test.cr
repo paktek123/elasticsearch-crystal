@@ -30,6 +30,15 @@ module Elasticsearch
           end
         end
 
+        if Elasticsearch::Test.es_version_at_least?(subject, 9, 4)
+          # A successful call needs an external embedding service, so only the route is checked.
+          it "Returns 404 for embedding on a missing endpoint" do
+            result = subject.inference.embedding({:inference_id => "does-not-exist", :body => {"input" => "x"}, :ignore => 404}).as(JSON::Any)
+            result["status"].as_i.should eq 404
+            result["error"]["type"].as_s.should eq "resource_not_found_exception"
+          end
+        end
+
         it "Requires inference_id" do
           expect_raises(ArgumentError) { subject.inference.put({:timeout => "1s", :body => {"service" => "elser"}}) }
           expect_raises(ArgumentError) { subject.inference.rerank({:timeout => "1s", :body => {"input" => "a"}}) }

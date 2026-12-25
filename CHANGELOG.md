@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `inference.embedding` for dense embedding inference on text or multimodal input (Elasticsearch 9.4+, experimental). (#183)
 - `query_rules` namespace with `put_ruleset`, `get_ruleset`, `delete_ruleset`, `list_rulesets` (Elasticsearch 8.10+ and 9.x), `put_rule`, `get_rule`, `delete_rule` (8.15+) and `test` (8.16+). Needs an Enterprise or trial license (Platinum before 8.15). (#84)
 - `enrich` namespace with `enrich.put_policy`, `get_policy`, `delete_policy`, `execute_policy` and `stats` (Elasticsearch 7.5+). (#79)
 - `indices.disk_usage` and `indices.field_usage_stats` (Elasticsearch 7.15+, experimental), `indices.reload_search_analyzers` and `indices.downsample` (8.7+, time series indices). (#70)
