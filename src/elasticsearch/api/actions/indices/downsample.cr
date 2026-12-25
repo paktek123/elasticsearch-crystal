@@ -5,12 +5,14 @@ module Elasticsearch
         # Downsample a time series (TSDS) index into a new index (8.7+)
         #
         # The source index must be read-only (`index.blocks.write: true`), see `add_block`.
+        # On 9.x versions that support it, `sampling_method` (`aggregate` or `last_value`)
+        # can be set in `:body`; the body is passed through as given.
         #
         # @option arguments [String] :index The name of the time series index to downsample (*Required*)
         # @option arguments [String] :target_index The name of the index to create (*Required*)
         # @option arguments [Hash] :body The downsample configuration, e.g. `{"fixed_interval" => "1h"}` (*Required*)
         #
-        # @see https://www.elastic.co/docs/reference/elasticsearch/rest-apis/downsample-data-stream
+        # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-indices-downsample
         #
         def downsample(arguments = {} of Symbol => String)
           {:index, :target_index, :body}.each do |name|

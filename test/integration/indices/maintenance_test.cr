@@ -8,12 +8,12 @@ module Elasticsearch
       context "Indices: Maintenance: " do
         subject = Elasticsearch::Test.client
 
-        Spec.before_each do
+        before_each do
           subject.indices.create({:index => "test", :body => {"settings" => {"number_of_replicas" => 0}}})
-          subject.index({:index => "test", :id => "1", :body => {"title" => "hello"}, :refresh => true})
+          subject.index({:index => "test", :type => "_doc", :id => "1", :body => {"title" => "hello"}, :refresh => true})
         end
 
-        Spec.after_each do
+        after_each do
           subject.indices.delete({:index => "test", :ignore => 404})
         end
 
@@ -24,7 +24,7 @@ module Elasticsearch
 
         it "returns field usage stats" do
           response = subject.indices.field_usage_stats({:index => "test", :fields => "title"})
-          response.to_s.should contain("shards")
+          response.as(JSON::Any)["test"]["shards"].as_a.should_not be_empty
         end
 
         it "reloads search analyzers" do

@@ -10,7 +10,7 @@ module Elasticsearch
         # @option arguments [String | Array(String)] :expand_wildcards Which indices wildcard expressions expand to
         # @option arguments [Boolean] :ignore_unavailable Whether to ignore unavailable concrete indices
         #
-        # @see https://www.elastic.co/docs/reference/elasticsearch/rest-apis/field-usage-stats
+        # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-indices-field-usage-stats
         #
         def field_usage_stats(arguments = {} of Symbol => String)
           if !arguments.has_key?(:index)
