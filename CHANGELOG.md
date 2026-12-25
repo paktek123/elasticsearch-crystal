@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `security.get_token` and `invalidate_token`; `security.get_service_accounts`, `create_service_token`, `delete_service_token`, `get_service_credentials` and `clear_cached_service_tokens` (service accounts need Elasticsearch 7.13+); `security.create_cross_cluster_api_key` and `update_cross_cluster_api_key` (8.10+). (#106)
 - `rank_eval`, `search_mvt` (returns the binary vector tile as a raw `String`, not parsed), `scripts_painless_execute` (experimental), `get_script_context` and `get_script_languages`. (#82)
 - `shutdown` namespace with `shutdown.put_node`, `get_node` and `delete_node` for node shutdown preparation (Elasticsearch 7.13+; operator privileges may be required). (#93)
 - `ml.start_trained_model_deployment`, `stop_trained_model_deployment`, `update_trained_model_deployment`, `clear_trained_model_deployment_cache` and `infer_trained_model` (Elasticsearch 8.x and 9.x). Deployments need a trial or platinum license or higher. (#214)

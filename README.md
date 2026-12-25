@@ -295,6 +295,32 @@ Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`).
 
 The client currently speaks plain `http://` only (TLS is tracked in #15), so the `api_key` and `encoded` values returned by `create_api_key` cross the network in cleartext. Use these APIs only on trusted networks until TLS support lands.
 
+### Service account tokens
+
+Services such as Fleet Server authenticate with a service account token (Elasticsearch 7.13+), sent as a bearer token.
+
+```crystal
+# `client` is an administrator client connected over https
+account = {:namespace => "elastic", :service => "fleet-server"}
+created = client.security.create_service_token(account.merge({:name => "my-token"})).as(JSON::Any)
+# The value is only returned here and never expires: store it in a secret manager, never log it
+secret = created["token"]["value"].as_s
+
+# In the service, load the token from the environment
+service = Elasticsearch::API::Client.new({
+  :host         => "localhost",
+  :port         => 9200,
+  :ca_file      => "http_ca.crt",
+  :bearer_token => ENV["ES_SERVICE_TOKEN"],
+})
+service.security.authenticate # "username" is "elastic/fleet-server"
+
+# Delete the token once it is no longer needed
+client.security.delete_service_token(account.merge({:name => "my-token"}))
+```
+
+Also available: `get_service_accounts`, `get_service_credentials` and `clear_cached_service_tokens`; OAuth2 tokens with `get_token` and `invalidate_token`; and `create_cross_cluster_api_key` and `update_cross_cluster_api_key` (8.10+).
+
 ### Security roles, role mappings and privileges
 
 ```
