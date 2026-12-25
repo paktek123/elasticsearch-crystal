@@ -434,7 +434,19 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `searchable_snapshots` (needs an Enterprise or trial license), `simulate`, `snapshot`, `synonyms`, `tasks`.
+`cat`, `cluster`, `encryption`, `enrich`, `eql`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots` (needs an Enterprise or trial license), `simulate`, `snapshot`, `synonyms`, `tasks`.
+
+### Node shutdown
+
+`client.shutdown` (Elasticsearch 7.13+) has `put_node`, `get_node` and `delete_node`. Elasticsearch documents these APIs as
+meant for Elastic's orchestration products, and may require operator privileges. They take node IDs, not names or `_local`,
+and `put_node` does not stop the node.
+
+```
+client.shutdown.put_node({:node_id => node_id, :body => {"type" => "restart", "reason" => "upgrade"}})
+client.shutdown.get_node({:node_id => node_id})
+client.shutdown.delete_node({:node_id => node_id}) # records are never removed automatically
+```
 
 ### Synonym sets
 
@@ -623,6 +635,22 @@ client.terms_enum({:index => "myindex", :body => {"field" => "tags", "string" =>
 
 # Cluster health report (ES 8.7+)
 client.health_report({:feature => "disk", :verbose => false})
+
+# Ranking evaluation
+client.rank_eval({:index => "myindex", :body => {
+  "requests" => [{"id" => "q1", "request" => {"query" => {"match" => {"title" => "foo"}}},
+                  "ratings" => [{"_index" => "myindex", "_id" => "1", "rating" => 1}]}],
+  "metric" => {"precision" => {"k" => 10}}
+}})
+
+# Vector tile of a geo_point or geo_shape field: binary, returned as a raw String
+tile = client.search_mvt({:index => "museums", :field => "location", :zoom => 13, :x => 4207, :y => 2692}).as(String)
+File.write("tile.mvt", tile.to_slice)
+
+# Painless: run a script (experimental), list script contexts and languages
+client.scripts_painless_execute({:body => {"script" => {"source" => "1 + 1"}}})
+client.get_script_context
+client.get_script_languages
 ```
 
 ## Authentication
