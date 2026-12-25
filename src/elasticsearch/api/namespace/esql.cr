@@ -3,6 +3,21 @@ module Elasticsearch
     module Esql
       module Actions; end
 
+      # Returns *body* with the `:query` argument (an `Elasticsearch::ESQL::Query`
+      # or a `String`) added as its `query` field.
+      #
+      # :nodoc:
+      def self.body_with_query(body, query)
+        return body if query.nil?
+        unless query.is_a?(Elasticsearch::ESQL::Query | String)
+          raise ArgumentError.new("Argument 'query' must be an ES|QL query or a String")
+        end
+        hash = body.nil? ? {} of String => JSON::Any : JSON.parse(body.to_json).as_h?
+        raise ArgumentError.new("Argument 'body' must be a Hash") unless hash
+        raise ArgumentError.new("Pass the query as 'query' or in 'body', not both") if hash.has_key?("query")
+        hash.merge({"query" => JSON::Any.new(query.to_s)})
+      end
+
       # Convert a JSON ES|QL response (`columns` + row-oriented `values`) into
       # an array of hashes keyed by column name.
       #
