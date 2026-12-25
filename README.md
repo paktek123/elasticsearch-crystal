@@ -310,6 +310,32 @@ result = indexer.run(actions) # => BulkResult(success_count, errors)
 
 Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source). Actions are processed sequentially; there are no parallel workers.
 
+## Iterating over all documents
+
+`Elasticsearch::Helpers.each_hit` yields every hit of a search, using a point in time (PIT)
+and `search_after` (Elasticsearch 7.12+). The PIT is closed when the loop ends, also if the
+block raises or breaks.
+
+```crystal
+query = {"term" => {"status" => "published"}}
+Elasticsearch::Helpers.each_hit(client, index: "my_index", query: query, size: 1000, keep_alive: "1m") do |hit|
+  puts hit["_source"]
+end
+
+# without a block it returns a lazy Iterator(JSON::Any)
+hits = Elasticsearch::Helpers.each_hit(client, index: "my_index", sort: [{"created_at" => "asc"}])
+begin
+  first_ten = hits.first(10).to_a
+ensure
+  hits.close # only needed when you stop before the last hit
+end
+
+# scroll-based alternative; the scroll is always cleared, and a failed shard raises ScanError
+Elasticsearch::Helpers.scan(client, index: "my_index") { |hit| puts hit["_id"] }
+```
+
+`keep_alive` (and `scroll` for `scan`) only has to cover the time spent processing one page.
+
 ## Common query parameters
 
 Every API accepts these arguments without raising `ArgumentError`:
@@ -703,6 +729,18 @@ client = Elasticsearch::API::Client.new({
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
 - `client.close` closes all pooled connections; the client can not be used afterwards.
+
+## Compression
+
+Set `:compression => true` (default `false`) to gzip request bodies, including bulk and msearch NDJSON, and send them with `Content-Encoding: gzip`. This saves bandwidth on large requests at the cost of some CPU. Any value other than `true`, `false`, `"true"`, `"false"` or `nil` raises `ArgumentError` on the first request.
+
+```crystal
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :compression => true})
+```
+
+- Compressed responses need no setting: Crystal's `HTTP::Client` sends `Accept-Encoding: gzip, deflate` and decompresses the response before the client parses it, with or without `:compression`. Elasticsearch compresses responses when `http.compression` is enabled (the default over plain HTTP; off by default when HTTPS is enabled). Request compression is not affected by that setting.
+- If you set an `Accept-Encoding` header yourself, `HTTP::Client` no longer decompresses, and the normal form of `perform_request` raises on a gzip response. Set `Accept-Encoding` only with the streaming (block) form, where the body arrives as sent by the server.
+- Empty bodies are not compressed, nor are bodies of requests that already carry a `Content-Encoding` header.
 
 ## Documentation
 
