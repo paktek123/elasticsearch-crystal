@@ -7,57 +7,61 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | Namespace | Implemented | Missing | Missing (stable) | Client-only (not in spec) | Endpoints with param differences |
 |---|---|---|---|---|---|
 | _internal | 0 | 0 | 0 | 0 | 0 |
-| _root | 47 | 0 | 0 | 0 | 26 |
+| _root | 40 | 7 | 5 | 0 | 25 |
 | async_search | 4 | 0 | 0 | 0 | 1 |
-| autoscaling | 4 | 0 | 0 | 0 | 0 |
-| cat | 27 | 0 | 0 | 0 | 4 |
-| ccr | 7 | 6 | 6 | 0 | 0 |
+| autoscaling | 0 | 0 | 0 | 0 | 0 |
+| cat | 20 | 7 | 7 | 0 | 4 |
+| ccr | 0 | 13 | 13 | 0 | 0 |
 | cluster | 16 | 0 | 0 | 0 | 0 |
 | connector | 0 | 29 | 0 | 0 | 0 |
-| dangling_indices | 3 | 0 | 0 | 0 | 0 |
+| dangling_indices | 0 | 3 | 3 | 0 | 0 |
 | data_recovery | 0 | 0 | 0 | 0 | 0 |
 | encryption | 1 | 0 | 0 | 0 | 0 |
-| enrich | 5 | 0 | 0 | 0 | 0 |
+| enrich | 0 | 5 | 5 | 0 | 0 |
 | eql | 4 | 0 | 0 | 0 | 0 |
-| esql | 10 | 6 | 0 | 0 | 3 |
+| esql | 5 | 11 | 3 | 0 | 0 |
 | features | 2 | 0 | 0 | 0 | 0 |
 | fleet | 0 | 3 | 1 | 0 | 0 |
-| graph | 1 | 0 | 0 | 0 | 0 |
+| graph | 0 | 1 | 1 | 0 | 0 |
 | ilm | 11 | 0 | 0 | 0 | 1 |
-| indices | 71 | 0 | 0 | 0 | 13 |
-| inference | 13 | 31 | 29 | 0 | 10 |
-| ingest | 6 | 6 | 6 | 0 | 0 |
+| indices | 58 | 13 | 11 | 0 | 12 |
+| inference | 9 | 35 | 32 | 0 | 9 |
+| ingest | 4 | 8 | 8 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
-| logstash | 3 | 0 | 0 | 0 | 0 |
+| logstash | 0 | 3 | 3 | 0 | 0 |
 | migration | 3 | 0 | 0 | 0 | 0 |
-| ml | 11 | 60 | 60 | 0 | 11 |
+| ml | 6 | 65 | 65 | 0 | 6 |
 | monitoring | 0 | 0 | 0 | 0 | 0 |
-| nodes | 7 | 0 | 0 | 0 | 0 |
+| nodes | 5 | 2 | 0 | 0 | 0 |
 | profiling | 0 | 0 | 0 | 0 | 0 |
 | project | 0 | 0 | 0 | 0 | 0 |
 | prometheus | 0 | 8 | 0 | 0 | 0 |
-| query_rules | 8 | 0 | 0 | 0 | 7 |
+| query_rules | 0 | 8 | 8 | 0 | 0 |
 | rollup | 0 | 8 | 0 | 0 | 0 |
-| search_application | 6 | 4 | 0 | 0 | 0 |
-| searchable_snapshots | 4 | 0 | 0 | 0 | 0 |
-| security | 30 | 38 | 37 | 0 | 1 |
-| shutdown | 3 | 0 | 0 | 0 | 0 |
-| simulate | 1 | 0 | 0 | 0 | 0 |
-| slm | 4 | 5 | 5 | 0 | 0 |
-| snapshot | 13 | 0 | 0 | 0 | 0 |
+| search_application | 0 | 10 | 0 | 0 | 0 |
+| searchable_snapshots | 0 | 4 | 2 | 0 | 0 |
+| security | 6 | 62 | 61 | 0 | 0 |
+| shutdown | 0 | 0 | 0 | 0 | 0 |
+| simulate | 0 | 1 | 0 | 0 | 0 |
+| slm | 0 | 9 | 9 | 0 | 0 |
+| snapshot | 9 | 4 | 3 | 0 | 1 |
 | sql | 6 | 0 | 0 | 0 | 1 |
-| ssl | 1 | 0 | 0 | 0 | 0 |
+| ssl | 0 | 1 | 1 | 0 | 0 |
 | streams | 0 | 3 | 0 | 0 | 0 |
-| synonyms | 4 | 3 | 3 | 0 | 1 |
+| synonyms | 0 | 7 | 7 | 0 | 0 |
 | tasks | 3 | 0 | 0 | 0 | 0 |
-| text_structure | 4 | 0 | 0 | 0 | 0 |
+| text_structure | 0 | 4 | 4 | 0 | 0 |
 | transform | 0 | 13 | 13 | 0 | 0 |
-| watcher | 4 | 9 | 9 | 0 | 0 |
+| watcher | 0 | 13 | 13 | 0 | 0 |
 | xpack | 2 | 0 | 0 | 0 | 0 |
 
 ## _internal
 
 ## _root
+
+### Missing from client (7)
+
+`exists_source`, `get_script_context`, `get_script_languages`, `knn_eval` (experimental), `rank_eval`, `scripts_painless_execute` (experimental), `search_mvt`
 
 ### Param differences
 
@@ -83,7 +87,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | reindex_rethrottle | `group_by` |  |  |  |
 | scroll | `scroll`, `scroll_id` |  |  | `scroll` |
 | search |  |  | `_slice` | `type` |
-| search_mvt |  |  | `field`, `x`, `y`, `zoom` |  |
 | search_template | `ignore_throttled` |  | `_slice` |  |
 | terms_enum |  |  | `index` |  |
 | termvectors |  |  | `_slice` | `endpoint` |
@@ -102,6 +105,10 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## cat
 
+### Missing from client (7)
+
+`circuit_breaker`, `component_templates`, `ml_data_frame_analytics`, `ml_datafeeds`, `ml_jobs`, `ml_trained_models`, `transforms`
+
 ### Param differences
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
@@ -113,9 +120,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## ccr
 
-### Missing from client (6)
+### Missing from client (13)
 
-`delete_auto_follow_pattern`, `get_auto_follow_pattern`, `pause_auto_follow_pattern`, `put_auto_follow_pattern`, `resume_auto_follow_pattern`, `stats`
+`delete_auto_follow_pattern`, `follow`, `follow_info`, `follow_stats`, `forget_follower`, `get_auto_follow_pattern`, `pause_auto_follow_pattern`, `pause_follow`, `put_auto_follow_pattern`, `resume_auto_follow_pattern`, `resume_follow`, `stats`, `unfollow`
 
 ## cluster
 
@@ -127,27 +134,27 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## dangling_indices
 
+### Missing from client (3)
+
+`delete_dangling_index`, `import_dangling_index`, `list_dangling_indices`
+
 ## data_recovery
 
 ## encryption
 
 ## enrich
 
+### Missing from client (5)
+
+`delete_policy`, `execute_policy`, `get_policy`, `put_policy`, `stats`
+
 ## eql
 
 ## esql
 
-### Missing from client (6)
+### Missing from client (11)
 
-`delete_data_source` (experimental), `delete_dataset` (experimental), `get_data_source` (experimental), `get_dataset` (experimental), `put_data_source` (experimental), `put_dataset` (experimental)
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| async_query |  |  |  | `query` |
-| put_view | `validate` |  |  |  |
-| query |  |  |  | `query` |
+`delete_data_source` (experimental), `delete_dataset` (experimental), `delete_view`, `get_data_source` (experimental), `get_dataset` (experimental), `get_query` (experimental), `get_view`, `list_queries` (experimental), `put_data_source` (experimental), `put_dataset` (experimental), `put_view`
 
 ## features
 
@@ -159,6 +166,10 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## graph
 
+### Missing from client (1)
+
+`explore`
+
 ## ilm
 
 ### Param differences
@@ -168,6 +179,10 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | explain_lifecycle | `expand_wildcards` |  |  |  |
 
 ## indices
+
+### Missing from client (13)
+
+`delete_data_stream_options`, `disk_usage` (experimental), `downsample`, `field_usage_stats` (experimental), `get_data_stream_mappings`, `get_data_stream_options`, `get_data_stream_settings`, `put_data_stream_mappings`, `put_data_stream_options`, `put_data_stream_settings`, `reload_search_analyzers`, `remove_block`, `resolve_cluster`
 
 ### Param differences
 
@@ -182,16 +197,15 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | get_mapping |  |  |  | `type` |
 | get_settings |  |  |  | `type` |
 | put_mapping |  |  |  | `type` |
-| resolve_cluster | `ignore_throttled` |  |  |  |
 | segments |  | `verbose` |  |  |
 | stats |  | `allow_no_indices`, `ignore_unavailable` | `metric` |  |
 | validate_query |  |  |  | `type` |
 
 ## inference
 
-### Missing from client (31)
+### Missing from client (35)
 
-`chat_completion_unified`, `decision` (experimental), `document_extraction` (experimental), `non_streaming_chat_completion`, `put_ai21`, `put_alibabacloud`, `put_amazonbedrock`, `put_amazonsagemaker`, `put_anthropic`, `put_azureaistudio`, `put_azureopenai`, `put_cohere`, `put_contextualai`, `put_custom`, `put_deepseek`, `put_elasticsearch`, `put_elser` (deprecated), `put_fireworksai`, `put_googleaistudio`, `put_googlevertexai`, `put_groq`, `put_hugging_face`, `put_jinaai`, `put_llama`, `put_mistral`, `put_nvidia`, `put_openai`, `put_openshift_ai`, `put_voyageai`, `put_watsonx`, `stream_completion`
+`chat_completion_unified`, `decision` (experimental), `delete_region_policy`, `document_extraction` (experimental), `embedding` (experimental), `get_region_policy`, `non_streaming_chat_completion`, `put_ai21`, `put_alibabacloud`, `put_amazonbedrock`, `put_amazonsagemaker`, `put_anthropic`, `put_azureaistudio`, `put_azureopenai`, `put_cohere`, `put_contextualai`, `put_custom`, `put_deepseek`, `put_elasticsearch`, `put_elser` (deprecated), `put_fireworksai`, `put_googleaistudio`, `put_googlevertexai`, `put_groq`, `put_hugging_face`, `put_jinaai`, `put_llama`, `put_mistral`, `put_nvidia`, `put_openai`, `put_openshift_ai`, `put_region_policy`, `put_voyageai`, `put_watsonx`, `stream_completion`
 
 ### Param differences
 
@@ -199,7 +213,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 |---|---|---|---|---|
 | completion | `timeout` |  | `inference_id` |  |
 | delete |  | `inference_id`, `task_type` | `inference_id`, `task_type` |  |
-| embedding | `timeout` |  | `inference_id` |  |
 | get |  | `inference_id`, `task_type` | `inference_id`, `task_type` |  |
 | inference |  | `inference_id`, `task_type` | `inference_id`, `task_type` |  |
 | put |  | `inference_id`, `task_type` | `inference_id`, `task_type` |  |
@@ -210,41 +223,44 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## ingest
 
-### Missing from client (6)
+### Missing from client (8)
 
-`delete_geoip_database`, `delete_ip_location_database`, `get_geoip_database`, `get_ip_location_database`, `put_geoip_database`, `put_ip_location_database`
+`delete_geoip_database`, `delete_ip_location_database`, `geo_ip_stats`, `get_geoip_database`, `get_ip_location_database`, `processor_grok`, `put_geoip_database`, `put_ip_location_database`
 
 ## license
 
 ## logstash
 
+### Missing from client (3)
+
+`delete_pipeline`, `get_pipeline`, `put_pipeline`
+
 ## migration
 
 ## ml
 
-### Missing from client (60)
+### Missing from client (65)
 
-`close_job`, `delete_calendar`, `delete_calendar_event`, `delete_calendar_job`, `delete_data_frame_analytics`, `delete_datafeed`, `delete_expired_data`, `delete_filter`, `delete_forecast`, `delete_job`, `delete_model_snapshot`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job` (deprecated), `forecast`, `get_buckets`, `get_calendar_events`, `get_calendars`, `get_categories`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `get_datafeed_stats`, `get_datafeeds`, `get_filters`, `get_influencers`, `get_job_stats`, `get_jobs`, `get_memory_stats`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `info`, `open_job`, `post_calendar_events`, `post_data` (deprecated), `preview_data_frame_analytics`, `preview_datafeed`, `put_calendar`, `put_calendar_job`, `put_data_frame_analytics`, `put_datafeed`, `put_filter`, `put_job`, `put_trained_model_definition_part`, `put_trained_model_vocabulary`, `reset_job`, `revert_model_snapshot`, `set_upgrade_mode`, `start_data_frame_analytics`, `start_datafeed`, `stop_data_frame_analytics`, `stop_datafeed`, `update_data_frame_analytics`, `update_datafeed`, `update_filter`, `update_job`, `update_model_snapshot`, `upgrade_job_snapshot`
+`clear_trained_model_deployment_cache`, `close_job`, `delete_calendar`, `delete_calendar_event`, `delete_calendar_job`, `delete_data_frame_analytics`, `delete_datafeed`, `delete_expired_data`, `delete_filter`, `delete_forecast`, `delete_job`, `delete_model_snapshot`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job` (deprecated), `forecast`, `get_buckets`, `get_calendar_events`, `get_calendars`, `get_categories`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `get_datafeed_stats`, `get_datafeeds`, `get_filters`, `get_influencers`, `get_job_stats`, `get_jobs`, `get_memory_stats`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `infer_trained_model`, `info`, `open_job`, `post_calendar_events`, `post_data` (deprecated), `preview_data_frame_analytics`, `preview_datafeed`, `put_calendar`, `put_calendar_job`, `put_data_frame_analytics`, `put_datafeed`, `put_filter`, `put_job`, `put_trained_model_definition_part`, `put_trained_model_vocabulary`, `reset_job`, `revert_model_snapshot`, `set_upgrade_mode`, `start_data_frame_analytics`, `start_datafeed`, `start_trained_model_deployment`, `stop_data_frame_analytics`, `stop_datafeed`, `stop_trained_model_deployment`, `update_data_frame_analytics`, `update_datafeed`, `update_filter`, `update_job`, `update_model_snapshot`, `update_trained_model_deployment`, `upgrade_job_snapshot`
 
 ### Param differences
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| clear_trained_model_deployment_cache |  | `model_id` | `model_id` |  |
 | delete_trained_model |  | `model_id` | `model_id` |  |
 | delete_trained_model_alias |  | `model_alias`, `model_id` | `model_alias`, `model_id` |  |
 | get_trained_models |  | `model_id` | `model_id` |  |
 | get_trained_models_stats |  | `model_id` | `model_id` |  |
-| infer_trained_model |  | `model_id` | `model_id` |  |
 | put_trained_model |  | `model_id` | `model_id` |  |
 | put_trained_model_alias |  | `model_alias`, `model_id` | `model_alias`, `model_id` |  |
-| start_trained_model_deployment |  | `model_id` | `model_id` |  |
-| stop_trained_model_deployment |  | `model_id` | `model_id` |  |
-| update_trained_model_deployment |  | `model_id` | `model_id` |  |
 
 ## monitoring
 
 ## nodes
+
+### Missing from client (2)
+
+`clear_repositories_metering_archive` (experimental), `get_repositories_metering_info` (experimental)
 
 ## profiling
 
@@ -258,17 +274,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## query_rules
 
-### Param differences
+### Missing from client (8)
 
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| delete_rule |  |  | `rule_id`, `ruleset_id` |  |
-| delete_ruleset |  |  | `ruleset_id` |  |
-| get_rule |  |  | `rule_id`, `ruleset_id` |  |
-| get_ruleset |  |  | `ruleset_id` |  |
-| put_rule |  |  | `rule_id`, `ruleset_id` |  |
-| put_ruleset |  |  | `ruleset_id` |  |
-| test |  |  | `ruleset_id` |  |
+`delete_rule`, `delete_ruleset`, `get_rule`, `get_ruleset`, `list_rulesets`, `put_rule`, `put_ruleset`, `test`
 
 ## rollup
 
@@ -278,35 +286,47 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## search_application
 
-### Missing from client (4)
+### Missing from client (10)
 
-`delete_behavioral_analytics` (experimental) (deprecated), `get_behavioral_analytics` (experimental) (deprecated), `post_behavioral_analytics_event` (experimental) (deprecated), `put_behavioral_analytics` (experimental) (deprecated)
+`delete`, `delete_behavioral_analytics` (experimental) (deprecated), `get`, `get_behavioral_analytics` (experimental) (deprecated), `list`, `post_behavioral_analytics_event` (experimental) (deprecated), `put`, `put_behavioral_analytics` (experimental) (deprecated), `render_query` (experimental), `search`
 
 ## searchable_snapshots
 
+### Missing from client (4)
+
+`cache_stats` (experimental), `clear_cache` (experimental), `mount`, `stats`
+
 ## security
 
-### Missing from client (38)
+### Missing from client (62)
 
-`activate_user_profile`, `bulk_delete_role`, `bulk_put_role`, `bulk_update_api_keys`, `clear_api_key_cache`, `clear_cached_privileges`, `clear_cached_realms`, `clear_cached_roles`, `clone_api_key` (experimental), `delegate_pki`, `delete_privileges`, `delete_user_managed_service_account`, `disable_user_profile`, `enable_user_profile`, `enroll_kibana`, `enroll_node`, `get_privileges`, `get_settings`, `get_stats`, `get_user_profile`, `grant_api_key`, `has_privileges_user_profile`, `oidc_authenticate`, `oidc_logout`, `oidc_prepare_authentication`, `put_privileges`, `put_user_managed_service_account`, `query_role`, `query_user`, `saml_authenticate`, `saml_complete_logout`, `saml_invalidate`, `saml_logout`, `saml_prepare_authentication`, `saml_service_provider_metadata`, `suggest_user_profiles`, `update_settings`, `update_user_profile_data`
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| get_service_accounts |  |  | `namespace`, `service` |  |
+`activate_user_profile`, `bulk_delete_role`, `bulk_put_role`, `bulk_update_api_keys`, `change_password`, `clear_api_key_cache`, `clear_cached_privileges`, `clear_cached_realms`, `clear_cached_roles`, `clear_cached_service_tokens`, `clone_api_key` (experimental), `create_cross_cluster_api_key`, `create_service_token`, `delegate_pki`, `delete_privileges`, `delete_role`, `delete_role_mapping`, `delete_service_token`, `delete_user`, `delete_user_managed_service_account`, `disable_user`, `disable_user_profile`, `enable_user`, `enable_user_profile`, `enroll_kibana`, `enroll_node`, `get_builtin_privileges`, `get_privileges`, `get_role`, `get_role_mapping`, `get_service_accounts`, `get_service_credentials`, `get_settings`, `get_stats`, `get_token`, `get_user`, `get_user_privileges`, `get_user_profile`, `grant_api_key`, `has_privileges`, `has_privileges_user_profile`, `invalidate_token`, `oidc_authenticate`, `oidc_logout`, `oidc_prepare_authentication`, `put_privileges`, `put_role`, `put_role_mapping`, `put_user`, `put_user_managed_service_account`, `query_role`, `query_user`, `saml_authenticate`, `saml_complete_logout`, `saml_invalidate`, `saml_logout`, `saml_prepare_authentication`, `saml_service_provider_metadata`, `suggest_user_profiles`, `update_cross_cluster_api_key`, `update_settings`, `update_user_profile_data`
 
 ## shutdown
 
 ## simulate
 
+### Missing from client (1)
+
+`ingest` (experimental)
+
 ## slm
 
-### Missing from client (5)
+### Missing from client (9)
 
-`execute_retention`, `get_stats`, `get_status`, `start`, `stop`
+`delete_lifecycle`, `execute_lifecycle`, `execute_retention`, `get_lifecycle`, `get_stats`, `get_status`, `put_lifecycle`, `start`, `stop`
 
 ## snapshot
+
+### Missing from client (4)
+
+`cleanup_repository`, `clone`, `repository_analyze`, `repository_verify_integrity` (experimental)
+
+### Param differences
+
+| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
+|---|---|---|---|---|
+| get | `after`, `from_sort_value`, `include_repository`, `index_details`, `index_names`, `offset`, `order`, `size`, `slm_policy_filter`, `sort`, `state`, `verbose` |  |  |  |
 
 ## sql
 
@@ -318,6 +338,10 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## ssl
 
+### Missing from client (1)
+
+`certificates`
+
 ## streams
 
 ### Missing from client (3)
@@ -326,19 +350,17 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## synonyms
 
-### Missing from client (3)
+### Missing from client (7)
 
-`delete_synonym_rule`, `get_synonym_rule`, `put_synonym_rule`
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| get_synonym | `search_after` |  |  |  |
+`delete_synonym`, `delete_synonym_rule`, `get_synonym`, `get_synonym_rule`, `get_synonyms_sets`, `put_synonym`, `put_synonym_rule`
 
 ## tasks
 
 ## text_structure
+
+### Missing from client (4)
+
+`find_field_structure`, `find_message_structure`, `find_structure`, `test_grok_pattern`
 
 ## transform
 
@@ -348,9 +370,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## watcher
 
-### Missing from client (9)
+### Missing from client (13)
 
-`ack_watch`, `activate_watch`, `deactivate_watch`, `get_settings`, `query_watches`, `start`, `stats`, `stop`, `update_settings`
+`ack_watch`, `activate_watch`, `deactivate_watch`, `delete_watch`, `execute_watch`, `get_settings`, `get_watch`, `put_watch`, `query_watches`, `start`, `stats`, `stop`, `update_settings`
 
 ## xpack
 
@@ -360,6 +382,7 @@ Not implemented and not counted as missing: endpoints unavailable on the stack, 
 
 - _internal: `delete_desired_balance` (private), `delete_desired_nodes` (private), `get_desired_balance` (private), `get_desired_nodes` (private), `prevalidate_node_removal` (private), `update_desired_nodes` (private)
 - _root: `capabilities` (private), `knn_search` (private)
+- autoscaling: `delete_autoscaling_policy` (private), `get_autoscaling_capacity` (private), `get_autoscaling_policy` (private), `put_autoscaling_policy` (private)
 - connector: `last_sync` (private), `secret_delete` (private), `secret_get` (private), `secret_post` (private), `secret_put` (private)
 - data_recovery: `get_recovery` (serverless-only), `get_recovery_points` (serverless-only), `get_recovery_sources` (serverless-only), `get_rpo_series` (serverless-only), `list_recoveries` (serverless-only), `start_recovery` (serverless-only)
 - esql: `test_data_source_connection` (private)
@@ -369,3 +392,4 @@ Not implemented and not counted as missing: endpoints unavailable on the stack, 
 - profiling: `flamegraph` (private), `stacktraces` (private), `status` (private), `topn_functions` (private)
 - project: `create_many_routing` (serverless-only), `create_routing` (serverless-only), `delete_routing` (serverless-only), `get_many_routing` (serverless-only), `get_routing` (serverless-only), `tags` (serverless-only)
 - security: `query_service_accounts` (private)
+- shutdown: `delete_node` (private), `get_node` (private), `put_node` (private)

@@ -29,7 +29,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `autoscaling`, `cat`, `ccr`, `cluster`, `dangling_indices`, `encryption`, `enrich`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `synonyms`, `tasks` and `text_structure`
+    # `autoscaling`, `cat`, `ccr`, `cluster`, `dangling_indices`, `encryption`, `enrich`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `ssl`, `synonyms`, `tasks` and `text_structure`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -51,12 +51,14 @@ module Elasticsearch
       include Elasticsearch::API::Enrich
       include Elasticsearch::API::Eql
       include Elasticsearch::API::Ingest
+      include Elasticsearch::API::Logstash
       include Elasticsearch::API::QueryRules
       include Elasticsearch::API::Security
       include Elasticsearch::API::Shutdown
       include Elasticsearch::API::Simulate
       include Elasticsearch::API::SLM
       include Elasticsearch::API::Snapshot
+      include Elasticsearch::API::Ssl
       include Elasticsearch::API::Synonyms
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
@@ -103,6 +105,7 @@ module Elasticsearch
         @inference = Elasticsearch::API::Inference::InferenceClient.new @settings
         @ingest = Elasticsearch::API::Ingest::IngestClient.new @settings
         @license = Elasticsearch::API::License::LicenseClient.new @settings
+        @logstash = Elasticsearch::API::Logstash::LogstashClient.new @settings
         @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
         @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
@@ -115,6 +118,7 @@ module Elasticsearch
         @slm = Elasticsearch::API::SLM::SLMClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @ssl = Elasticsearch::API::Ssl::SslClient.new @settings
         @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
         @text_structure = Elasticsearch::API::TextStructure::TextStructureClient.new @settings
@@ -142,6 +146,7 @@ module Elasticsearch
         @inference = Elasticsearch::API::Inference::InferenceClient.new @settings
         @ingest = Elasticsearch::API::Ingest::IngestClient.new @settings
         @license = Elasticsearch::API::License::LicenseClient.new @settings
+        @logstash = Elasticsearch::API::Logstash::LogstashClient.new @settings
         @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
         @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
@@ -154,6 +159,7 @@ module Elasticsearch
         @slm = Elasticsearch::API::SLM::SLMClient.new @settings
         @snapshot = Elasticsearch::API::Snapshot::SnapshotClient.new @settings
         @sql = Elasticsearch::API::SQL::SQLClient.new @settings
+        @ssl = Elasticsearch::API::Ssl::SslClient.new @settings
         @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
         @text_structure = Elasticsearch::API::TextStructure::TextStructureClient.new @settings
@@ -170,7 +176,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @autoscaling, @cat, @ccr, @cluster, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @graph, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
+        {@async_search, @autoscaling, @cat, @ccr, @cluster, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @graph, @ilm, @indices, @inference, @ingest, @license, @logstash, @migration, @ml, @nodes, @query_rules, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @ssl, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -241,6 +247,10 @@ module Elasticsearch
         @license
       end
 
+      def logstash
+        @logstash
+      end
+
       def migration
         @migration
       end
@@ -287,6 +297,10 @@ module Elasticsearch
 
       def sql
         @sql
+      end
+
+      def ssl
+        @ssl
       end
 
       def synonyms

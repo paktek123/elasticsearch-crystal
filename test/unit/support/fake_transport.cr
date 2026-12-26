@@ -291,7 +291,21 @@ module Elasticsearch
       end
     end
 
+    class FakeLogstashClient < Elasticsearch::API::Logstash::LogstashClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeGraphClient < Elasticsearch::API::Graph::GraphClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeSslClient < Elasticsearch::API::Ssl::SslClient
       include FakeTransport
 
       def initialize(@settings, @recorder)
@@ -387,6 +401,10 @@ module Elasticsearch
         @fake_sql ||= FakeSQLClient.new(@settings, recorder)
       end
 
+      def logstash
+        @fake_logstash ||= FakeLogstashClient.new(@settings, recorder)
+      end
+
       def migration
         @fake_migration ||= FakeMigrationClient.new(@settings, recorder)
       end
@@ -429,6 +447,10 @@ module Elasticsearch
 
       def snapshot
         @fake_snapshot ||= FakeSnapshotClient.new(@settings, recorder)
+      end
+
+      def ssl
+        @fake_ssl ||= FakeSslClient.new(@settings, recorder)
       end
 
       def synonyms
