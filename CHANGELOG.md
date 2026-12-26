@@ -35,6 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
 
+### Fixed
+
+- API coverage report: macro-generated methods, inline param lists, private helpers and helper-read path arguments are now recognised, so implemented endpoints and params are no longer listed as missing. (#355)
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
