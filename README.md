@@ -813,7 +813,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
 
 ### Dangling indices and cluster resolution
 
@@ -837,6 +837,20 @@ client.indices.resolve_cluster({:name => "my-index-*,*:my-index-*"})
 ```
 client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})
 client.autoscaling.get_autoscaling_capacity
+```
+
+### Cross-cluster replication
+
+`client.ccr` replicates indices from a remote cluster. It needs a trial, platinum or higher license and a
+configured remote cluster. It covers follower indices (`follow`, `pause_follow`, `resume_follow`, `unfollow`,
+`follow_info`, `follow_stats`, `forget_follower`), auto-follow patterns (`put_auto_follow_pattern`,
+`get_auto_follow_pattern`, `delete_auto_follow_pattern`, `pause_auto_follow_pattern`,
+`resume_auto_follow_pattern`) and `stats`.
+
+```crystal
+client.ccr.follow({:index => "follower", :body => {"remote_cluster" => "leader", "leader_index" => "logs"}})
+client.ccr.put_auto_follow_pattern({:name => "logs", :body => {"remote_cluster" => "leader", "leader_index_patterns" => ["logs-*"]}})
+client.ccr.stats
 ```
 
 ### Fleet
