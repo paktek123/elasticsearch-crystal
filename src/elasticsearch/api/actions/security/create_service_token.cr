@@ -26,7 +26,8 @@ module Elasticsearch
           valid_params = [:refresh]
           params = Utils.__validate_and_extract_params arguments.reject(:namespace, :service, :name), valid_params
 
-          perform_request(method, path, params, nil).body
+          # A second send of a named token fails as a conflict, so never retried once sent
+          perform_request(method, path, params, nil, retry: false).body
         end
       end
     end
