@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `inference.chat_completion`, the non-streaming chat completion API (`non_streaming_chat_completion` in the 9.6 specification), and `inference.decision` and `inference.document_extraction` (experimental). All need Elasticsearch 9.6+. (#144)
 - `security.put_user_managed_service_account` and `delete_user_managed_service_account` for service accounts in your own namespaces (Elasticsearch 9.6+). (#146)
 - Connector sync job APIs: `connector.sync_job_post`, `sync_job_get`, `sync_job_list`, `sync_job_cancel` and `sync_job_delete` (Elasticsearch 8.12+, beta), and `sync_job_check_in`, `sync_job_error`, `sync_job_update_stats` (8.12+) and `sync_job_claim` (8.15+), all experimental. (#158)
+- `rollup` namespace with `rollup.put_job`, `get_jobs`, `delete_job`, `start_job`, `stop_job`, `get_rollup_caps`, `get_rollup_index_caps` and `rollup_search`, to inspect, stop and delete existing rollup jobs. Rollups are deprecated since Elasticsearch 8.11 in favor of downsampling, and 8.15+ refuses to create rollup jobs on clusters without existing rollup usage. ([#176](https://github.com/paktek123/elasticsearch-crystal/issues/176))
 
 ## [0.15.0] - 2026-12-26
 

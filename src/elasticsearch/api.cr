@@ -32,7 +32,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus`, `query_rules`, `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks` and `text_structure`
+    # `autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus`, `query_rules`, `rollup` (deprecated), `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks` and `text_structure`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -59,6 +59,7 @@ module Elasticsearch
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Logstash
       include Elasticsearch::API::QueryRules
+      include Elasticsearch::API::Rollup
       include Elasticsearch::API::Security
       include Elasticsearch::API::Shutdown
       include Elasticsearch::API::Simulate
@@ -122,6 +123,7 @@ module Elasticsearch
         @search_application = Elasticsearch::API::SearchApplication::SearchApplicationClient.new @settings
         @searchable_snapshots = Elasticsearch::API::SearchableSnapshots::SearchableSnapshotsClient.new @settings
         @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
+        @rollup = Elasticsearch::API::Rollup::RollupClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @shutdown = Elasticsearch::API::Shutdown::ShutdownClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
@@ -167,6 +169,7 @@ module Elasticsearch
         @search_application = Elasticsearch::API::SearchApplication::SearchApplicationClient.new @settings
         @searchable_snapshots = Elasticsearch::API::SearchableSnapshots::SearchableSnapshotsClient.new @settings
         @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
+        @rollup = Elasticsearch::API::Rollup::RollupClient.new @settings
         @security = Elasticsearch::API::Security::SecurityClient.new @settings
         @shutdown = Elasticsearch::API::Shutdown::ShutdownClient.new @settings
         @simulate = Elasticsearch::API::Simulate::SimulateClient.new @settings
@@ -191,7 +194,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @autoscaling, @cat, @ccr, @cluster, @connector, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @fleet, @graph, @ilm, @indices, @inference, @ingest, @license, @logstash, @migration, @ml, @nodes, @prometheus, @query_rules, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @streams, @ssl, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
+        {@async_search, @autoscaling, @cat, @ccr, @cluster, @connector, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @fleet, @graph, @ilm, @indices, @inference, @ingest, @license, @logstash, @migration, @ml, @nodes, @prometheus, @query_rules, @rollup, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @streams, @ssl, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -300,6 +303,10 @@ module Elasticsearch
 
       def query_rules
         @query_rules
+      end
+
+      def rollup
+        @rollup
       end
 
       def security
