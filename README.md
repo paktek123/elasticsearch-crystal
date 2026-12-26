@@ -732,6 +732,18 @@ client.connector.check_in({:connector_id => "my-connector"})
 client.connector.delete({:connector_id => "my-connector", :delete_sync_jobs => true})
 ```
 
+Sync jobs: `sync_job_post`, `sync_job_get`, `sync_job_list`, `sync_job_cancel` and `sync_job_delete` (beta), and
+`sync_job_check_in`, `sync_job_claim` (8.15+), `sync_job_error` and `sync_job_update_stats` (experimental, meant for
+connector services). A connector needs `index_name` and `service_type` before a job can be posted for it.
+
+```
+job = client.connector.sync_job_post({:body => {"id" => "my-connector", "job_type" => "full"}}).as(JSON::Any)
+client.connector.sync_job_get({:connector_sync_job_id => job["id"].as_s})
+client.connector.sync_job_list({:connector_id => "my-connector", :status => "pending"})
+client.connector.sync_job_cancel({:connector_sync_job_id => job["id"].as_s})
+client.connector.sync_job_delete({:connector_sync_job_id => job["id"].as_s})
+```
+
 ### Synonym sets
 
 `client.synonyms` (Elasticsearch 8.10+) has `put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets`.

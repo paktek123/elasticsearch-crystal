@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Connector sync job APIs: `connector.sync_job_post`, `sync_job_get`, `sync_job_list`, `sync_job_cancel` and `sync_job_delete` (Elasticsearch 8.12+, beta), and `sync_job_check_in`, `sync_job_error`, `sync_job_update_stats` (8.12+) and `sync_job_claim` (8.15+), all experimental. (#158)
 - `esql.put_dataset`, `get_dataset`, `delete_dataset`, `put_data_source`, `get_data_source` and `delete_data_source` for querying external data with ES|QL (Elasticsearch 9.5+, experimental). Data source request and response bodies are redacted from `trace` logs. (#143)
 - `Helpers::BulkIndexer` accepts `concurrency` (default 1) to have up to that many `_bulk` requests in flight in `run` and `consume`. Above 1, chunks may be applied out of order. (#304)
 - `fleet` namespace with `fleet.global_checkpoints` (Elasticsearch 7.13+), and `fleet.search` and `fleet.msearch` (7.16+, experimental). (#139)
