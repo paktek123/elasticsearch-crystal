@@ -59,6 +59,11 @@ module Elasticsearch
       #   userinfo or path; cannot be combined with `:host`, `:port`, `:url` or `:cloud_id`
       # * `:dead_node_backoff_factor`, `:max_dead_node_backoff` - seconds (default 1 and
       #   30) a failed node is skipped: `factor * 2 ** (failures - 1)`, capped at the maximum
+      # * `:max_retries` - times a failed request is retried on the next node (default 3,
+      #   0 disables); POST is only retried when no connection could be opened
+      # * `:retry_on_status` - `Array(Int32)` of 4xx/5xx statuses to retry (default
+      #   429, 502, 503, 504)
+      # * `:retry_on_timeout` - also retry after a timeout (default `false`)
       # * `:user`, `:password` - credentials for HTTP basic authentication
       # * `:ca_file`  - path to a CA certificate bundle used to verify the server
       # * `:verify`   - verify the server certificate (default `true`)
@@ -109,6 +114,9 @@ module Elasticsearch
         getter nodes : Array({String, Int32})
         getter dead_node_backoff_factor : Float64
         getter max_dead_node_backoff : Float64
+        getter max_retries : Int32
+        getter retry_on_status : Array(Int32)
+        getter? retry_on_timeout : Bool
         getter user : String?
         getter ca_file : String?
         getter client_cert : String?
@@ -200,6 +208,9 @@ module Elasticsearch
           @host, @port = @nodes.first
           @dead_node_backoff_factor = backoff_from(effective, :dead_node_backoff_factor, 1.0)
           @max_dead_node_backoff = backoff_from(effective, :max_dead_node_backoff, 30.0)
+          @max_retries = max_retries_from(effective[:max_retries]?)
+          @retry_on_status = retry_on_status_from(effective[:retry_on_status]?)
+          @retry_on_timeout = retry_on_timeout_from(effective[:retry_on_timeout]?)
           @user = effective[:user]?.try(&.to_s)
           @password = effective[:password]?.try(&.to_s)
           @ca_file = effective[:ca_file]?.try(&.to_s)
@@ -433,6 +444,36 @@ module Elasticsearch
             raise ArgumentError.new("#{key.inspect} must be a number of seconds, 0 or more")
           end
           seconds
+        end
+
+        private def max_retries_from(value) : Int32
+          return 3 if value.nil?
+          count = case value
+                  when Int32  then value
+                  when String then value.to_i?
+                  end
+          unless count && count >= 0
+            raise ArgumentError.new(":max_retries must be an integer, 0 or more, got #{value.inspect}")
+          end
+          count
+        end
+
+        private def retry_on_status_from(value) : Array(Int32)
+          return [429, 502, 503, 504] if value.nil?
+          statuses = value.as?(Array(Int32))
+          unless statuses && statuses.all? { |status| 400 <= status <= 599 }
+            raise ArgumentError.new(":retry_on_status must be an Array(Int32) of 4xx/5xx statuses, got #{value.inspect}")
+          end
+          statuses
+        end
+
+        private def retry_on_timeout_from(value) : Bool
+          case value
+          when true, "true"        then true
+          when nil, false, "false" then false
+          else
+            raise ArgumentError.new(":retry_on_timeout must be true or false, got #{value.inspect}")
+          end
         end
 
         private def port_from(value) : Int32?
