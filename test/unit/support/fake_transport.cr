@@ -277,6 +277,13 @@ module Elasticsearch
       end
     end
 
+    class FakeStreamsClient < Elasticsearch::API::Streams::StreamsClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeSynonymsClient < Elasticsearch::API::Synonyms::SynonymsClient
       include FakeTransport
 
@@ -458,6 +465,10 @@ module Elasticsearch
 
       def snapshot
         @fake_snapshot ||= FakeSnapshotClient.new(@settings, recorder)
+      end
+
+      def streams
+        @fake_streams ||= FakeStreamsClient.new(@settings, recorder)
       end
 
       def ssl

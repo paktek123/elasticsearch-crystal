@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `streams` namespace with `streams.logs_enable`, `logs_disable` and `status` (Elasticsearch 9.1+, experimental; 9.1.x releases need the `logs_stream` feature flag). `:name` is `logs.otel` or `logs.ecs` on 9.4+, `logs` before that. (#128)
 - `connector` namespace with `connector.put`, `post`, `get`, `list`, `delete`, `check_in` and `last_sync` (Elasticsearch 8.12+; beta, `check_in` and `last_sync` experimental). The `hard` and `include_deleted` params need 9.0+; on 8.x `delete` is always permanent. (#119)
 - `Elasticsearch::Helpers::VectorStore` with `add_texts`, `search` and `delete`, the `EmbeddingService` interface, and the `DenseVectorStrategy` (kNN, optional hybrid search with RRF, which needs a paid or trial license and Elasticsearch 8.16+) and `BM25Strategy` strategies. (#118)
 - `Elasticsearch::DSL`, a first Query DSL builder: `DSL::Search`, query helpers (`DSL::Q`, combined with `&`, `|` and `~`) and aggregation helpers (`DSL::A`). `client.search` accepts a `DSL::Search` as `:body`. (#117)

@@ -590,7 +590,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
 
 ### Dangling indices and cluster resolution
 
@@ -639,6 +639,19 @@ and `put_node` does not stop the node.
 client.shutdown.put_node({:node_id => node_id, :body => {"type" => "restart", "reason" => "upgrade"}})
 client.shutdown.get_node({:node_id => node_id})
 client.shutdown.delete_node({:node_id => node_id}) # records are never removed automatically
+```
+
+### Streams (experimental)
+
+`client.streams` (Elasticsearch 9.1+) has `logs_enable`, `logs_disable` and `status`. `:name` is `logs.otel`
+or `logs.ecs` on 9.4+, and `logs` on 9.1 to 9.3. Enabling changes cluster-wide behaviour: while a stream is
+enabled, Elasticsearch restricts writes to indices named `<name>.*`. 9.1.x releases serve these APIs only
+with the `logs_stream` feature flag.
+
+```
+client.streams.logs_enable({:name => "logs.otel"})
+client.streams.status
+client.streams.logs_disable({:name => "logs.otel"})
 ```
 
 ### Connectors
