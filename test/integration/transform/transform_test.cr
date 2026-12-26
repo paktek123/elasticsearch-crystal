@@ -17,7 +17,7 @@ describe "Transform: definitions" do
     }
 
     begin
-      client.index({:index => source, :body => {"customer" => "a", "price" => 2}, :refresh => true})
+      client.index({:index => source, :type => "_doc", :id => "1", :body => {"customer" => "a", "price" => 2}, :refresh => true})
 
       preview = client.transform.preview_transform({:body => definition}).as(JSON::Any)
       preview["preview"][0]["customer"].as_s.should eq "a"
