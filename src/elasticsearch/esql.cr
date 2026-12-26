@@ -9,9 +9,10 @@ module Elasticsearch
   # ```
   #
   # Column, index and policy names are escaped or validated, and the values given to
-  # `row`, `dissect` and `grok` are quoted. **Expression strings** (`where`, `eval`,
-  # `stats` and its `by:`) are inserted as they are: never interpolate user input into
-  # them, use `?` placeholders and the request's `params` instead.
+  # `row`, `dissect`, `grok` and `user_agent` options are quoted. **Expression strings**
+  # (`where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`,
+  # `registered_domain` and `user_agent`) are inserted as they are: never interpolate user
+  # input into them, use `?` placeholders and the request's `params` instead.
   #
   # Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an
   # expression. To group by a column the user chose, pass `by: ESQL.identifier(name)`.
@@ -99,10 +100,20 @@ module Elasticsearch
 
     # `FROM index, ... [METADATA field, ...]`
     def self.from(*indices : Name, metadata : Enumerable? = nil) : Query
-      command = "FROM #{indices.map { |i| source(i) }.join(", ")}"
+      source_command("FROM", indices, metadata)
+    end
+
+    # `TS index, ... [METADATA field, ...]` for time series indices
+    # (9.2+ preview, 9.4+ GA).
+    def self.ts(*indices : Name, metadata : Enumerable? = nil) : Query
+      source_command("TS", indices, metadata)
+    end
+
+    private def self.source_command(keyword : String, indices, metadata : Enumerable?) : Query
+      command = "#{keyword} #{indices.map { |i| source(i) }.join(", ")}"
       if metadata
         fields = metadata.map { |f| metadata_field(f) }
-        raise ArgumentError.new("from metadata: needs at least one field") if fields.empty?
+        raise ArgumentError.new("#{keyword.downcase} metadata: needs at least one field") if fields.empty?
         command += " METADATA #{fields.join(", ")}"
       end
       Query.new([command])
@@ -173,7 +184,7 @@ module Elasticsearch
 
       # `STATS expression, ... [BY grouping, ...]`
       def stats(*expressions : String, by : String | Enumerable(String) | Nil = nil) : Query
-        add_stats(expressions.join(", "), by)
+        add_stats("STATS", expressions.join(", "), by)
       end
 
       # `STATS column = expression, ... [BY grouping, ...]`
@@ -183,12 +194,90 @@ module Elasticsearch
 
       # :ditto:
       def stats(definitions : Hash, by : String | Enumerable(String) | Nil = nil) : Query
-        add_stats(assignments(definitions), by)
+        add_stats("STATS", assignments(definitions), by)
       end
 
       # :ditto:
       def stats(definitions : NamedTuple, by : String | Enumerable(String) | Nil = nil) : Query
-        add_stats(assignments(definitions), by)
+        add_stats("STATS", assignments(definitions), by)
+      end
+
+      # `INLINE STATS expression, ... [BY grouping, ...]`: like `stats`, but keeps the
+      # input rows and appends the results as columns (9.2+ preview, 9.3+ GA).
+      def inline_stats(*expressions : String, by : String | Enumerable(String) | Nil = nil) : Query
+        add_stats("INLINE STATS", expressions.join(", "), by)
+      end
+
+      # :ditto:
+      def inline_stats(*, by : String | Enumerable(String) | Nil = nil, **columns) : Query
+        inline_stats(columns, by: by)
+      end
+
+      # :ditto:
+      def inline_stats(definitions : Hash, by : String | Enumerable(String) | Nil = nil) : Query
+        add_stats("INLINE STATS", assignments(definitions), by)
+      end
+
+      # :ditto:
+      def inline_stats(definitions : NamedTuple, by : String | Enumerable(String) | Nil = nil) : Query
+        add_stats("INLINE STATS", assignments(definitions), by)
+      end
+
+      # `CHANGE_POINT value [ON key] [AS type, pvalue] [BY grouping, ...]`; `as:` takes
+      # both output column names, and `by:` expressions are inserted as they are.
+      # Needs a platinum or trial license. 8.19 (experimental) and 9.1+ (preview),
+      # 9.2+ GA; `by:` needs 9.5+.
+      def change_point(value : Name, *, on : Name? = nil, as output : {Name, Name}? = nil,
+                       by : String | Enumerable(String) | Nil = nil) : Query
+        command = "CHANGE_POINT #{ESQL.identifier(value)}"
+        command += " ON #{ESQL.identifier(on)}" if on
+        command += " AS #{ESQL.identifier(output[0])}, #{ESQL.identifier(output[1])}" if output
+        groups = groupings("change_point", by)
+        command += " BY #{groups}" if groups
+        add(command)
+      end
+
+      # `SAMPLE probability`: keeps each row with that probability, between 0 and 1,
+      # exclusive (8.19 experimental, 9.1+ preview, 9.5+ GA).
+      def sample(probability : Float) : Query
+        unless probability > 0 && probability < 1
+          raise ArgumentError.new("sample probability must be between 0 and 1, exclusive")
+        end
+        add("SAMPLE #{ESQL.literal(probability)}")
+      end
+
+      # `METRICS_INFO`: one row per metric of a `ts` query (9.4+).
+      def metrics_info : Query
+        add("METRICS_INFO")
+      end
+
+      # `TS_INFO`: one row per metric and time series of a `ts` query (9.4+).
+      def ts_info : Query
+        add("TS_INFO")
+      end
+
+      # `URI_PARTS prefix = expression` splits a URI into `prefix.*` columns (9.4+ preview).
+      def uri_parts(prefix : Name, expression : String) : Query
+        add("URI_PARTS #{ESQL.identifier(prefix)} = #{expression}")
+      end
+
+      # `REGISTERED_DOMAIN prefix = expression` splits a domain name into `prefix.*`
+      # columns (9.4+ preview).
+      def registered_domain(prefix : Name, expression : String) : Query
+        add("REGISTERED_DOMAIN #{ESQL.identifier(prefix)} = #{expression}")
+      end
+
+      # `USER_AGENT prefix = expression [WITH {option: value, ...}]` parses a user agent
+      # string into `prefix.*` columns (9.4+ preview).
+      def user_agent(prefix : Name, expression : String, *, regex_file : String? = nil,
+                     extract_device_type : Bool? = nil, properties : Array(String)? = nil) : Query
+        options = [] of String
+        options << %("regex_file": #{ESQL.literal(regex_file)}) if regex_file
+        options << %("extract_device_type": #{extract_device_type}) unless extract_device_type.nil?
+        options << %("properties": #{ESQL.literal(properties)}) if properties
+        command = "USER_AGENT #{ESQL.identifier(prefix)} = #{expression}"
+        command += " WITH { #{options.join(", ")} }" unless options.empty?
+        add(command)
       end
 
       # `SORT column [ASC|DESC] [NULLS FIRST|LAST], ...`. Columns are names, not expressions.
@@ -330,11 +419,16 @@ module Elasticsearch
         pairs.join(", ")
       end
 
-      private def add_stats(aggregations : String, by : String | Enumerable(String) | Nil) : Query
-        raise ArgumentError.new("stats by: cannot be blank") if by.is_a?(String) && by.blank?
-        groups = by.is_a?(String) ? by : by.try(&.join(", ")).presence
-        raise ArgumentError.new("stats needs an aggregation or by:") if aggregations.empty? && !groups
-        command = aggregations.empty? ? "STATS" : "STATS #{aggregations}"
+      private def groupings(method : String, by : String | Enumerable(String) | Nil) : String?
+        raise ArgumentError.new("#{method} by: cannot be blank") if by.is_a?(String) && by.blank?
+        by.is_a?(String) ? by : by.try(&.join(", ")).presence
+      end
+
+      private def add_stats(keyword : String, aggregations : String, by : String | Enumerable(String) | Nil) : Query
+        method = keyword.downcase.tr(" ", "_")
+        groups = groupings(method, by)
+        raise ArgumentError.new("#{method} needs an aggregation or by:") if aggregations.empty? && !groups
+        command = aggregations.empty? ? keyword : "#{keyword} #{aggregations}"
         command += " BY #{groups}" if groups
         add(command)
       end

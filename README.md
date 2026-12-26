@@ -1437,14 +1437,16 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand` and `lookup_join` (with `on:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x.
+Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
 Elasticsearch::ESQL.row(message: "a \"quoted\" value").dissect("message", "%{first} %{rest}")
+Elasticsearch::ESQL.ts("metrics-*").stats("SUM(RATE(requests))", by: "TBUCKET(1 hour)")
+Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["name", "os"]).sample(0.1)
 ```
 
-**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect` and `grok` are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats` and `by:` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok` and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
 
