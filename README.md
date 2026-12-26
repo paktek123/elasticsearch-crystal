@@ -609,7 +609,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
 
 ### Dangling indices and cluster resolution
 
@@ -633,6 +633,20 @@ client.indices.resolve_cluster({:name => "my-index-*,*:my-index-*"})
 ```
 client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})
 client.autoscaling.get_autoscaling_capacity
+```
+
+### Fleet
+
+`client.fleet` has `global_checkpoints` (Elasticsearch 7.13+), and `search` and `msearch` (7.16+, experimental).
+Each takes a single index (optional for `msearch`). `search` and `msearch` can wait until checkpoints, one per
+shard, are visible for search: `search` takes `:wait_for_checkpoints`, while `msearch` takes
+`wait_for_checkpoints` in the header of each search.
+
+```
+response = client.fleet.global_checkpoints({:index => "my-index"}).as(JSON::Any)
+checkpoints = response["global_checkpoints"].as_a.map(&.as_i64)
+client.fleet.search({:index => "my-index", :wait_for_checkpoints => checkpoints})
+client.fleet.msearch({:index => "my-index", :body => [{"wait_for_checkpoints" => checkpoints}, {"size" => 1}]})
 ```
 
 ### Graph and text structure

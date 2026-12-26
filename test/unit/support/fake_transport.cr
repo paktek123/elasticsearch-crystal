@@ -312,6 +312,13 @@ module Elasticsearch
       end
     end
 
+    class FakeFleetClient < Elasticsearch::API::Fleet::FleetClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeLogstashClient < Elasticsearch::API::Logstash::LogstashClient
       include FakeTransport
 
@@ -388,6 +395,10 @@ module Elasticsearch
 
       def esql
         @fake_esql ||= FakeEsqlClient.new(@settings, recorder)
+      end
+
+      def fleet
+        @fake_fleet ||= FakeFleetClient.new(@settings, recorder)
       end
 
       def graph

@@ -31,7 +31,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus`, `query_rules`, `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks` and `text_structure`
+    # `autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus`, `query_rules`, `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks` and `text_structure`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -54,6 +54,7 @@ module Elasticsearch
       include Elasticsearch::API::Encryption
       include Elasticsearch::API::Enrich
       include Elasticsearch::API::Eql
+      include Elasticsearch::API::Fleet
       include Elasticsearch::API::Ingest
       include Elasticsearch::API::Logstash
       include Elasticsearch::API::QueryRules
@@ -105,6 +106,7 @@ module Elasticsearch
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
+        @fleet = Elasticsearch::API::Fleet::FleetClient.new @settings
         @graph = Elasticsearch::API::Graph::GraphClient.new @settings
         @ilm = Elasticsearch::API::ILM::ILMClient.new @settings
         @indices = Elasticsearch::API::Indices::IndicesClient.new @settings
@@ -149,6 +151,7 @@ module Elasticsearch
         @eql = Elasticsearch::API::Eql::EqlClient.new @settings
         @esql = Elasticsearch::API::Esql::EsqlClient.new @settings
         @features = Elasticsearch::API::Features::FeaturesClient.new @settings
+        @fleet = Elasticsearch::API::Fleet::FleetClient.new @settings
         @graph = Elasticsearch::API::Graph::GraphClient.new @settings
         @ilm = Elasticsearch::API::ILM::ILMClient.new @settings
         @indices = Elasticsearch::API::Indices::IndicesClient.new @settings
@@ -187,7 +190,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @autoscaling, @cat, @ccr, @cluster, @connector, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @graph, @ilm, @indices, @inference, @ingest, @license, @logstash, @migration, @ml, @nodes, @prometheus, @query_rules, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @streams, @ssl, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
+        {@async_search, @autoscaling, @cat, @ccr, @cluster, @connector, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @fleet, @graph, @ilm, @indices, @inference, @ingest, @license, @logstash, @migration, @ml, @nodes, @prometheus, @query_rules, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @streams, @ssl, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -236,6 +239,10 @@ module Elasticsearch
 
       def features
         @features
+      end
+
+      def fleet
+        @fleet
       end
 
       def graph
