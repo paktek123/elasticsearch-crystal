@@ -421,6 +421,39 @@ result = indexer.run(actions) # => BulkResult(success_count, errors)
 
 Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`. Actions are processed sequentially; there are no parallel workers.
 
+## Multi search helper
+
+`Elasticsearch::Helpers::MSearch` collects single searches made by concurrent fibers and sends them
+as one `_msearch` request. `search(header, body)` blocks the calling fiber until its own response
+arrives, so call it from several fibers to get batches.
+
+```crystal
+msearch = Elasticsearch::Helpers::MSearch.new(client, index: "my_index", operations: 5,
+  flush_interval: 500.milliseconds, max_retries: 3)
+done = Channel(Nil).new
+
+["foo", "bar"].each do |title|
+  spawn do
+    response = msearch.search({} of String => String, {"query" => {"match" => {"title" => title}}})
+    puts response["hits"]["hits"]
+  rescue ex : Elasticsearch::ApiError
+    puts "search for #{title} failed: #{ex.status}"
+  ensure
+    done.send(nil)
+  end
+end
+
+2.times { done.receive }
+msearch.close
+```
+
+A batch is sent when `operations` searches (5) are waiting, `flush_interval` (500ms) after the
+oldest one arrived, or on `close`. A failed search raises `MSearchItemError` (an `ApiError`) for
+its caller only; if the whole request fails, every caller in the batch gets that error. After
+`close`, `search` raises `MSearchClosedError`. Searches rejected with HTTP 429 are retried up to
+`max_retries` (0) times, with `initial_backoff` (2s) doubling up to `max_backoff` (600s). Batches
+are sent one at a time, so a backoff delays the searches queued behind it.
+
 ## Iterating over all documents
 
 `Elasticsearch::Helpers.each_hit` yields every hit of a search, using a point in time (PIT)

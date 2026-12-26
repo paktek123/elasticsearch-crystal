@@ -1,6 +1,7 @@
 require "json"
 
 require "../api/namespace/common"
+require "./common"
 
 module Elasticsearch
   module Helpers
@@ -165,16 +166,11 @@ module Elasticsearch
         end
       end
 
-      # Add an action to the buffer; returns a full chunk to send, if any.
-      # Time.monotonic is deprecated since Crystal 1.19 in favour of Time.instant.
       private def now
-        {% if compare_versions(Crystal::VERSION, "1.19.0") >= 0 %}
-          Time.instant
-        {% else %}
-          Time.monotonic
-        {% end %}
+        Helpers.now
       end
 
+      # Add an action to the buffer; returns a full chunk to send, if any.
       private def add(buffer : Buffer, action : BulkAction) : Chunk?
         line = serialize(action)
         flushed = nil
@@ -241,10 +237,7 @@ module Elasticsearch
       end
 
       private def backoff(attempt : Int32) : Time::Span
-        # 2 ** attempt would overflow Int32 for large attempt counts
-        return @max_backoff if attempt >= 30
-        span = @initial_backoff * (1_i64 << attempt)
-        span > @max_backoff ? @max_backoff : span
+        Helpers.backoff(attempt, @initial_backoff, @max_backoff)
       end
 
       # Path of the bulk request, relative to the client's base URL (scheme, host,
