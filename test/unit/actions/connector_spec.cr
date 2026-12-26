@@ -66,6 +66,67 @@ describe "Connector" do
     arguments.should eq({:connector_id => "c1", :delete_sync_jobs => true, :hard => true})
   end
 
+  it "sends the expected request for every sync job endpoint" do
+    client = Elasticsearch::Test::FakeClient.new
+    connector = client.connector
+    body = {"id" => "c1"}
+    id = {:connector_sync_job_id => "a/b"}
+    with_body = {:connector_sync_job_id => "j1", :body => body}
+
+    connector.sync_job_post({:body => body})
+    connector.sync_job_get(id)
+    connector.sync_job_list
+    connector.sync_job_cancel(id)
+    connector.sync_job_delete(id)
+    connector.sync_job_check_in(id)
+    connector.sync_job_claim(with_body)
+    connector.sync_job_error(with_body)
+    connector.sync_job_update_stats(with_body)
+
+    requests = client.recorder.requests
+    requests.map { |r| "#{r.method} #{r.path}" }.should eq [
+      "POST _connector/_sync_job",
+      "GET _connector/_sync_job/a%2Fb",
+      "GET _connector/_sync_job",
+      "PUT _connector/_sync_job/a%2Fb/_cancel",
+      "DELETE _connector/_sync_job/a%2Fb",
+      "PUT _connector/_sync_job/a%2Fb/_check_in",
+      "PUT _connector/_sync_job/j1/_claim",
+      "PUT _connector/_sync_job/j1/_error",
+      "PUT _connector/_sync_job/j1/_stats",
+    ]
+    requests.all?(&.params.empty?).should be_true
+    json = body.to_json
+    requests.map(&.body).should eq [json, nil, nil, nil, nil, nil, json, json, json]
+    id.should eq({:connector_sync_job_id => "a/b"})
+
+    arguments = {:from => 1, :size => 2, :status => "pending", :connector_id => "c1", :job_type => ["full", "incremental"]}
+    original = arguments.dup
+    connector.sync_job_list(arguments)
+    client.recorder.last.params.should eq({
+      "from" => "1", "size" => "2", "status" => "pending", "connector_id" => "c1", "job_type" => "full,incremental",
+    })
+    arguments.should eq original
+  end
+
+  it "raises without a sync job request for a missing or invalid argument" do
+    client = Elasticsearch::Test::FakeClient.new
+    connector = client.connector
+    body = {"id" => "c1"}
+
+    expect_raises(ArgumentError, "connector_sync_job_id") { connector.sync_job_get }
+    expect_raises(ArgumentError, "connector_sync_job_id") { connector.sync_job_cancel({:connector_sync_job_id => " "}) }
+    expect_raises(ArgumentError, "connector_sync_job_id") { connector.sync_job_delete({:connector_sync_job_id => ".."}) }
+    expect_raises(ArgumentError, "connector_sync_job_id") { connector.sync_job_check_in({:connector_sync_job_id => nil}) }
+    expect_raises(ArgumentError, "connector_sync_job_id") { connector.sync_job_claim({:body => body}) }
+    expect_raises(ArgumentError, "body") { connector.sync_job_post }
+    expect_raises(ArgumentError, "body") { connector.sync_job_claim({:connector_sync_job_id => "j1"}) }
+    expect_raises(ArgumentError, "body") { connector.sync_job_error({:connector_sync_job_id => "j1"}) }
+    expect_raises(ArgumentError, "body") { connector.sync_job_update_stats({:connector_sync_job_id => "j1", :body => nil}) }
+    expect_raises(ArgumentError, "bogus") { connector.sync_job_list({:bogus => 1}) }
+    client.recorder.requests.should be_empty
+  end
+
   it "raises without a request for a missing or invalid argument" do
     client = Elasticsearch::Test::FakeClient.new
     connector = client.connector
