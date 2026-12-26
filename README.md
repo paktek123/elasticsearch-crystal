@@ -979,6 +979,20 @@ client.simulate.ingest({:pipeline => "my-pipeline", :body => {
 }})
 ```
 
+The database configurations used by the `geoip` and `ip_location` processors (`geoip`: Elasticsearch 8.15+; `ip_location`: 8.16+; and 9.x) are
+managed with `client.ingest.put_geoip_database`, `get_geoip_database`, `delete_geoip_database`,
+`put_ip_location_database`, `get_ip_location_database` and `delete_ip_location_database`. `:id` is required except
+on `get`; `get` and `delete` also take several ids. The downloads need a MaxMind or IPinfo account.
+
+```crystal
+client.ingest.put_geoip_database({:id => "my-city-db", :body => {
+  "name"    => "GeoLite2-City",
+  "maxmind" => {"account_id" => ENV["MAXMIND_ACCOUNT_ID"]},
+}})
+client.ingest.get_geoip_database
+client.ingest.delete_geoip_database({:id => "my-city-db"})
+```
+
 ### Search applications
 
 A search application (Elasticsearch 8.8+ and 9.x; beta, needs a Platinum or trial license) puts a search

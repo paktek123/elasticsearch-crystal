@@ -26,7 +26,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | ilm | 11 | 0 | 0 | 0 | 1 |
 | indices | 71 | 0 | 0 | 0 | 13 |
 | inference | 15 | 29 | 29 | 1 | 12 |
-| ingest | 6 | 6 | 6 | 0 | 0 |
+| ingest | 12 | 0 | 0 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
 | logstash | 3 | 0 | 0 | 0 | 0 |
 | migration | 3 | 0 | 0 | 0 | 0 |
@@ -246,10 +246,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | update |  | `inference_id`, `task_type` | `inference_id`, `task_type` |  |
 
 ## ingest
-
-### Missing from client (6)
-
-`delete_geoip_database`, `delete_ip_location_database`, `get_geoip_database`, `get_ip_location_database`, `put_geoip_database`, `put_ip_location_database`
 
 ## license
 
