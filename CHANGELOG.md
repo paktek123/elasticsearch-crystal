@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- Failed requests are now retried on the next node, **by default up to 3 times** (Elasticsearch 7.x, 8.x and 9.x): GET, HEAD, PUT and DELETE after a connection error or a 429, 502, 503 or 504; POST only when the connection could not be opened. Settings `:max_retries` (0 restores the previous behaviour), `:retry_on_status` and `:retry_on_timeout` (default `false`). (#278)
+- Failed requests are now retried on the next node, **by default up to 3 times** (Elasticsearch 7.x, 8.x and 9.x): GET, HEAD, PUT and DELETE after a connection error or a 429, 502, 503 or 504; POST only when the connection could not be opened. `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token` are treated like POST, and `perform_request` accepts `retry: false` for the same. Settings `:max_retries` (0 restores the previous behaviour), `:retry_on_status` and `:retry_on_timeout` (default `false`). (#278)
 - `esql.put_dataset`, `get_dataset`, `delete_dataset`, `put_data_source`, `get_data_source` and `delete_data_source` for querying external data with ES|QL (Elasticsearch 9.5+, experimental). Data source request and response bodies are redacted from `trace` logs. (#143)
 - `Helpers::BulkIndexer` accepts `concurrency` (default 1) to have up to that many `_bulk` requests in flight in `run` and `consume`. Above 1, chunks may be applied out of order. (#304)
 - `fleet` namespace with `fleet.global_checkpoints` (Elasticsearch 7.13+), and `fleet.search` and `fleet.msearch` (7.16+, experimental). (#139)

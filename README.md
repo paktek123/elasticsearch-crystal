@@ -1363,7 +1363,7 @@ client = Elasticsearch::API::Client.new({
 - Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
 - A timeout raises `Elasticsearch::ConnectionTimeout`. It is not retried unless `:retry_on_timeout` is set, see [Retries](#retries).
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
-- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. POST is not resent by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
+- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
 ## Multiple nodes
@@ -1400,10 +1400,17 @@ client = Elasticsearch::API::Client.new({
 ```
 
 - GET, HEAD, PUT and DELETE are retried after a connection error or a status in `:retry_on_status`.
-- POST is retried only when the connection could not be opened, so the request was never sent. It is not retried on an error status, nor after a connection lost while waiting for the answer. This is stricter than `elastic-transport-python`, which retries every method. (Separately, Crystal's `HTTP::Client` may resend any request once on a stale connection, see [Connection settings](#connection-settings).)
+- POST is retried only when the connection could not be opened, so the request was never sent. It is not retried on an error status, nor after a connection lost while waiting for the answer. This is stricter than `elastic-transport-python`, which retries every method.
 - Timeouts, including connect timeouts, are retried only with `:retry_on_timeout => true`. POST is then retried after a connect timeout, never after a read or write timeout. Each attempt has its own timeouts, so a call can take several times as long.
+- **Crystal 1.7 to 1.20:** `HTTP::Client` itself sends a request a second time when the connection fails after it was opened, including on a read timeout, and for POST too (so `bulk` can be applied twice). This is inside one attempt and can add to the number of sends above. Crystal 1.0 to 1.6 and 1.21 or later are kept from doing this.
 - A status listed in `:ignore` is not retried. The block form of `perform_request` never retries once it has called the block.
 - When the retries run out, the error of the last attempt is raised (`ConnectionError`, `ConnectionTimeout` or an `ApiError` subclass). Logs and `:instrumentation` hooks report one request, with the final outcome.
+
+A request that must not run twice can opt out with `retry: false`. It is then treated like a POST: retried only when it was never sent, and not resent on a stale connection, on any Crystal version. The actions that trigger work with a PUT do this already: `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token`.
+
+```crystal
+client.perform_request("PUT", "_watcher/watch/my_watch/_execute", retry: false)
+```
 - Invalid values raise `ArgumentError`.
 
 ## Compression

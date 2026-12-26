@@ -54,22 +54,21 @@ describe Elasticsearch::Transport::Connection do
     end
   end
 
-  {% if Elasticsearch::Transport::Connection::LIMIT_RESEND %}
-    it "allows the stdlib to resend only an idempotent request on a reused connection" do
-      with_server do |port|
-        # {idempotent, reused}
-        [{true, true}, {true, false}, {false, true}, {false, false}].each do |(idempotent, reused)|
-          probe = Probe.new("127.0.0.1", port)
-          probe.get("/") if reused
-          probe.start_request(idempotent)
-          if idempotent && reused
-            probe.resend
-          else
-            expect_raises(IO::EOFError, EOF_MESSAGE) { probe.resend }
-          end
-          probe.close
+  it "refuses a resend by the stdlib, leaving it to the pool" do
+    with_server do |port|
+      # {once, reused}
+      [{true, true}, {true, false}, {false, true}, {false, false}].each do |(once, reused)|
+        probe = Probe.new("127.0.0.1", port)
+        probe.get("/") if reused
+        probe.start_request(once)
+        # 1.7 to 1.20 are only stopped from resending what must be sent once
+        if Elasticsearch::Transport::Connection::LIMIT_RESEND || once
+          expect_raises(IO::EOFError, EOF_MESSAGE) { probe.resend }
+        else
+          probe.resend
         end
+        probe.close
       end
     end
-  {% end %}
+  end
 end

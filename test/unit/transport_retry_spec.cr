@@ -42,6 +42,76 @@ private def with_dropping_node(hits : Array(String), &)
   end
 end
 
+# A node with keep-alive connections. `drop` makes it read each request and hang up,
+# `close_idle` closes the connections opened so far, as a server does after a timeout.
+private class WarmNode
+  getter hits = 0
+  property? drop = false
+
+  def initialize
+    @server = TCPServer.new("127.0.0.1", 0)
+    @sockets = [] of TCPSocket
+    spawn do
+      while socket = @server.accept?
+        @sockets << socket
+        spawn serve(socket)
+      end
+    end
+  end
+
+  def url : String
+    "http://127.0.0.1:#{@server.local_address.port}"
+  end
+
+  # Opens `count` pooled connections.
+  def warm(client, count = 4) : Nil
+    done = Channel(Nil).new
+    count.times do
+      spawn do
+        client.perform_request("GET", "warm")
+        done.send(nil)
+      end
+    end
+    count.times { done.receive }
+    @sockets.size.should eq(count)
+  end
+
+  def close_idle : Nil
+    @sockets.each(&.close)
+    sleep 20.milliseconds
+  end
+
+  def close : Nil
+    @server.close
+    @sockets.each(&.close)
+  end
+
+  private def serve(socket) : Nil
+    while request = HTTP::Request.from_io(socket).as?(HTTP::Request)
+      request.body.try &.gets_to_end
+      if drop?
+        @hits += 1
+        break
+      end
+      # long enough for concurrent requests to need a connection each
+      sleep 20.milliseconds
+      socket << "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+      socket.flush
+    end
+    socket.close
+  rescue IO::Error
+  end
+end
+
+private def with_warm_node(&)
+  node = WarmNode.new
+  begin
+    yield node
+  ensure
+    node.close
+  end
+end
+
 # A URL that refuses connections.
 private def down_url : String
   server = TCPServer.new("127.0.0.1", 0)
@@ -210,6 +280,85 @@ describe "Elasticsearch transport retries" do
       sleep 20.milliseconds
     end
     server.close
+  end
+
+  # 1.7 to 1.20 also resend inside the stdlib, see Connection::LIMIT_RESEND
+  {% if Elasticsearch::Transport::Connection::LIMIT_RESEND %}
+    it "resends once per call, however many warm connections there are" do
+      [{0, 2}, {3, 5}].each do |(max_retries, sends)|
+        [false, true].each do |streaming|
+          with_warm_node do |node|
+            client = client_for([node.url], {:max_retries => max_retries})
+            node.warm(client)
+            node.drop = true
+            expect_raises(Elasticsearch::ConnectionError) do
+              streaming ? stream(client) : request(client, "GET")
+            end
+            node.hits.should eq(sends)
+            client.close
+          end
+        end
+      end
+    end
+  {% end %}
+
+  it "resends on a new connection when all warm ones were closed while idle" do
+    [false, true].each do |streaming|
+      with_warm_node do |node|
+        client = client_for([node.url], {:max_retries => 0})
+        node.warm(client)
+        node.close_idle
+        streaming ? stream(client).should(eq("ok")) : request(client, "GET").status.should(eq(200))
+        client.close
+      end
+    end
+  end
+
+  it "treats a request with retry: false like a POST" do
+    hits = [] of String
+    with_node("busy", hits, 503) do |url|
+      client = client_for([url])
+      expect_raises(Elasticsearch::ApiError) { client.perform_request("PUT", "x", retry: false) }
+      expect_raises(Elasticsearch::ApiError) { client.perform_request("PUT", "x", retry: false) { } }
+      hits.size.should eq(2)
+    end
+
+    # never sent, so still retried
+    hits.clear
+    with_node("up", hits) do |up|
+      client = start_at_first(client_for([down_url, up]))
+      client.perform_request("PUT", "x", retry: false).status.should eq(200)
+      start_at_first(client).perform_request("PUT", "x", retry: false) { }
+      hits.size.should eq(2)
+    end
+
+    # sent on a reused connection: not resent by the pool or the stdlib
+    [nil, "5"].each do |timeout|
+      with_warm_node do |node|
+        client = client_for([node.url])
+        node.warm(client)
+        node.drop = true
+        params = timeout ? {"request_timeout" => timeout} : {} of String => String
+        expect_raises(Elasticsearch::ConnectionError) { client.perform_request("PUT", "x", params, retry: false) }
+        expect_raises(Elasticsearch::ConnectionError) { client.perform_request("PUT", "x", params, retry: false) { } }
+        node.hits.should eq(2)
+        client.close
+      end
+    end
+  end
+
+  it "sends actions that trigger work only once" do
+    hits = [] of String
+    with_node("busy", hits, 503) do |url|
+      client = client_for([url])
+      expect_raises(Elasticsearch::ApiError) { client.watcher.execute_watch({:id => "w"}) }
+      expect_raises(Elasticsearch::ApiError) { client.slm.execute_lifecycle({:policy_id => "p"}) }
+      expect_raises(Elasticsearch::ApiError) { client.enrich.execute_policy({:name => "p"}) }
+      expect_raises(Elasticsearch::ApiError) do
+        client.security.create_service_token({:namespace => "n", :service => "s", :name => "t"})
+      end
+      hits.should eq(["busy PUT"] * 4)
+    end
   end
 
   it "never retries once the response was yielded" do

@@ -12,7 +12,7 @@ end
 private class ScriptedRecorder < Elasticsearch::Test::Recorder
   getter replies = [] of Response | Exception
 
-  def record(method, path, params, body, headers = nil, ndjson = false)
+  def record(method, path, params, body, headers = nil, ndjson = false, retry = true)
     super
     case next_reply = replies.shift?
     when Exception then raise next_reply
