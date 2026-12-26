@@ -68,7 +68,14 @@ module Elasticsearch
     # Chunked, NDJSON-based bulk indexing with per-item error handling and
     # retry of 429-rejected items. The NDJSON body is built here (the `bulk`
     # action itself does not produce NDJSON, see #31).
+    #
+    # With `concurrency` above 1, up to that many chunks are sent at once, each by
+    # its own fiber, so chunks may be applied in any order. Only the fiber calling
+    # `run`/`consume` updates the totals and raises errors.
     class BulkIndexer
+      # What sending a chunk gave: {ok count, failed items}, or the exception raised.
+      private alias Outcome = {Int32, Array(JSON::Any)} | Exception
+
       def initialize(@client : Elasticsearch::API::Client,
                      @index : String? = nil,
                      @chunk_size : Int32 = 500,
@@ -79,63 +86,88 @@ module Elasticsearch
                      @max_retries : Int32 = 0,
                      @initial_backoff : Time::Span = 2.seconds,
                      @max_backoff : Time::Span = 600.seconds,
-                     @flush_interval : Time::Span? = nil)
+                     @flush_interval : Time::Span? = nil,
+                     @concurrency : Int32 = 1)
+        raise ArgumentError.new("concurrency must be at least 1") if @concurrency < 1
       end
 
       # Index everything in `actions`, returning `{success_count, errors}`.
       def run(actions : Enumerable(BulkAction)) : BulkResult
-        state = State.new
+        state = State.new(@concurrency)
         buffer = Buffer.new
-        actions.each do |action|
-          if flushed = add(buffer, action)
-            process(flushed, state)
+        begin
+          actions.each do |action|
+            poll(state)
+            break if state.stopped?
+            if flushed = add(buffer, action)
+              dispatch(flushed, state)
+              break if state.stopped?
+            end
           end
+          dispatch(buffer.take, state) unless state.stopped? || buffer.empty?
+        ensure
+          # also when reading `actions` raised: leave no request in flight
+          drain(state)
         end
-        process(buffer.take, state) unless buffer.empty?
-        BulkResult.new(state.success_count, state.errors)
+        state.result
       end
 
       # Consume `channel` until it is closed. If `flush_interval` is set, a
       # partially filled chunk is flushed after that long without new actions.
       def consume(channel : Channel(BulkAction)) : BulkResult
-        state = State.new
+        state = State.new(@concurrency)
         buffer = Buffer.new
         interval = @flush_interval
         # Fixed schedule: the deadline moves only when a flush happens, not on
         # every received action.
         deadline = interval ? now + interval : nil
-        loop do
-          if interval && deadline
-            remaining = deadline - now
-            if remaining <= Time::Span.zero
-              process(buffer.take, state) unless buffer.empty?
-              deadline = now + interval
-              next
-            end
-            timed_out = false
+        begin
+          until state.stopped?
             action = nil
-            select
-            when a = channel.receive?
-              action = a
-            when timeout(remaining)
-              timed_out = true
+            # Outcomes are awaited along with actions, so that a failure is
+            # raised even while the channel is idle. None arrive with concurrency 1.
+            if interval && deadline
+              remaining = deadline - now
+              if remaining <= Time::Span.zero
+                dispatch(buffer.take, state) unless buffer.empty?
+                deadline = now + interval
+                next
+              end
+              timed_out = false
+              select
+              when outcome = state.results.receive
+                settle(outcome, state)
+                next
+              when a = channel.receive?
+                action = a
+              when timeout(remaining)
+                timed_out = true
+              end
+              if timed_out
+                dispatch(buffer.take, state) unless buffer.empty?
+                deadline = now + interval
+                next
+              end
+            else
+              select
+              when outcome = state.results.receive
+                settle(outcome, state)
+                next
+              when a = channel.receive?
+                action = a
+              end
             end
-            if timed_out
-              process(buffer.take, state) unless buffer.empty?
-              deadline = now + interval
-              next
+            break if action.nil?
+            if flushed = add(buffer, action)
+              dispatch(flushed, state)
+              deadline = now + interval if interval
             end
-          else
-            action = channel.receive?
           end
-          break if action.nil?
-          if flushed = add(buffer, action)
-            process(flushed, state)
-            deadline = now + interval if interval
-          end
+          dispatch(buffer.take, state) unless state.stopped? || buffer.empty?
+        ensure
+          drain(state)
         end
-        process(buffer.take, state) unless buffer.empty?
-        BulkResult.new(state.success_count, state.errors)
+        state.result
       end
 
       # Serialize an action to its NDJSON lines (meta line, then source line).
@@ -185,13 +217,61 @@ module Elasticsearch
         flushed
       end
 
-      private def process(chunk : Chunk, state : State) : Nil
+      # Sends `chunk` here, or with `concurrency` above 1 in a new fiber, first
+      # waiting for one of those in flight to finish if all are busy.
+      private def dispatch(chunk : Chunk, state : State) : Nil
+        return state.record(deliver(chunk), @raise_on_error) if @concurrency == 1
+        while state.in_flight >= @concurrency
+          settle(state.results.receive, state)
+        end
+        poll(state)
+        return if state.stopped?
+        state.in_flight += 1
+        results = state.results
+        spawn do
+          outcome = begin
+            deliver(chunk)
+          rescue ex
+            ex
+          end
+          results.send(outcome) # buffered, never blocks
+        end
+        Fiber.yield # let the request start before reading more actions
+      end
+
+      private def settle(outcome : Outcome, state : State) : Nil
+        state.in_flight -= 1
+        state.record(outcome, @raise_on_error)
+      end
+
+      # Records the outcomes that are already there, without waiting.
+      private def poll(state : State) : Nil
+        while state.in_flight > 0
+          select
+          when outcome = state.results.receive
+            settle(outcome, state)
+          else
+            break
+          end
+        end
+      end
+
+      private def drain(state : State) : Nil
+        while state.in_flight > 0
+          settle(state.results.receive, state)
+        end
+      end
+
+      # Sends one chunk, retrying 429-rejected items. Runs in a worker fiber
+      # when `concurrency` is above 1, so it must not touch shared totals.
+      private def deliver(chunk : Chunk) : {Int32, Array(JSON::Any)}
         pending = chunk
         attempt = 0
+        success_count = 0
         failed = [] of JSON::Any
         loop do
           retry, rejected, ok, other = send_chunk(pending)
-          state.success_count += ok
+          success_count += ok
           failed.concat(other)
           if retry.empty? || attempt >= @max_retries
             # items still rejected with 429 after the last attempt are errors
@@ -202,10 +282,7 @@ module Elasticsearch
           attempt += 1
           pending = retry
         end
-        state.errors.concat(failed)
-        if @raise_on_error && !failed.empty?
-          raise BulkIndexError.new(state.errors, state.success_count)
-        end
+        {success_count, failed}
       end
 
       # Sends one chunk. Returns the chunk of 429-rejected items, their response
@@ -286,9 +363,41 @@ module Elasticsearch
         sleep span
       end
 
+      # Totals of one `run`/`consume`, only touched by the calling fiber.
       private class State
-        property success_count = 0
-        getter errors = [] of JSON::Any
+        property in_flight = 0
+        getter results : Channel(Outcome)
+        # True once a failure means that no further chunks are to be sent.
+        getter? stopped = false
+
+        def initialize(concurrency : Int32)
+          @results = Channel(Outcome).new(concurrency)
+          @success_count = 0
+          @errors = [] of JSON::Any
+          @exception = nil.as(Exception?)
+        end
+
+        # Adds a delivered chunk to the totals.
+        def record(outcome : {Int32, Array(JSON::Any)}, raise_on_error : Bool) : Nil
+          ok, failed = outcome
+          @success_count += ok
+          @errors.concat(failed)
+          @stopped = true if raise_on_error && !failed.empty?
+        end
+
+        # A chunk whose request failed; the first failure is the one raised.
+        def record(exception : Exception, raise_on_error : Bool) : Nil
+          @exception = exception unless stopped?
+          @stopped = true
+        end
+
+        # The totals, or raises the failure that stopped the run.
+        def result : BulkResult
+          if stopped?
+            raise @exception || BulkIndexError.new(@errors, @success_count)
+          end
+          BulkResult.new(@success_count, @errors)
+        end
       end
 
       private class Chunk

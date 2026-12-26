@@ -419,7 +419,19 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", ref
 result = indexer.run(actions) # => BulkResult(success_count, errors)
 ```
 
-Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`. Actions are processed sequentially; there are no parallel workers.
+Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`.
+
+Chunks are sent one at a time by default. Pass `concurrency` to have up to that many `_bulk` requests in flight:
+
+```crystal
+indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", concurrency: 4)
+```
+
+- When all are busy, reading more actions waits, so memory is bounded by about `concurrency` chunks plus the one being filled.
+- Above 1, chunk order is not guaranteed: actions on the same document may be applied out of order. Keep the default if their order matters.
+- Every item is counted once, and 429 retries and backoff apply to each chunk on its own. `result.errors` is in the order in which chunks finish.
+- After a failure that raises (a failed item with `raise_on_error`, a `BulkRequestError` or a connection error), no new chunks are sent; those in flight finish, including their retries, then the first failure is raised to the caller.
+- Each request uses one pooled connection, so keep the client's `:pool_size` (default 10, per node) at least `concurrency`, plus what other fibers need from the same client. Otherwise requests wait for a free connection.
 
 ## Iterating over all documents
 
