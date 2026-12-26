@@ -301,6 +301,19 @@ client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
 ```
 
+### ML calendars, filters and maintenance
+
+These need a trial or paid (platinum or higher) license.
+
+- Calendars: `ml.put_calendar`, `get_calendars`, `delete_calendar`, `put_calendar_job`, `delete_calendar_job`, `post_calendar_events`, `get_calendar_events`, `delete_calendar_event`
+- Filters: `ml.put_filter`, `get_filters`, `update_filter`, `delete_filter`
+- Maintenance: `ml.delete_expired_data`, `set_upgrade_mode`, `get_memory_stats` (Elasticsearch 8.2+)
+
+```
+client.ml.put_filter({:filter_id => "safe_domains", :body => {"items" => ["example.com"]}})
+client.ml.get_memory_stats
+```
+
 ### Security API keys
 
 ```
