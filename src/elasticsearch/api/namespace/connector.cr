@@ -8,6 +8,13 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'connector_id' missing") if value.blank?
           Utils.__path_segment(value, "connector_id")
         end
+
+        # Return the required sync job id as an encoded path segment
+        private def sync_job_id(arguments) : String
+          value = arguments[:connector_sync_job_id]?.to_s
+          raise ArgumentError.new("Required argument 'connector_sync_job_id' missing") if value.blank?
+          Utils.__path_segment(value, "connector_sync_job_id")
+        end
       end
 
       # Client for the "connector" namespace (includes the {Connector::Actions} methods).
