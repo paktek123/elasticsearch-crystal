@@ -367,9 +367,15 @@ client.security.get_user_privileges
 client.security.get_builtin_privileges
 client.security.delete_role_mapping({:name => "ops"})
 client.security.delete_role({:name => "logs-reader"})
+
+# Several roles at once, and paginated queries (bulk and query_role: 8.15+, query_user: 8.14+)
+client.security.bulk_put_role({:body => {"roles" => {"logs-reader" => {"cluster" => ["monitor"]}}}})
+client.security.query_role({:body => {"query" => {"prefix" => {"name" => "logs-"}}, "size" => 20}})
+client.security.query_user({:body => {"query" => {"term" => {"roles" => "logs-reader"}}}})
+client.security.bulk_delete_role({:body => {"names" => ["logs-reader"]}})
 ```
 
-The `put_*` and `delete_*` calls accept `:refresh`. `get_role` accepts `:include_implicit` (Elasticsearch 9.5+; older versions reject it).
+The `put_*`, `delete_*`, `bulk_put_role` and `bulk_delete_role` calls accept `:refresh`; `query_user` accepts `:with_profile_uid`. The bulk calls report roles that failed under `errors` in the response instead of raising. `get_role` accepts `:include_implicit` (Elasticsearch 9.5+; older versions reject it).
 
 ### Security native users
 
