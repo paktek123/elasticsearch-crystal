@@ -42,6 +42,9 @@ module Elasticsearch
         # @option arguments [Boolean] :ignore_unavailable Whether to ignore missing or closed indices
         # @option arguments [Boolean] :wait_for_completion Whether to wait for the request to complete
         #
+        # **Without `:index`, every index in the cluster is force merged**, which can be
+        # very expensive.
+        #
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/indices-forcemerge.html
         #
         def forcemerge(arguments = {} of Symbol => String)
@@ -56,7 +59,7 @@ module Elasticsearch
           ]
 
           method = "POST"
-          path = Utils.__pathify Utils.__listify(arguments[:index]), "_forcemerge"
+          path = Utils.__pathify Utils.__listify(arguments[:index]? || ""), "_forcemerge"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

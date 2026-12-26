@@ -25,6 +25,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `slm.execute_retention`, `get_stats`, `get_status`, `start` and `stop`. ([#345](https://github.com/paktek123/elasticsearch-crystal/pull/345))
 - `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+). ([#346](https://github.com/paktek123/elasticsearch-crystal/pull/346))
 
+### Fixed
+- `indices.get_settings`, `put_settings`, `stats`, `segments`, `recovery`, `shard_stores`, `refresh`, `flush`, `forcemerge`, `get_alias` and `exists_alias` no longer raise `KeyError` when `:index` is omitted, nor `get_template` when `:name` is; they then apply to all indices (or return all templates). Note that `put_settings` and `forcemerge` then act on the whole cluster. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).

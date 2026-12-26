@@ -20,6 +20,8 @@ module Elasticsearch
         # @option arguments [Boolean] :include_auto_calibration Include auto-calibration information (9.6+ only)
         # @option arguments [Boolean] :vector_formats Include the vector formats used by each segment's fields (8.15+)
         #
+        # Without `:index`, returns the segments of all indices.
+        #
         # @see http://elasticsearch.org/guide/reference/api/admin-indices-segments/
         #
         def segments(arguments = {} of Symbol => String)
@@ -33,7 +35,7 @@ module Elasticsearch
           ]
 
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_segments"
+          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_segments"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

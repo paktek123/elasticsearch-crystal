@@ -36,6 +36,8 @@ module Elasticsearch
         #                                    (default: false)
         # @option arguments [Time] :master_timeout Timeout for connection to the master node
         #
+        # Without `:index`, returns the settings of all indices.
+        #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-get-settings/
         #
         def get_settings(arguments = {} of Symbol => String)
@@ -58,7 +60,7 @@ module Elasticsearch
           end
 
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)),
+          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)),
             Utils.__listify(arguments[:type].as(String)),
             "_settings",
             Utils.__escape(arguments[:name].as(String))

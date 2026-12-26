@@ -41,6 +41,8 @@ module Elasticsearch
         # @option arguments [Boolean] :reopen Close and reopen the index to apply non-dynamic settings
         # @option arguments [Time] :timeout Explicit operation timeout
         #
+        # **Without `:index`, the settings are changed on every index in the cluster.**
+        #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-update-settings/
         #
         def put_settings(arguments = {} of Symbol => String)
@@ -60,7 +62,7 @@ module Elasticsearch
           ]
 
           method = "PUT"
-          path = Utils.__pathify Utils.__listify(arguments[:index]), "_settings"
+          path = Utils.__pathify Utils.__listify(arguments[:index]? || ""), "_settings"
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = arguments[:body]
 

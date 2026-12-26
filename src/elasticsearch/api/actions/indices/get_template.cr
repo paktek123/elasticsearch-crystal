@@ -20,13 +20,15 @@ module Elasticsearch
         #                                    (default: false)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
         #
+        # Without `:name`, returns all templates.
+        #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-templates/
         #
         def get_template(arguments = {} of Symbol => String)
           valid_params = [:flat_settings, :local, :master_timeout]
 
           method = "GET"
-          path = Utils.__pathify "_template", Utils.__escape(arguments[:name].as(String))
+          path = Utils.__pathify "_template", Utils.__escape((arguments[:name]? || "").as(String))
 
           params = Utils.__validate_and_extract_params arguments, valid_params
 

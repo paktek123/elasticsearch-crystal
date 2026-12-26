@@ -27,6 +27,8 @@ module Elasticsearch
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
         #                                                 unavailable (missing, closed, etc)
         #
+        # Without `:index`, refreshes all indices.
+        #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-refresh/
         #
         def refresh(arguments = {} of Symbol => String)
@@ -37,7 +39,7 @@ module Elasticsearch
           ]
 
           method = "POST"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_refresh"
+          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_refresh"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
