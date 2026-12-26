@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Anomaly detection job APIs: `ml.put_job`, `get_jobs`, `get_job_stats`, `update_job` and `delete_job`, and `ml.info` (Elasticsearch 8.19 and 9.x). (#234)
 
 ### Changed
+- `index`, `get`, `exists` and `delete` no longer need `:type`; they use `_doc` (Elasticsearch 8.19 and 9.x). `get` without `:type` now requests `/{index}/_doc/{id}` instead of `/{index}/_all/{id}`, and `get` and `exists` no longer add `:type` to the arguments you pass. `index` without `:id` sends `POST /{index}/_doc`, and without `:body` raises `ArgumentError`. Calls that pass `:type` send the same request as before. ([#373](https://github.com/paktek123/elasticsearch-crystal/issues/373))
 - **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
 
 ## [0.15.0] - 2026-12-26

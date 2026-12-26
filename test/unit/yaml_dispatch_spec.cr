@@ -9,7 +9,7 @@ private def call(api : String, yaml : String)
 end
 
 describe Elasticsearch::YamlRunner::Dispatch do
-  it "passes _doc as the type of the document APIs" do
+  it "calls the document APIs without a type" do
     request = call("get", %({"index": "i", "id": "1"}))
     {request.method, request.path}.should eq({"GET", "i/_doc/1"})
     request.params.should be_empty

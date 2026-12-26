@@ -15,28 +15,23 @@ module Elasticsearch
       # By default, the document will be available for {Actions#get} immediately, for {Actions#search} only
       # after an index refresh operation has been performed (either automatically or manually).
       #
-      # @example Create or update a document `myindex/mytype/1`
+      # @example Create or update the document `1` in `myindex`
       #
-      #     client.index index: 'myindex',
-      #                  type: 'mytype',
-      #                  id: '1',
-      #                  body: {
-      #                   title: 'Test 1',
-      #                   tags: ['y', 'z'],
-      #                   published: true,
-      #                   published_at: Time.now.utc.iso8601,
-      #                   counter: 1
-      #                 }
+      #     client.index({:index => "myindex", :id => "1", :body => {"title" => "Test 1"}})
+      #
+      # @example Index a document and let Elasticsearch generate the ID (`POST myindex/_doc`)
+      #
+      #     client.index({:index => "myindex", :body => {"title" => "Test 1"}})
       #
       # @example Refresh the index after the operation (useful e.g. in integration tests)
       #
-      #     client.index index: 'myindex', type: 'mytype', id: '1', body: { title: 'TEST' }, refresh: true
-      #     client.search index: 'myindex', q: 'title:test'
+      #     client.index({:index => "myindex", :id => "1", :body => {"title" => "TEST"}, :refresh => true})
+      #     client.search({:index => "myindex", :q => "title:test"})
       #
       # @option arguments [String] :id Document ID (optional, will be auto-generated if missing)
       # @option arguments [String] :index The name of the index (*Required*)
-      # @option arguments [String] :type The type of the document (*Required*)
-      # @option arguments [Hash] :body The document
+      # @option arguments [String] :type The type of the document (optional, default `_doc`)
+      # @option arguments [Hash] :body The document (*Required*)
       # @option arguments [String] :op_type Explicit operation type (options: index, create)
       # @option arguments [Boolean] :refresh Refresh the index after performing the operation
       # @option arguments [String] :routing Specific routing value
@@ -63,8 +58,8 @@ module Elasticsearch
       end
 
       private def __index_response(arguments, endpoint : String = "index") : Common::Response
-        if !arguments.has_key?(:type) || !arguments.has_key?(:index)
-          raise ArgumentError.new("Required argument 'type' or 'index' missing")
+        if !arguments.has_key?(:index) || !arguments[:body]?
+          raise ArgumentError.new("Required argument 'index' or 'body' missing")
         end
 
         valid_params = [
@@ -83,16 +78,12 @@ module Elasticsearch
           :wait_for_active_shards,
         ]
 
-        if arguments.has_key? :id
-          id = arguments[:id]
-        else
-          id = ""
-        end
-
-        method = arguments[:id] ? "PUT" : "POST"
+        id = arguments[:id]?
+        method = id ? "PUT" : "POST"
+        type = (arguments[:type]? || "_doc").as(String)
         path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          Utils.__escape(arguments[:type].as(String)),
-          Utils.__escape(id)
+          Utils.__escape(type),
+          Utils.__escape(id || "")
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = arguments[:body]
