@@ -452,10 +452,32 @@ search.to_h    # Hash(String, JSON::Any)
 search.to_json # the request body as a String
 ```
 
+`filter` and `filters` take `Q` queries, `composite` takes named sources, and pipeline aggregations take the
+`buckets_path` first:
+
+```crystal
+per_year = A.histogram("year", interval: 1)
+  .aggs("sales", A.sum("price"))
+  .aggs("running_total", A.cumulative_sum("sales"))
+
+Elasticsearch::DSL::Search.new.size(0)
+  .aggs("per_year", per_year)
+  .aggs("best_year", A.max_bucket("per_year>sales"))
+  .aggs("by_status", A.filters({draft: Q.term("status", "draft")}, other_bucket_key: "rest"))
+  .aggs("pages", A.composite([{genre: A.terms("genre")}], size: 100))
+```
+
 - Queries: `match_all`, `match_none`, `match`, `match_phrase`, `multi_match`, `term`, `terms`, `range`, `exists`,
   `prefix`, `wildcard`, `ids` and `bool` (`must`, `should`, `filter`, `must_not`). Extra named arguments become
   query options, such as `boost:` or `operator:`.
-- Aggregations: `terms`, `date_histogram`, `avg`, `sum`, `min`, `max`, nested with `aggs(name, aggregation)`.
+- Aggregations, nested with `aggs(name, aggregation)`; extra named arguments become options:
+  - Metrics: `avg`, `sum`, `min`, `max`, `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`,
+    `top_hits`.
+  - Buckets: `terms`, `significant_terms`, `date_histogram`, `histogram`, `range`, `date_range`, `missing`,
+    `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`.
+  - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `derivative`, `cumulative_sum`,
+    `bucket_script`, `bucket_selector`, `bucket_sort`.
+  - Any other type: `raw(type, params)`.
 - `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
   elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
   match, or what its `boost` applies to.

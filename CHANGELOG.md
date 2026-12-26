@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- More `Elasticsearch::DSL::A` aggregation helpers: `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`, `top_hits`; `histogram`, `range`, `date_range`, `missing`, `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `significant_terms`; the pipeline aggregations `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `derivative`, `cumulative_sum`, `bucket_script`, `bucket_selector`, `bucket_sort`; and `raw` for any other type. (#320)
 - `esql.put_dataset`, `get_dataset`, `delete_dataset`, `put_data_source`, `get_data_source` and `delete_data_source` for querying external data with ES|QL (Elasticsearch 9.5+, experimental). Data source request and response bodies are redacted from `trace` logs. (#143)
 - `Helpers::BulkIndexer` accepts `concurrency` (default 1) to have up to that many `_bulk` requests in flight in `run` and `consume`. Above 1, chunks may be applied out of order. (#304)
 - `fleet` namespace with `fleet.global_checkpoints` (Elasticsearch 7.13+), and `fleet.search` and `fleet.msearch` (7.16+, experimental). (#139)
