@@ -38,6 +38,7 @@ describe "Enrich APIs (request shape)" do
     request.path.should eq "_enrich/policy/p1/_execute"
     request.params.should eq({"wait_for_completion" => "false"})
     request.body.should be_nil
+    request.retry.should be_false
   end
 
   it "stats sends a GET" do

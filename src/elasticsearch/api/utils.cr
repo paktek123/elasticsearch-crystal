@@ -45,6 +45,17 @@ module Elasticsearch
         __encode_name_list(names)
       end
 
+      # Encode the one application name of the get and delete privileges APIs. Raises
+      # ArgumentError when it is missing, blank, an Array or contains a comma.
+      #
+      # @api private
+      def __required_application(value) : String
+        if value.is_a?(Array) || value.to_s.includes?(',')
+          raise ArgumentError.new("Argument 'application' must be a single application name, not a list")
+        end
+        __required_name_list(value, "application")
+      end
+
       # Percent-encode a single URL path segment (`/`, `?`, `#`, `%` and spaces included).
       # `*` is kept literal so index patterns still work.
       #

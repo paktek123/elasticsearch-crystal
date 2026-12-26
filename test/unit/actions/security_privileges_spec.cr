@@ -18,8 +18,10 @@ describe "Security: application privileges and cache clearing" do
     expect_request(client, "GET", "_security/privilege")
     client.security.get_privileges({:application => "a/b ?#%"})
     expect_request(client, "GET", "_security/privilege/a%2Fb%20%3F%23%25")
-    client.security.get_privileges({:application => ["app", "other"], :name => "read,w/rite"})
-    expect_request(client, "GET", "_security/privilege/app,other/read,w%2Frite")
+    client.security.get_privileges({:application => "app", :name => "read,w/rite"})
+    expect_request(client, "GET", "_security/privilege/app/read,w%2Frite")
+    client.security.get_privileges({:application => "app-*"})
+    expect_request(client, "GET", "_security/privilege/app-*")
 
     client.security.delete_privileges({:application => "app", :name => ["read", "write"], :refresh => "wait_for"})
     expect_request(client, "DELETE", "_security/privilege/app/read,write", refresh)
@@ -61,6 +63,10 @@ describe "Security: application privileges and cache clearing" do
     expect_raises(ArgumentError) { client.security.get_privileges({:name => "read"}) }
     expect_raises(ArgumentError) { client.security.get_privileges({:application => ""}) }
     expect_raises(ArgumentError) { client.security.get_privileges({:application => "app", :name => [] of String}) }
+    ["app,other", ["app", "other"], ["app"]].each do |application|
+      expect_raises(ArgumentError) { client.security.get_privileges({:application => application}) }
+      expect_raises(ArgumentError) { client.security.delete_privileges({:application => application, :name => "read"}) }
+    end
     expect_raises(ArgumentError) { client.security.delete_privileges({:application => "app"}) }
     expect_raises(ArgumentError) { client.security.delete_privileges({:name => "read"}) }
     expect_raises(ArgumentError) { client.security.clear_cached_roles({:name => "a", :refresh => "true"}) }
