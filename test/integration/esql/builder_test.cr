@@ -20,6 +20,27 @@ describe "ES|QL query builder" do
       response["values"].as_a.map { |row| row[0].as_s }.should eq ["c", "b"]
     end
 
+    it "matches with options and aggregates" do
+      functions = Elasticsearch::ESQL::Functions
+      client.indices.delete({:index => "esql_functions_test", :ignore => 404})
+      client.indices.create({:index => "esql_functions_test", :body => {
+        "mappings" => {"properties" => {"book title" => {"type" => "text"}, "price" => {"type" => "integer"}}},
+      }})
+      {"crystal guide" => 10, "crystal cookbook" => 30, "ruby guide" => 50}.each do |title, price|
+        client.index({:index => "esql_functions_test", :type => "_doc", :id => title, :body => {"book title" => title, "price" => price}})
+      end
+      client.indices.refresh({:index => "esql_functions_test"})
+
+      query = Elasticsearch::ESQL.from("esql_functions_test")
+        .where(functions.match("book title", "cristal", {fuzziness: "AUTO"}))
+        .stats(total: functions.count, price: functions.avg("price"))
+      response = client.esql.query({:query => query}).as(JSON::Any)
+
+      response["values"][0][0].as_i.should eq 2
+      response["values"][0][1].as_f.should eq 20.0
+      client.indices.delete({:index => "esql_functions_test"})
+    end
+
     it "backticks column names containing reserved words" do
       query = Elasticsearch::ESQL.row({"source.as.number" => 1})
         .rename({"source.as.number" => "asn"}).eval({"where" => "asn"}).sort("where")

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::ESQL::Functions` builds escaped ES|QL expressions: `match`, `match_phrase`, `multi_match` (Elasticsearch 9.1 to 9.3 only), `qstr`, `kql`, `knn`, `score`, `count`, `count_distinct`, `sum`, `avg`, `min`, `max`, `median`, `percentile` and `values`. (#390)
 - Typed responses for `msearch_as`, `scroll_as`, `field_caps_as` and `esql.query_as`. `Types::SearchResponse` gains `status`, set on `msearch` items. ([#344](https://github.com/paktek123/elasticsearch-crystal/pull/344))
 - `synonyms.get_synonym` accepts `search_after`, to page through a synonym set after a given rule ID (Elasticsearch 9.5+, not with `from`). (#303)
 - `watcher.ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`. Watcher needs a trial or paid license. (#232)

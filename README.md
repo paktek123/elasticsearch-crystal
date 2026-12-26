@@ -1449,7 +1449,7 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand` and `lookup_join` (with `on:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x.
+Sources are `from` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand` and `lookup_join` (with `on:`). `LOOKUP JOIN` needs 8.18+ or 9.x.
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
@@ -1459,6 +1459,31 @@ Elasticsearch::ESQL.row(message: "a \"quoted\" value").dissect("message", "%{fir
 **Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect` and `grok` are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats` and `by:` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
+
+#### Functions
+
+`Elasticsearch::ESQL::Functions` returns common functions as expression strings, with field names backticked when needed and values quoted and escaped, so user input can be passed as a value:
+
+```crystal
+F = Elasticsearch::ESQL::Functions
+
+Elasticsearch::ESQL.from("books")
+  .where(F.match("title", user_input, {fuzziness: "AUTO"}))
+  .stats(total: F.count, price: F.avg("price"), by: Elasticsearch::ESQL.identifier("author"))
+```
+
+| Methods | Elasticsearch |
+| --- | --- |
+| `count`, `count_distinct`, `sum`, `avg`, `min`, `max`, `median`, `percentile` | 8.11+ |
+| `values` | 8.14+ (preview before 9.4) |
+| `match`, `qstr` | 8.17+ or 9.0+ (preview before 9.1) |
+| `kql` | 8.18+ or 9.0+ (preview before 9.1) |
+| `match_phrase` | 8.19+ or 9.1+ |
+| `multi_match` | 9.1 to 9.3 only (preview, removed in 9.4) |
+| `knn` | 9.2+ (preview before 9.4) |
+| `score` | 9.3+ (preview) |
+
+Options are a Hash or NamedTuple (`match` 8.18+, `qstr` 8.19+, `kql` 9.3+). `qstr` and `kql` take a query in their own syntax: quoting keeps it inside the string, but its operators still apply, so prefer `match` for user input. `score` inserts its expression as it is. There is no `term`: no released Elasticsearch has `TERM`.
 
 ### Views and running queries
 
