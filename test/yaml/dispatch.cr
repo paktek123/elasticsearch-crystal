@@ -8,7 +8,8 @@ module Elasticsearch::YamlRunner
     alias Handler = Proc(Elasticsearch::API::Client, Args, JSON::Any)
 
     # Argument names the tests may use. A method rejects the ones it does not support.
-    ARGUMENTS = [:index, :id, :body, :q, :refresh]
+    ARGUMENTS = [:index, :id, :body, :q, :refresh, :ignore, :requests_per_second, :scroll, :task_id,
+                 :term_statistics, :wait_for_completion]
 
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
@@ -22,7 +23,7 @@ module Elasticsearch::YamlRunner
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
       "ping"           => Handler.new { |client, args| JSON::Any.new(client.ping(arguments(args))) },
       "search"         => Handler.new { |client, args| response(client.search(arguments(args))) },
-    }
+    }.merge(DOCUMENTS)
 
     # The YAML arguments as client arguments. Raises on a name not in `ARGUMENTS`,
     # so that nothing a test asks for is silently dropped.
@@ -37,6 +38,10 @@ module Elasticsearch::YamlRunner
                       when Hash  then value.as_h
                       else            raw.as(Value)
                       end
+      end
+      # The tests write some ids as numbers; the client wants a String.
+      if (id = result[:id]?).is_a?(Int64)
+        result[:id] = id.to_s
       end
       result
     end
@@ -55,3 +60,5 @@ module Elasticsearch::YamlRunner
     end
   end
 end
+
+require "./dispatch/documents"
