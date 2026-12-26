@@ -39,6 +39,24 @@ module Elasticsearch
           end
         end
 
+        # A successful call needs an external model service, so only the routes are checked.
+        if Elasticsearch::Test.es_version_at_least?(subject, 9, 6)
+          it "Returns 404 for the 9.6 inference APIs on a missing endpoint" do
+            # Actions delete keys from the hash they are given, so each call gets its own.
+            args = -> { {:inference_id => "does-not-exist", :body => {"input" => "x"}, :ignore => 404} }
+            chat = {:inference_id => "does-not-exist", :body => {"messages" => [{"role" => "user", "content" => "x"}]}, :ignore => 404}
+            [
+              subject.inference.chat_completion(chat),
+              subject.inference.decision(args.call),
+              subject.inference.document_extraction(args.call),
+            ].each do |response|
+              result = response.as(JSON::Any)
+              result["status"].as_i.should eq 404
+              result["error"]["type"].as_s.should eq "resource_not_found_exception"
+            end
+          end
+        end
+
         # The region policy APIs only exist on ES 9.5+. Read-only: with no policy
         # configured, which is the default, the server answers 404.
         if Elasticsearch::Test.es_version?(">= 9.5")
