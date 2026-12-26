@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `security.enroll_node` and `security.enroll_kibana` (Elasticsearch 8.0+), `security.delegate_pki`, and `security.clone_api_key` (9.4+, experimental).
 - One `inference.put_<service>` method per inference service in the Elasticsearch 9.6 specification (`put_openai`, `put_elasticsearch`, `put_cohere` and 23 more). `task_type`, `inference_id` and `body` are required. Some services exist only on newer 9.x releases. (#184)
 - `security.get_settings` and `update_settings` for the security index settings (Elasticsearch 8.x and 9.x), and `security.get_stats` (9.2+). ([#340](https://github.com/paktek123/elasticsearch-crystal/pull/340))
+- `security.grant_api_key` (Elasticsearch 7.9+) and `security.bulk_update_api_keys` (8.5+).
 
 ## [0.15.0] - 2026-12-26
 
