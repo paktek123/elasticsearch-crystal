@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - One `inference.put_<service>` method per inference service in the Elasticsearch 9.6 specification (`put_openai`, `put_elasticsearch`, `put_cohere` and 23 more). `task_type`, `inference_id` and `body` are required. Some services exist only on newer 9.x releases. (#184)
 - `security.get_settings` and `update_settings` for the security index settings (Elasticsearch 8.x and 9.x), and `security.get_stats` (9.2+). ([#340](https://github.com/paktek123/elasticsearch-crystal/pull/340))
 - `security.grant_api_key` (Elasticsearch 7.9+) and `security.bulk_update_api_keys` (8.5+).
+- `slm.execute_retention`, `get_stats`, `get_status`, `start` and `stop`. ([#345](https://github.com/paktek123/elasticsearch-crystal/pull/345))
 
 ## [0.15.0] - 2026-12-26
 

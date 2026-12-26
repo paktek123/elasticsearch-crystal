@@ -98,4 +98,69 @@ describe "SLM (fake transport)" do
   it "rejects query params the spec does not define" do
     expect_raises(ArgumentError) { client.slm.get_lifecycle({:bogus => "1"}) }
   end
+
+  it "execute_retention sends POST to _slm/_execute_retention" do
+    client.slm.execute_retention({:master_timeout => "5s", :timeout => "10s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_slm/_execute_retention"
+    r.params.should eq timeouts
+    r.body.should be_nil
+
+    client.slm.execute_retention
+    client.recorder.last.params.empty?.should be_true
+    expect_raises(ArgumentError) { client.slm.execute_retention({:bogus => "1"}) }
+  end
+
+  it "get_stats sends GET to _slm/stats" do
+    client.slm.get_stats({:master_timeout => "5s", :timeout => "10s"})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_slm/stats"
+    r.params.should eq timeouts
+    r.body.should be_nil
+
+    client.slm.get_stats
+    client.recorder.last.params.empty?.should be_true
+    expect_raises(ArgumentError) { client.slm.get_stats({:bogus => "1"}) }
+  end
+
+  it "get_status sends GET to _slm/status" do
+    client.slm.get_status({:master_timeout => "5s", :timeout => "10s"})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_slm/status"
+    r.params.should eq timeouts
+    r.body.should be_nil
+
+    client.slm.get_status
+    client.recorder.last.params.empty?.should be_true
+    expect_raises(ArgumentError) { client.slm.get_status({:bogus => "1"}) }
+  end
+
+  it "start sends POST to _slm/start" do
+    client.slm.start({:master_timeout => "5s", :timeout => "10s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_slm/start"
+    r.params.should eq timeouts
+    r.body.should be_nil
+
+    client.slm.start
+    client.recorder.last.params.empty?.should be_true
+    expect_raises(ArgumentError) { client.slm.start({:bogus => "1"}) }
+  end
+
+  it "stop sends POST to _slm/stop" do
+    client.slm.stop({:master_timeout => "5s", :timeout => "10s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_slm/stop"
+    r.params.should eq timeouts
+    r.body.should be_nil
+
+    client.slm.stop
+    client.recorder.last.params.empty?.should be_true
+    expect_raises(ArgumentError) { client.slm.stop({:bogus => "1"}) }
+  end
 end
