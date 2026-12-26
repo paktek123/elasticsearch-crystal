@@ -694,6 +694,7 @@ client.sql.query({:body => {"query" => "SELECT * FROM my_index", "fetch_size" =>
 
 # formats other than json (csv, txt, tsv) return the raw body String
 client.sql.query({:format => "csv", :body => {"query" => "SELECT * FROM my_index"}})
+```
 
 ## Elasticsearch 8.x / 9.x compatibility mode
 
