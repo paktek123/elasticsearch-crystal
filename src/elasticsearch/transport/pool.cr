@@ -1,4 +1,5 @@
 require "./connection"
+require "./proxy"
 
 module Elasticsearch
   module Transport
@@ -15,6 +16,7 @@ module Elasticsearch
       getter connect_timeout : Float64?
       getter request_timeout : Float64?
       getter tls : OpenSSL::SSL::Context::Client?
+      getter proxy : Proxy?
 
       # A checked out connection. `fresh` is true when it has not served a request yet.
       record Lease, client : Connection, fresh : Bool
@@ -34,7 +36,8 @@ module Elasticsearch
       # `@created` is guarded by the lock and `@closed` is atomic (1 once closed).
       def initialize(@host : String, @port : Int32, @size : Int32 = 10,
                      @connect_timeout : Float64? = nil, @request_timeout : Float64? = nil,
-                     @tls : OpenSSL::SSL::Context::Client? = nil)
+                     @tls : OpenSSL::SSL::Context::Client? = nil,
+                     @proxy : Proxy? = nil)
         raise ArgumentError.new("pool_size must be at least 1") if @size < 1
         @idle = Channel(Connection?).new(@size)
         @created = 0
@@ -97,7 +100,11 @@ module Elasticsearch
       # (default: the pool's) is applied before the socket opens, so it is honoured.
       # The caller closes it.
       def new_client(request_timeout : Float64? = @request_timeout) : Connection
-        client = Connection.new(@host, @port, tls: @tls)
+        client = if proxy = @proxy
+                   ProxiedClient.new(@host, @port, @tls, proxy)
+                 else
+                   Connection.new(@host, @port, tls: @tls)
+                 end
         @connect_timeout.try { |t| client.connect_timeout = t.seconds }
         request_timeout.try do |t|
           client.read_timeout = t.seconds

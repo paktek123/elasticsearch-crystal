@@ -30,7 +30,8 @@ module SpecPKI
 
     # Serves the certificates in `chain` (server certificate first) and yields the port.
     # With `client_ca`, the handshake requires a client certificate issued by that CA.
-    def serve(chain : Array(String), client_ca : String? = nil, &)
+    # The headers of each request received are appended to `seen`.
+    def serve(chain : Array(String), client_ca : String? = nil, seen : Array(HTTP::Headers)? = nil, &)
       File.write(path("chain.pem"), chain.join { |name| File.read(path("#{name}.crt")) })
       tls = OpenSSL::SSL::Context::Server.new
       tls.certificate_chain = path("chain.pem")
@@ -40,6 +41,7 @@ module SpecPKI
         tls.verify_mode = OpenSSL::SSL::VerifyMode::PEER | OpenSSL::SSL::VerifyMode::FAIL_IF_NO_PEER_CERT
       end
       server = HTTP::Server.new do |ctx|
+        seen.try &.<<(ctx.request.headers)
         ctx.response.content_type = "application/json"
         ctx.response.headers["X-Elastic-Product"] = "Elasticsearch"
         ctx.response.print %({"tagline":"You Know, for Search"})
