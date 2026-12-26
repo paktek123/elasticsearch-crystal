@@ -40,6 +40,70 @@ describe Elasticsearch::DSL::Search do
     end
   end
 
+  it "runs nested and function_score queries" do
+    client = Elasticsearch::Test.client
+    index = "dsl_query_helpers_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      client.indices.create({:index => index, :body => {"mappings" => {"properties" => {
+        "likes"    => {"type" => "integer"},
+        "comments" => {"type" => "nested", "properties" => {"author" => {"type" => "keyword"}, "stars" => {"type" => "integer"}}},
+      }}}})
+      # Only document 0 has ann's 5 stars in one comment; document 1 has them in two.
+      [{1, [{"ann", 5}]}, {10, [{"ann", 1}, {"bob", 5}]}, {5, [{"ann", 4}]}].each_with_index do |(likes, comments), i|
+        body = {"likes" => likes, "comments" => comments.map { |(author, stars)| {"author" => author, "stars" => stars} }}
+        client.index({:index => index, :type => "_doc", :id => i.to_s, :body => body})
+      end
+      client.indices.refresh({:index => index})
+
+      nested = Q.nested("comments", Q.term("comments.author", "ann") & Q.range("comments.stars", gte: 5))
+      response = client.search({:index => index, :body => Elasticsearch::DSL::Search.new.query(nested)}).as(JSON::Any)
+      response["hits"]["hits"].as_a.map(&.["_id"].as_s).should eq ["0"]
+
+      scored = Q.function_score(Q.match_all,
+        functions: [{field_value_factor: {field: "likes"}}], boost_mode: "replace")
+      response = client.search({:index => index, :body => Elasticsearch::DSL::Search.new.query(scored)}).as(JSON::Any)
+      response["hits"]["hits"].as_a.map(&.["_id"].as_s).should eq ["1", "2", "0"]
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
+
+  it "runs histogram, pipeline and composite aggregations" do
+    client = Elasticsearch::Test.client
+    index = "dsl_aggregation_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      client.indices.create({:index => index, :body => {"mappings" => {"properties" => {
+        "genre" => {"type" => "keyword"},
+        "year"  => {"type" => "integer"},
+        "price" => {"type" => "integer"},
+      }}}})
+      [{"tech", 2021, 10}, {"tech", 2022, 20}, {"food", 2022, 5}].each_with_index do |(genre, year, price), i|
+        client.index({:index => index, :type => "_doc", :id => i.to_s, :body => {"genre" => genre, "year" => year, "price" => price}})
+      end
+      client.indices.refresh({:index => index})
+
+      per_year = A.histogram("year", interval: 1).aggs("sales", A.sum("price")).aggs("total", A.cumulative_sum("sales"))
+      search = Elasticsearch::DSL::Search.new.size(0)
+        .aggs("per_year", per_year)
+        .aggs("best_year", A.max_bucket("per_year>sales"))
+        .aggs("pairs", A.composite([{genre: A.terms("genre")}], size: 10))
+
+      aggregations = client.search({:index => index, :body => search}).as(JSON::Any)["aggregations"]
+
+      years = aggregations["per_year"]["buckets"].as_a
+      years.map(&.["sales"]["value"].as_f).should eq [10.0, 25.0]
+      years.map(&.["total"]["value"].as_f).should eq [10.0, 35.0]
+      aggregations["best_year"]["value"].as_f.should eq 25.0
+      pairs = aggregations["pairs"]["buckets"].as_a
+      pairs.map(&.["key"]["genre"].as_s).should eq ["food", "tech"]
+      pairs.map(&.["doc_count"].as_i).should eq [1, 2]
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
+
   it "highlights matches and pages with search_after" do
     client = Elasticsearch::Test.client
     index = "dsl_search_options_test"
