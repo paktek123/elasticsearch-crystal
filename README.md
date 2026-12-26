@@ -506,7 +506,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling` (intended for Elastic Cloud/ECK), `cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling` (intended for Elastic Cloud/ECK), `cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
 
 ### Autoscaling
 
@@ -542,6 +542,22 @@ and `put_node` does not stop the node.
 client.shutdown.put_node({:node_id => node_id, :body => {"type" => "restart", "reason" => "upgrade"}})
 client.shutdown.get_node({:node_id => node_id})
 client.shutdown.delete_node({:node_id => node_id}) # records are never removed automatically
+```
+
+### Prometheus-compatible queries (tech preview)
+
+`client.prometheus` is in technical preview in Elasticsearch and subject to change upstream. It has
+`query`, `query_range`, `series`, `labels` and `label_values` (9.4+), and `metadata` and `status_buildinfo`
+(9.5+). Only time series (TSDS) indices are searched, `metrics-*` unless `:index` is given.
+
+```
+client.prometheus.query({:query => "cpu_usage", :index => "metrics-generic.prometheus-*"})
+client.prometheus.query_range({:query => "cpu_usage", :start => "2026-01-01T00:00:00Z", :end => "2026-01-01T01:00:00Z", :step => "1m"})
+client.prometheus.series({:"match[]" => ["cpu_usage", "memory_usage"]})
+client.prometheus.label_values({:name => "host"})
+
+# A :body sends a form-encoded POST, for long queries (9.5+, authenticated TLS connections only)
+client.prometheus.query({:body => {"query" => "cpu_usage"}})
 ```
 
 ### Synonym sets

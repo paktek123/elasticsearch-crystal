@@ -29,7 +29,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `autoscaling`, `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `synonyms`, `tasks` and `text_structure`
+    # `autoscaling`, `cat`, `ccr`, `cluster`, `encryption`, `enrich`, `graph`, `indices`, `ingest`, `nodes`, `prometheus`, `query_rules`, `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `synonyms`, `tasks` and `text_structure`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -45,6 +45,7 @@ module Elasticsearch
       include Elasticsearch::API::CCR
       include Elasticsearch::API::Cluster
       include Elasticsearch::API::Nodes
+      include Elasticsearch::API::Prometheus
       include Elasticsearch::API::Indices
       include Elasticsearch::API::Encryption
       include Elasticsearch::API::Enrich
@@ -104,6 +105,7 @@ module Elasticsearch
         @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
         @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
+        @prometheus = Elasticsearch::API::Prometheus::PrometheusClient.new @settings
         @search_application = Elasticsearch::API::SearchApplication::SearchApplicationClient.new @settings
         @searchable_snapshots = Elasticsearch::API::SearchableSnapshots::SearchableSnapshotsClient.new @settings
         @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
@@ -142,6 +144,7 @@ module Elasticsearch
         @migration = Elasticsearch::API::Migration::MigrationClient.new @settings
         @ml = Elasticsearch::API::ML::MLClient.new @settings
         @nodes = Elasticsearch::API::Nodes::NodesClient.new @settings
+        @prometheus = Elasticsearch::API::Prometheus::PrometheusClient.new @settings
         @search_application = Elasticsearch::API::SearchApplication::SearchApplicationClient.new @settings
         @searchable_snapshots = Elasticsearch::API::SearchableSnapshots::SearchableSnapshotsClient.new @settings
         @query_rules = Elasticsearch::API::QueryRules::QueryRulesClient.new @settings
@@ -167,7 +170,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @autoscaling, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @graph, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @query_rules, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
+        {@async_search, @autoscaling, @cat, @ccr, @cluster, @encryption, @enrich, @eql, @esql, @features, @graph, @ilm, @indices, @inference, @ingest, @license, @migration, @ml, @nodes, @prometheus, @query_rules, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -244,6 +247,10 @@ module Elasticsearch
 
       def nodes
         @nodes
+      end
+
+      def prometheus
+        @prometheus
       end
 
       def search_application
