@@ -14,7 +14,7 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 dependencies:
   elasticsearch-crystal:
     github: paktek123/elasticsearch-crystal
-    version: ~> 0.15
+    version: ~> 0.16
 ```
 
 ## Compatibility
@@ -813,7 +813,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
 
 ### Dangling indices and cluster resolution
 
@@ -837,6 +837,20 @@ client.indices.resolve_cluster({:name => "my-index-*,*:my-index-*"})
 ```
 client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})
 client.autoscaling.get_autoscaling_capacity
+```
+
+### Cross-cluster replication
+
+`client.ccr` replicates indices from a remote cluster. It needs a trial, platinum or higher license and a
+configured remote cluster. It covers follower indices (`follow`, `pause_follow`, `resume_follow`, `unfollow`,
+`follow_info`, `follow_stats`, `forget_follower`), auto-follow patterns (`put_auto_follow_pattern`,
+`get_auto_follow_pattern`, `delete_auto_follow_pattern`, `pause_auto_follow_pattern`,
+`resume_auto_follow_pattern`) and `stats`.
+
+```crystal
+client.ccr.follow({:index => "follower", :body => {"remote_cluster" => "leader", "leader_index" => "logs"}})
+client.ccr.put_auto_follow_pattern({:name => "logs", :body => {"remote_cluster" => "leader", "leader_index_patterns" => ["logs-*"]}})
+client.ccr.stats
 ```
 
 ### Fleet
@@ -1289,6 +1303,7 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 | `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
 | `:client_cert` | Path to a PEM client certificate (followed by any intermediates) for mutual TLS |             |
 | `:client_key`  | Path to the unencrypted PEM private key of `:client_cert`             |             |
+| `:proxy`    | URL of an HTTP proxy, see [HTTP proxy](#http-proxy)                       |             |
 
 Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
 
@@ -1596,6 +1611,24 @@ client = Elasticsearch::API::Client.new({
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
+
+### HTTP proxy
+
+Set `:proxy` to send all requests through an HTTP proxy:
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :url   => "https://es.example.com:9200",
+  :api_key => ENV["ES_API_KEY"],
+  :proxy => "http://user:password@proxy.example.com:3128", # credentials are optional
+})
+```
+
+- With `https` the client opens a `CONNECT` tunnel and does TLS with Elasticsearch inside it, so certificates are verified as without a proxy (`:ca_file`, `:ca_fingerprint`, `:client_cert` and `:verify` apply). With plain `http` the proxy sees the whole request, `Authorization` included.
+- The proxy URL must start with `http://` (the port defaults to 80); connecting to the proxy itself over TLS is not supported. Percent-encode special characters in the user and password. They are sent as `Proxy-Authorization: Basic`, unencrypted between the client and the proxy, and are redacted from `inspect` output.
+- A refused tunnel or a `407` answer raises `Elasticsearch::ConnectionError`.
+- When the proxy is down or refuses a request, the node being tried is marked dead and the request is [retried](#retries) as for any connection error, except after a `407`.
+- The `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables are not read.
 
 ## Multiple nodes
 

@@ -6,15 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.15.1] - 2026-12-27
+## [0.16.0] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
 
-**Note:** failed requests are now retried by default (see the retry entry below); set `:max_retries` to 0 for the previous behaviour.
+**This release has breaking changes** (see "Changed"). While the client is at 0.x they are released as a minor version bump.
 
 ### Added
+- `watcher.ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`. Watcher needs a trial or paid license. ([#362](https://github.com/paktek123/elasticsearch-crystal/pull/362))
+- `ccr.put_auto_follow_pattern`, `get_auto_follow_pattern`, `delete_auto_follow_pattern`, `pause_auto_follow_pattern`, `resume_auto_follow_pattern` and `ccr.stats`. Need a trial or platinum license. ([#360](https://github.com/paktek123/elasticsearch-crystal/pull/360))
+- `:proxy` setting to send requests through an HTTP proxy, with optional basic authentication: a `CONNECT` tunnel for `https`, absolute-form requests for `http`. `pp` of a client now prints the same redacted form as `inspect`. ([#341](https://github.com/paktek123/elasticsearch-crystal/pull/341))
+- An offline engine for the shared YAML API tests, under `test/yaml` (test tooling only; the library is unchanged). ([#314](https://github.com/paktek123/elasticsearch-crystal/pull/314))
 - `Elasticsearch::Helpers::MSearch` batches searches from concurrent fibers into `_msearch` requests and returns each caller its own response or error, with optional retry of 429 rejections (Elasticsearch 7.17, 8.x and 9.x). When a request holding several searches is rejected with a 4xx other than 401, 403 or 429, each search is sent again on its own. ([#310](https://github.com/paktek123/elasticsearch-crystal/pull/310))
-- Failed requests are now retried on the next node, **by default up to 3 times** (Elasticsearch 7.x, 8.x and 9.x): GET, HEAD, PUT and DELETE after a connection error or a 429, 502, 503 or 504; POST only when the connection could not be opened. `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token` are treated like POST, and `perform_request` accepts `retry: false` for the same. Settings `:max_retries` (0 restores the previous behaviour), `:retry_on_status` and `:retry_on_timeout` (default `false`). ([#313](https://github.com/paktek123/elasticsearch-crystal/pull/313))
 - More `Elasticsearch::DSL::Q` query helpers: `constant_score`, `dis_max`, `boosting`, `function_score`, `script_score`, `nested`, `has_child`, `has_parent`, `match_phrase_prefix`, `match_bool_prefix`, `query_string`, `simple_query_string`, `fuzzy`, `regexp`, `knn` (Elasticsearch 8.12+), `semantic` and `sparse_vector` (8.15+), `geo_distance`, `geo_bounding_box`, and `raw` for any other query type. ([#327](https://github.com/paktek123/elasticsearch-crystal/pull/327))
 - More `Elasticsearch::DSL::A` aggregation helpers: `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`, `top_hits`; `histogram`, `range`, `date_range`, `missing`, `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `significant_terms`; the pipeline aggregations `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `derivative`, `cumulative_sum`, `bucket_script`, `bucket_selector`, `bucket_sort`; and `raw` for any other type. ([#328](https://github.com/paktek123/elasticsearch-crystal/pull/328))
 - `DSL::Search` options: `highlight`, `post_filter`, `collapse`, `rescore`, `search_after`, `track_total_hits`, `min_score`, `fields`, `script_fields`, `runtime_mappings`, `suggest`, `retriever` (Elasticsearch 8.14+) and `extra` for any other top-level body field. ([#329](https://github.com/paktek123/elasticsearch-crystal/pull/329))
@@ -31,6 +34,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `slm.execute_retention`, `get_stats`, `get_status`, `start` and `stop`. ([#345](https://github.com/paktek123/elasticsearch-crystal/pull/345))
 - `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+). ([#346](https://github.com/paktek123/elasticsearch-crystal/pull/346))
 - `connector.update_api_key_id`, `update_configuration`, `update_filtering`, `update_index_name`, `update_name`, `update_native`, `update_pipeline`, `update_scheduling` and `update_service_type` (beta), and `update_active_filtering`, `update_error`, `update_features`, `update_filtering_validation` and `update_status` (experimental). Minimum versions range from Elasticsearch 8.12 to 8.15; see each method. ([#333](https://github.com/paktek123/elasticsearch-crystal/pull/333))
+
+### Changed
+- **Behaviour change:** failed requests are now retried on the next node, **by default up to 3 times** (Elasticsearch 7.x, 8.x and 9.x): GET, HEAD, PUT and DELETE after a connection error or a 429, 502, 503 or 504; POST only when the connection could not be opened. `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token` are treated like POST, and `perform_request` accepts `retry: false` for the same. Settings `:max_retries` (0 restores the previous behaviour), `:retry_on_status` and `:retry_on_timeout` (default `false`). Requests that previously failed at once now take longer to raise, and a `DELETE` whose first response was lost can raise `NotFoundError`. Those four actions now pass `retry:` to `perform_request`, so an override of `perform_request` must accept that argument (or `**options`) to work with them. ([#313](https://github.com/paktek123/elasticsearch-crystal/pull/313))
 
 ## [0.15.0] - 2026-12-26
 
@@ -259,6 +265,6 @@ First release since 0.14 (2019).
   - `types`: `stats`
   - `lowercase_expanded_terms`: `validate_query`
 
-[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.1...HEAD
-[0.15.1]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.0...v0.15.1
+[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.14...v0.15.0
