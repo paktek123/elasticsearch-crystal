@@ -2,7 +2,7 @@ module Elasticsearch
   module API
     module Ingest
       module Actions
-        # Create or update a IP location database configuration (Elasticsearch 8.16+)
+        # Create or update an IP location database configuration (Elasticsearch 8.16+)
         #
         # @option arguments [String] :id Database configuration ID (*Required*)
         # @option arguments [Hash] :body The database configuration (*Required*)
