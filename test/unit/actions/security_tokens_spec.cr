@@ -80,6 +80,7 @@ describe "Security: tokens, service accounts and cross-cluster API keys" do
     expect_request(client, "POST", "#{account}/credential/token")
     client.security.create_service_token({:namespace => "elastic", :service => "fleet-server", :name => "a b/c", :refresh => "wait_for"})
     expect_request(client, "PUT", "#{account}/credential/token/a%20b%2Fc", params: refresh)
+    client.recorder.last.retry.should be_false
     client.security.clear_cached_service_tokens({:namespace => "elastic", :service => "fleet-server", :name => ["a/b", "c"]})
     expect_request(client, "POST", "#{account}/credential/token/a%2Fb,c/_clear_cache")
     client.security.clear_cached_service_tokens({:namespace => "elastic", :service => "fleet-server", :name => "*"})
