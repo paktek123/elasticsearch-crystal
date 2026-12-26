@@ -249,6 +249,13 @@ module Elasticsearch
       end
     end
 
+    class FakePrometheusClient < Elasticsearch::API::Prometheus::PrometheusClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeShutdownClient < Elasticsearch::API::Shutdown::ShutdownClient
       include FakeTransport
 
@@ -449,6 +456,10 @@ module Elasticsearch
 
       def nodes
         @fake_nodes ||= FakeNodesClient.new(@settings, recorder)
+      end
+
+      def prometheus
+        @fake_prometheus ||= FakePrometheusClient.new(@settings, recorder)
       end
 
       def shutdown

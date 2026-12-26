@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `prometheus` namespace with `prometheus.query`, `query_range`, `series`, `labels` and `label_values` (Elasticsearch 9.4+), and `metadata` and `status_buildinfo` (9.5+), all technical preview. `query`, `query_range`, `series` and `labels` send a form-encoded POST when given a `:body` (9.5+, authenticated TLS only). Array values of parameters ending in `[]`, such as `match[]`, are sent as repeated parameters. (#138)
 - User profile APIs: `security.activate_user_profile`, `get_user_profile`, `update_user_profile_data`, `suggest_user_profiles`, `enable_user_profile` and `disable_user_profile` (Elasticsearch 8.2+ and 9.x), and `has_privileges_user_profile` (8.3+). `suggest_user_profiles` and `has_privileges_user_profile` need a Standard or higher license before 9.4. (#129)
 - `streams` namespace with `streams.logs_enable`, `logs_disable` and `status` (Elasticsearch 9.1+, experimental; 9.1.x releases need the `logs_stream` feature flag). `:name` is `logs.otel` or `logs.ecs` on 9.4+, `logs` before that. (#128)
 - `connector` namespace with `connector.put`, `post`, `get`, `list`, `delete`, `check_in` and `last_sync` (Elasticsearch 8.12+; beta, `check_in` and `last_sync` experimental). The `hard` and `include_deleted` params need 9.0+; on 8.x `delete` is always permanent. (#119)
