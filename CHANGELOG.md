@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `DSL::Search` options: `highlight`, `post_filter`, `collapse`, `rescore`, `search_after`, `track_total_hits`, `min_score`, `fields`, `script_fields`, `runtime_mappings`, `suggest`, `retriever` (Elasticsearch 8.14+) and `extra` for any other top-level body field. (#321)
 - `inference.chat_completion`, the non-streaming chat completion API (`non_streaming_chat_completion` in the 9.6 specification), and `inference.decision` and `inference.document_extraction` (experimental). All need Elasticsearch 9.6+. (#144)
 - `security.put_user_managed_service_account` and `delete_user_managed_service_account` for service accounts in your own namespaces (Elasticsearch 9.6+). (#146)
+- Connector sync job APIs: `connector.sync_job_post`, `sync_job_get`, `sync_job_list`, `sync_job_cancel` and `sync_job_delete` (Elasticsearch 8.12+, beta), and `sync_job_check_in`, `sync_job_error`, `sync_job_update_stats` (8.12+) and `sync_job_claim` (8.15+), all experimental. (#158)
 
 ## [0.15.0] - 2026-12-26
 
