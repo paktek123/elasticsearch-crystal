@@ -379,6 +379,25 @@ client.security.enable_user_profile({:uid => uid})
 
 `update_user_profile_data` accepts `:if_seq_no`, `:if_primary_term` and `:refresh`; `enable_user_profile` and `disable_user_profile` accept `:refresh`.
 
+### Security SAML and OpenID Connect
+
+For a web app other than Kibana that runs single sign-on through Elasticsearch. These need a configured SAML or OpenID Connect realm and a license that includes it (or a trial). Request bodies are passed through as given; the returned tokens, `state` and `nonce` are secrets.
+
+```
+# SAML: redirect the user to "redirect", then exchange the response posted back to your app
+prepared = client.security.saml_prepare_authentication({:body => {"realm" => "saml1"}}).as(JSON::Any)
+tokens = client.security.saml_authenticate({:body => {"content" => saml_response, "ids" => [prepared["id"].as_s]}}).as(JSON::Any)
+client.security.saml_logout({:body => {"token" => tokens["access_token"].as_s, "refresh_token" => tokens["refresh_token"].as_s}})
+client.security.saml_invalidate({:body => {"query_string" => logout_request_query, "realm" => "saml1"}})
+client.security.saml_complete_logout({:body => {"realm" => "saml1", "ids" => [logout_id], "query_string" => logout_response_query}})
+client.security.saml_service_provider_metadata({:realm_name => "saml1"})
+
+# OpenID Connect: keep "state" and "nonce" in the user's session
+prepared = client.security.oidc_prepare_authentication({:body => {"realm" => "oidc1"}}).as(JSON::Any)
+tokens = client.security.oidc_authenticate({:body => {"realm" => "oidc1", "redirect_uri" => callback_url, "state" => prepared["state"].as_s, "nonce" => prepared["nonce"].as_s}}).as(JSON::Any)
+client.security.oidc_logout({:body => {"token" => tokens["access_token"].as_s}})
+```
+
 For more example see under the `test` folder
 
 ## Vector search
