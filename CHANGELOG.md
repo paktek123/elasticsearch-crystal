@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - More `Elasticsearch::DSL::A` aggregation helpers: `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`, `top_hits`; `histogram`, `range`, `date_range`, `missing`, `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `significant_terms`; the pipeline aggregations `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `derivative`, `cumulative_sum`, `bucket_script`, `bucket_selector`, `bucket_sort`; and `raw` for any other type. (#320)
 - `DSL::Search` options: `highlight`, `post_filter`, `collapse`, `rescore`, `search_after`, `track_total_hits`, `min_score`, `fields`, `script_fields`, `runtime_mappings`, `suggest`, `retriever` (Elasticsearch 8.14+) and `extra` for any other top-level body field. (#321)
 - `inference.chat_completion`, the non-streaming chat completion API (`non_streaming_chat_completion` in the 9.6 specification), and `inference.decision` and `inference.document_extraction` (experimental). All need Elasticsearch 9.6+. (#144)
+- `security.put_user_managed_service_account` and `delete_user_managed_service_account` for service accounts in your own namespaces (Elasticsearch 9.6+). (#146)
 
 ## [0.15.0] - 2026-12-26
 
