@@ -45,10 +45,13 @@ module Elasticsearch
             # Actions delete keys from the hash they are given, so each call gets its own.
             args = -> { {:inference_id => "does-not-exist", :body => {"input" => "x"}, :ignore => 404} }
             chat = {:inference_id => "does-not-exist", :body => {"messages" => [{"role" => "user", "content" => "x"}]}, :ignore => 404}
+            # The server parses the body before looking up the endpoint, so it must be valid.
+            document = {"type" => "pdf", "format" => "base64", "value" => "data:application/pdf;base64,JVBERi0="}
+            extraction = {:inference_id => "does-not-exist", :body => {"input" => {"content" => document}}, :ignore => 404}
             [
               subject.inference.chat_completion(chat),
               subject.inference.decision(args.call),
-              subject.inference.document_extraction(args.call),
+              subject.inference.document_extraction(extraction),
             ].each do |response|
               result = response.as(JSON::Any)
               result["status"].as_i.should eq 404
