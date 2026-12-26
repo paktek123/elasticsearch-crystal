@@ -9,6 +9,7 @@ require "./helpers/bulk"
 require "./helpers/esql"
 require "./helpers/reindex"
 require "./helpers/search"
+require "./helpers/vector_store"
 
 require "./api/actions/**"
 require "./types/*"

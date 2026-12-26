@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::Helpers::VectorStore` with `add_texts`, `search` and `delete`, the `EmbeddingService` interface, and the `DenseVectorStrategy` (kNN, optional hybrid search with RRF, which needs a paid or trial license and Elasticsearch 8.16+) and `BM25Strategy` strategies. (#118)
 - `Elasticsearch::DSL`, a first Query DSL builder: `DSL::Search`, query helpers (`DSL::Q`, combined with `&`, `|` and `~`) and aggregation helpers (`DSL::A`). `client.search` accepts a `DSL::Search` as `:body`. (#117)
 - `dangling_indices` namespace with `dangling_indices.list_dangling_indices`, `import_dangling_index` and `delete_dangling_index` (Elasticsearch 7.9+); the last two require `:accept_data_loss => true`. Also `indices.resolve_cluster` (Elasticsearch 8.13+). (#102)
 - `logstash` namespace with `logstash.put_pipeline`, `get_pipeline` and `delete_pipeline` (Elasticsearch 7.12+), and `ssl` namespace with `ssl.certificates`. Logstash request and response bodies are redacted in trace logs. (#114)
