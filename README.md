@@ -549,6 +549,45 @@ Sparse vector (ELSER) and script-score strategies are not included.
 
 Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
 
+## Multi search helper
+
+`Elasticsearch::Helpers::MSearch` collects single searches made by concurrent fibers and sends them
+as one `_msearch` request. `search(header, body)` blocks the calling fiber until its own response
+arrives, so call it from several fibers to get batches.
+
+```crystal
+msearch = Elasticsearch::Helpers::MSearch.new(client, index: "my_index", operations: 5,
+  flush_interval: 500.milliseconds, max_retries: 3)
+done = Channel(Nil).new
+
+["foo", "bar"].each do |title|
+  spawn do
+    response = msearch.search({} of String => String, {"query" => {"match" => {"title" => title}}})
+    puts response["hits"]["hits"]
+  rescue ex : Elasticsearch::ApiError
+    puts "search for #{title} failed: #{ex.status}"
+  ensure
+    done.send(nil)
+  end
+end
+
+2.times { done.receive }
+msearch.close
+```
+
+A batch is sent when `operations` searches (5) are waiting, `flush_interval` (500ms) after the
+oldest one arrived, or on `close`. A failed search raises `MSearchItemError` (an `ApiError`) for
+its caller only; if the whole request fails, every caller in the batch gets that error. The
+exception is a 4xx other than 401, 403 or 429 (such as 400 or 413) on a request holding several
+searches: each is then sent again on its own, so only the searches that still fail get an error. After
+`close`, `search` raises `MSearchClosedError`. Searches rejected with HTTP 429 are retried up to
+`max_retries` (0) times, with `initial_backoff` (2s) doubling up to `max_backoff` (600s). Batches
+are sent one at a time, so a backoff delays the searches queued behind it.
+
+A stalled request likewise blocks the searches behind it and `close`, so set a timeout, for example
+by passing `client.with_options(request_timeout: 30)` to the helper. Every search is sent with that
+client's credentials: with per-user API keys or run-as headers, use one helper per client.
+
 ## Iterating over all documents
 
 `Elasticsearch::Helpers.each_hit` yields every hit of a search, using a point in time (PIT)
@@ -1372,9 +1411,9 @@ client = Elasticsearch::API::Client.new({
 ```
 
 - Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
-- A timeout raises `IO::TimeoutError` (it is not retried).
+- A timeout raises `Elasticsearch::ConnectionTimeout`. It is not retried unless `:retry_on_timeout` is set, see [Retries](#retries).
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
-- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
+- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
 ## Multiple nodes
@@ -1394,8 +1433,35 @@ client = Elasticsearch::API::Client.new({
 - Requests rotate round-robin over the live nodes, starting at a random one. `:pool_size` is per node.
 - A node that fails with a connection error or a timeout (including a per-request `:request_timeout`) is skipped for `factor * 2 ** (failures - 1)` seconds, at most the maximum, then tried again. A response resets its failure count. An HTTP error status does not mark a node dead.
 - When every node is dead, the one due back soonest is used.
-- The failed request itself is not retried on another node; its error is raised.
+- A failed request is retried on the next node, see [Retries](#retries).
 - Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
+
+## Retries
+
+A failed request is retried on the next node, immediately and up to 3 times by default. With one node, it is retried on that node.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts            => ["http://es1:9200", "http://es2:9200"],
+  :max_retries      => 3,                    # default; 0 disables retries
+  :retry_on_status  => [429, 502, 503, 504], # default
+  :retry_on_timeout => false,                # default
+})
+```
+
+- GET, HEAD, PUT and DELETE are retried after a connection error or a status in `:retry_on_status`.
+- POST is retried only when the connection could not be opened, so the request was never sent. It is not retried on an error status, nor after a connection lost while waiting for the answer. This is stricter than `elastic-transport-python`, which retries every method.
+- Timeouts, including connect timeouts, are retried only with `:retry_on_timeout => true`. POST is then retried after a connect timeout, never after a read or write timeout. Each attempt has its own timeouts, so a call can take several times as long.
+- **Crystal 1.7 to 1.20:** `HTTP::Client` itself sends a request a second time when the connection fails after it was opened, including on a read timeout, and for POST too (so `bulk` can be applied twice). This is inside one attempt and can add to the number of sends above. Crystal 1.0 to 1.6 and 1.21 or later are kept from doing this.
+- A status listed in `:ignore` is not retried. The block form of `perform_request` never retries once it has called the block.
+- When the retries run out, the error of the last attempt is raised (`ConnectionError`, `ConnectionTimeout` or an `ApiError` subclass). Logs and `:instrumentation` hooks report one request, with the final outcome.
+
+A request that must not run twice can opt out with `retry: false`. It is then treated like a POST: retried only when it was never sent, and not resent on a stale connection, on any Crystal version. The actions that trigger work with a PUT do this already: `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token`.
+
+```crystal
+client.perform_request("PUT", "_watcher/watch/my_watch/_execute", retry: false)
+```
+- Invalid values raise `ArgumentError`.
 
 ## Compression
 

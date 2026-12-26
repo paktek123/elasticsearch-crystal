@@ -48,6 +48,7 @@ describe "SLM (fake transport)" do
     r.method.should eq "PUT"
     r.path.should eq "_slm/policy/p1/_execute"
     r.params.should eq timeouts
+    r.retry.should be_false
   end
 
   it "requires :policy_id, and :body for put_lifecycle" do
