@@ -914,11 +914,18 @@ client.streams.logs_disable({:name => "logs.otel"})
 Elasticsearch specification). On 9.x `delete` only marks the connector as deleted unless `:hard` is `true`;
 on 8.x it always deletes permanently. `:hard` and `:include_deleted` are 9.0+.
 
+Single fields are changed with the `update_*` methods, each taking `:connector_id` and `:body`:
+`update_api_key_id`, `update_configuration`, `update_filtering`, `update_index_name`, `update_name`, `update_native`,
+`update_pipeline`, `update_scheduling` and `update_service_type` (beta), and `update_error`, `update_features`,
+`update_filtering_validation`, `update_status` and `update_active_filtering` (experimental; the last takes no
+`:body`). Some need a release newer than 8.12 (up to 8.15); each method's doc comment gives its minimum.
+
 ```
 client.connector.put({:connector_id => "my-connector", :body => {"index_name" => "search-docs", "service_type" => "google_drive"}})
 client.connector.get({:connector_id => "my-connector"})
 client.connector.list({:service_type => ["google_drive"], :size => 10})
 client.connector.check_in({:connector_id => "my-connector"})
+client.connector.update_name({:connector_id => "my-connector", :body => {"name" => "Docs"}})
 client.connector.delete({:connector_id => "my-connector", :delete_sync_jobs => true})
 ```
 
