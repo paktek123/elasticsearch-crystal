@@ -452,17 +452,28 @@ search.to_h    # Hash(String, JSON::Any)
 search.to_json # the request body as a String
 ```
 
-- Queries: `match_all`, `match_none`, `match`, `match_phrase`, `multi_match`, `term`, `terms`, `range`, `exists`,
-  `prefix`, `wildcard`, `ids` and `bool` (`must`, `should`, `filter`, `must_not`). Extra named arguments become
-  query options, such as `boost:` or `operator:`.
+- Queries (extra named arguments become query options, such as `boost:` or `operator:`):
+  - General: `match_all`, `match_none`, `ids`, `raw(type, params)`
+  - Compound: `bool` (`must`, `should`, `filter`, `must_not`), `constant_score(filter)`, `dis_max(queries)`,
+    `boosting(positive:, negative:, negative_boost:)`, `function_score(query, functions:)`,
+    `script_score(query, script:)`
+  - Joining: `nested(path, query)`, `has_child(type, query)`, `has_parent(parent_type, query)`
+  - Full text: `match`, `match_phrase`, `match_phrase_prefix`, `match_bool_prefix`, `multi_match`, `query_string`,
+    `simple_query_string`
+  - Term level: `term`, `terms`, `range`, `exists`, `prefix`, `wildcard`, `fuzzy`, `regexp`
+  - Vector and semantic: `knn(field, query_vector)` (8.12+), `semantic(field, query)` and
+    `sparse_vector(field, inference_id:, query:)` (both 8.15+)
+  - Geo: `geo_distance(field, location, distance:)`, `geo_bounding_box(field, box)`
+- `raw` builds any other query type, and combines with `&`, `|` and `~` like the rest:
+  `Q.raw("kql", {query: "title: crystal"})`.
 - Aggregations: `terms`, `date_histogram`, `avg`, `sum`, `min`, `max`, nested with `aggs(name, aggregation)`.
 - `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
   elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
   match, or what its `boost` applies to.
 - Calling `query`, `filter` or `exclude` again ANDs with what is there; `sort` replaces the earlier sort.
 - Objects are immutable: every method returns a new one, so a base search can be shared and reused.
-- Field names and values are JSON encoded, never spliced into the query. `match`, `match_phrase`, `term`,
-  `prefix` and `wildcard` raise `ArgumentError` for an object value, which would be read as query options. Some queries, such as `wildcard`,
+- Field names and values are JSON encoded, never spliced into the query. `match`, `match_phrase`,
+  `match_phrase_prefix`, `match_bool_prefix`, `term`, `prefix`, `wildcard`, `fuzzy` and `regexp` raise `ArgumentError` for an object value, which would be read as query options. Some queries, such as `wildcard`,
   still give characters like `*` and `?` in the value their usual meaning.
 
 Approximate kNN search (Elasticsearch 8.4+) can be combined with a query:

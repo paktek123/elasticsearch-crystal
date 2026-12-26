@@ -39,4 +39,33 @@ describe Elasticsearch::DSL::Search do
       client.indices.delete({:index => index, :ignore => 404})
     end
   end
+
+  it "runs nested and function_score queries" do
+    client = Elasticsearch::Test.client
+    index = "dsl_query_helpers_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      client.indices.create({:index => index, :body => {"mappings" => {"properties" => {
+        "likes"    => {"type" => "integer"},
+        "comments" => {"type" => "nested", "properties" => {"author" => {"type" => "keyword"}, "stars" => {"type" => "integer"}}},
+      }}}})
+      # Only document 0 has ann's 5 stars in one comment; document 1 has them in two.
+      [{1, [{"ann", 5}]}, {10, [{"ann", 1}, {"bob", 5}]}, {5, [{"ann", 4}]}].each_with_index do |(likes, comments), i|
+        body = {"likes" => likes, "comments" => comments.map { |(author, stars)| {"author" => author, "stars" => stars} }}
+        client.index({:index => index, :type => "_doc", :id => i.to_s, :body => body})
+      end
+      client.indices.refresh({:index => index})
+
+      nested = Q.nested("comments", Q.term("comments.author", "ann") & Q.range("comments.stars", gte: 5))
+      response = client.search({:index => index, :body => Elasticsearch::DSL::Search.new.query(nested)}).as(JSON::Any)
+      response["hits"]["hits"].as_a.map(&.["_id"].as_s).should eq ["0"]
+
+      scored = Q.function_score(Q.match_all,
+        functions: [{field_value_factor: {field: "likes"}}], boost_mode: "replace")
+      response = client.search({:index => index, :body => Elasticsearch::DSL::Search.new.query(scored)}).as(JSON::Any)
+      response["hits"]["hits"].as_a.map(&.["_id"].as_s).should eq ["1", "2", "0"]
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
 end

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- More `Elasticsearch::DSL::Q` query helpers: `constant_score`, `dis_max`, `boosting`, `function_score`, `script_score`, `nested`, `has_child`, `has_parent`, `match_phrase_prefix`, `match_bool_prefix`, `query_string`, `simple_query_string`, `fuzzy`, `regexp`, `knn` (Elasticsearch 8.12+), `semantic` and `sparse_vector` (8.15+), `geo_distance`, `geo_bounding_box`, and `raw` for any other query type. (#319)
 - `esql.put_dataset`, `get_dataset`, `delete_dataset`, `put_data_source`, `get_data_source` and `delete_data_source` for querying external data with ES|QL (Elasticsearch 9.5+, experimental). Data source request and response bodies are redacted from `trace` logs. (#143)
 - `Helpers::BulkIndexer` accepts `concurrency` (default 1) to have up to that many `_bulk` requests in flight in `run` and `consume`. Above 1, chunks may be applied out of order. (#304)
 - `fleet` namespace with `fleet.global_checkpoints` (Elasticsearch 7.13+), and `fleet.search` and `fleet.msearch` (7.16+, experimental). (#139)
