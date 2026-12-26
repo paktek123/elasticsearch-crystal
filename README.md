@@ -1011,6 +1011,21 @@ The view `description` body field needs 9.6+, and `put_view`'s `validate` parame
 
 `client.esql.list_queries` returns the running queries under `queries`, keyed by id, and `client.esql.get_query({:id => id})` returns one of them (Elasticsearch 9.1+, experimental).
 
+### Datasets and data sources
+
+These APIs are **experimental** and need Elasticsearch 9.5+. A data source holds the connection to external storage (currently `s3`), and a dataset names data in it that ES|QL can query:
+
+```crystal
+client.esql.put_data_source({:name => "s3_logs", :body => {"type" => "s3", "settings" => {"region" => "us-east-1", "auth" => "anonymous"}}})
+client.esql.put_dataset({:name => "access_logs", :body => {"data_source" => "s3_logs", "resource" => "s3://logs-bucket/access/**/*.parquet"}})
+client.esql.get_dataset({:name => "access_logs"}) # without :name, returns all datasets
+client.esql.get_data_source                       # likewise
+
+# A data source cannot be deleted while a dataset uses it
+client.esql.delete_dataset({:name => "access_logs"})
+client.esql.delete_data_source({:name => "s3_logs"})
+```
+
 ## Observability
 
 Requests are logged to the `elasticsearch` source of Crystal's `Log`:
@@ -1024,8 +1039,8 @@ Log.setup("elasticsearch", :debug) # GET /test_index/_search 200 3.2ms
 
 Query strings and headers (including `Authorization`) are never logged. At `trace`, bodies are
 logged as sent and received, so they can contain your documents; bodies of the `_security`,
-`_inference`, `_snapshot`, `_reindex`, `_watcher`, `_connector` and `_logstash` APIs and
-`reload_secure_settings` are redacted, and a body that is not valid UTF-8 is logged as
+`_inference`, `_snapshot`, `_reindex`, `_watcher`, `_connector` and `_logstash` APIs, ES|QL
+data sources and `reload_secure_settings` are redacted, and a body that is not valid UTF-8 is logged as
 `[N bytes]`. Bodies of successful streamed responses are not logged.
 
 For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same

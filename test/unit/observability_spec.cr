@@ -72,9 +72,9 @@ describe "observability" do
     end
   end
 
-  it "redacts bodies of the connector and Logstash APIs" do
+  it "redacts bodies of the connector, Logstash and ES|QL data source APIs" do
     with_client(Recording.new) do |client|
-      {"_connector/x/_configuration", "_logstash/pipeline/p"}.each do |path|
+      {"_connector/x/_configuration", "_logstash/pipeline/p", "_query/data_source/d"}.each do |path|
         Log.capture("elasticsearch") do |logs|
           client.perform_request("PUT", path, {} of String => String, {"values" => {"password" => "hunter2"}})
           logs.check(:trace, "request body: [REDACTED]")
