@@ -272,7 +272,7 @@ module Elasticsearch
           serverless = config.serverless?
           compat_version = @settings[:compatibility_version]? unless serverless
           if serverless
-            result["elastic-api-version"] = ::SERVERLESS_API_VERSION
+            result["elastic-api-version"] = Elasticsearch::API::SERVERLESS_API_VERSION
             result["Accept"] = "application/json"
           end
           if compat_version
@@ -282,9 +282,9 @@ module Elasticsearch
           else
             result["Content-Type"] = ndjson ? "application/x-ndjson" : "application/json"
           end
-          result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
+          result["User-Agent"] = "elasticsearch-crystal/#{Elasticsearch::API::VERSION} (Crystal #{Crystal::VERSION})"
           if @settings[:enable_meta_header]? != false
-            result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+            result["x-elastic-client-meta"] = "es=#{Elasticsearch::API::VERSION},cr=#{Crystal::VERSION},t=#{Elasticsearch::API::VERSION}"
           end
 
           if authorization = @authorization
