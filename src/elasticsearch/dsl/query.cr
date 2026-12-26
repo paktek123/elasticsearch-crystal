@@ -273,10 +273,111 @@ module Elasticsearch
         Query.new("ids", DSL.object(options).merge({"values" => DSL.json(values.to_a)}))
       end
 
+      def constant_score(filter : Query, **options) : Query
+        compound("constant_score", {filter: filter}, options)
+      end
+
+      # Scores by the best matching of `queries`, one query or an Array of them.
+      def dis_max(queries, **options) : Query
+        compound("dis_max", {queries: clauses(queries)}, options)
+      end
+
+      def boosting(*, positive : Query, negative : Query, negative_boost, **options) : Query
+        compound("boosting", {positive: positive, negative: negative, negative_boost: negative_boost}, options)
+      end
+
+      # `Q.function_score(Q.match_all, functions: [{filter: Q.term("genre", "tech"), weight: 2}])`
+      def function_score(query : Query, *, functions : Array, **options) : Query
+        compound("function_score", {query: query, functions: functions}, options)
+      end
+
+      # `Q.script_score(Q.match_all, script: {source: "doc['likes'].value"})`
+      def script_score(query : Query, *, script, **options) : Query
+        compound("script_score", {query: query, script: script}, options)
+      end
+
+      def nested(path, query : Query, **options) : Query
+        compound("nested", {path: path.to_s, query: query}, options)
+      end
+
+      def has_child(type, query : Query, **options) : Query
+        compound("has_child", {type: type.to_s, query: query}, options)
+      end
+
+      def has_parent(parent_type, query : Query, **options) : Query
+        compound("has_parent", {parent_type: parent_type.to_s, query: query}, options)
+      end
+
+      def match_phrase_prefix(field, query, **options) : Query
+        field_query("match_phrase_prefix", field, "query", query, options)
+      end
+
+      def match_bool_prefix(field, query, **options) : Query
+        field_query("match_bool_prefix", field, "query", query, options)
+      end
+
+      # `query` is parsed as Lucene syntax and fails on a syntax error; for text typed
+      # by users, prefer `simple_query_string` or `match`.
+      def query_string(query, **options) : Query
+        compound("query_string", {query: query}, options)
+      end
+
+      def simple_query_string(query, **options) : Query
+        compound("simple_query_string", {query: query}, options)
+      end
+
+      def fuzzy(field, value, **options) : Query
+        field_query("fuzzy", field, "value", value, options)
+      end
+
+      def regexp(field, value, **options) : Query
+        field_query("regexp", field, "value", value, options)
+      end
+
+      # The `knn` query clause (Elasticsearch 8.12+); `Search#knn` is the top-level search option.
+      # Pass `query_vector_builder:` instead of a vector to have the cluster build one.
+      def knn(field, query_vector : Array? = nil, **options) : Query
+        compound("knn", {field: field.to_s, query_vector: query_vector}, options)
+      end
+
+      # For `semantic_text` fields (Elasticsearch 8.15+).
+      def semantic(field, query, **options) : Query
+        compound("semantic", {field: field.to_s, query: query}, options)
+      end
+
+      # Elasticsearch 8.15+.
+      def sparse_vector(field, *, inference_id, query, **options) : Query
+        compound("sparse_vector", {field: field.to_s, inference_id: inference_id, query: query}, options)
+      end
+
+      # `Q.geo_distance("location", {lat: 40.7, lon: -74.0}, distance: "10km")`
+      def geo_distance(field, location, *, distance, **options) : Query
+        Query.new("geo_distance", DSL.object(options).merge({"distance" => DSL.json(distance), field.to_s => DSL.json(location)}))
+      end
+
+      # `box` holds the corners, such as `{top_left: [-74.1, 40.73], bottom_right: [-71.12, 40.01]}`.
+      def geo_bounding_box(field, box, **options) : Query
+        Query.new("geo_bounding_box", DSL.object(options).merge({field.to_s => DSL.json(box)}))
+      end
+
+      # Any other query type, with `params` (a Hash, NamedTuple or JSON object) as its body.
+      # `type` and `params` are sent as given, so don't take them from untrusted input.
+      #
+      # `Q.raw("kql", {query: "title: crystal"})`
+      def raw(type, params, **options) : Query
+        body = DSL.json(params).as_h? || raise ArgumentError.new("The params of a '#{type}' query must be an object")
+        Query.new(type.to_s, DSL.object(options).merge(body))
+      end
+
       # Each clause list takes one query or an Array of them.
       def bool(*, must = nil, should = nil, filter = nil, must_not = nil, minimum_should_match = nil, **options) : BoolQuery
         minimum = minimum_should_match.nil? ? nil : DSL.json(minimum_should_match)
         BoolQuery.new(clauses(must), clauses(should), clauses(filter), clauses(must_not), minimum, DSL.object(options))
+      end
+
+      # `{type: {...body, ...options}}`, where the body wins over an option of the same name.
+      private def compound(type : String, body : NamedTuple, options : NamedTuple) : Query
+        Query.new(type, DSL.object(options).merge(DSL.object(body)))
       end
 
       # `{type: {field: value}}`, or `{type: {field: {key: value, ...options}}}` with options.

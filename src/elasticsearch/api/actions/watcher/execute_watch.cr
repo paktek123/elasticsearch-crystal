@@ -22,7 +22,8 @@ module Elasticsearch
           path = Utils.__pathify("_watcher", "watch", id, "_execute")
           params = Utils.__validate_and_extract_params arguments, valid_params
 
-          perform_request(method, path, params, body).body
+          # Triggers work, so never retried once sent
+          perform_request(method, path, params, body, retry: false).body
         end
       end
     end
