@@ -313,6 +313,13 @@ module Elasticsearch
       end
     end
 
+    class FakeTransformClient < Elasticsearch::API::Transform::TransformClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeWatcherClient < Elasticsearch::API::Watcher::WatcherClient
       include FakeTransport
 
@@ -519,6 +526,10 @@ module Elasticsearch
 
       def text_structure
         @fake_text_structure ||= FakeTextStructureClient.new(@settings, recorder)
+      end
+
+      def transform
+        @fake_transform ||= FakeTransformClient.new(@settings, recorder)
       end
 
       def watcher

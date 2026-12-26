@@ -813,7 +813,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`, `transform`.
 
 ### Dangling indices and cluster resolution
 
@@ -946,6 +946,25 @@ client.synonyms.put_synonym({:id => "my-set", :body => {"synonyms_set" => [{"id"
 client.synonyms.get_synonym({:id => "my-set", :size => 100})
 client.synonyms.put_synonym_rule({:set_id => "my-set", :rule_id => "pc", :body => {"synonyms" => "pc, computer"}})
 client.synonyms.delete_synonym_rule({:set_id => "my-set", :rule_id => "pc"})
+```
+
+### Transforms
+
+`client.transform` has `put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`.
+
+```crystal
+definition = {
+  "source" => {"index" => "orders"},
+  "dest"   => {"index" => "orders_by_customer"},
+  "pivot"  => {
+    "group_by"     => {"customer" => {"terms" => {"field" => "customer"}}},
+    "aggregations" => {"total" => {"sum" => {"field" => "price"}}},
+  },
+}
+client.transform.preview_transform({:body => definition})
+client.transform.put_transform({:transform_id => "orders-by-customer", :body => definition})
+client.transform.get_transform({:transform_id => "orders-by-customer"})
+client.transform.delete_transform({:transform_id => "orders-by-customer"})
 ```
 
 ### Encryption (experimental, destructive)
