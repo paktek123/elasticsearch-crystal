@@ -4,6 +4,17 @@ module Elasticsearch
   module Helpers
     # Helpers for ES|QL responses (Elasticsearch 8.11+).
     module ESQL
+      # Raised by `to_records_as` when a row does not fit the requested type.
+      class RowError < ArgumentError
+        # Zero-based index of the row.
+        getter row : Int32
+
+        def initialize(message : String, @row : Int32, cause : Exception)
+          super(message)
+          @cause = cause
+        end
+      end
+
       # Turns a JSON ES|QL response into its column list and one Hash per row,
       # keyed by column name.
       #
@@ -58,6 +69,39 @@ module Elasticsearch
         end
 
         {columns: columns, records: records}
+      end
+
+      # Like `to_records`, but returns one `T` per row. `T` is a type that reads
+      # itself from a JSON object, usually by including `JSON::Serializable`.
+      #
+      # Column names are matched as plain keys, so map a dotted column with
+      # `@[JSON::Field(key: "host.name")]`. A nilable property accepts a null or
+      # missing column, and columns that `T` does not declare are ignored. A
+      # multi-valued field is returned by ES|QL as an array.
+      #
+      # Raises `ArgumentError` if `response` is not an ES|QL JSON response. A row
+      # that does not fit `T` raises `RowError`, an `ArgumentError` whose message
+      # gives the zero-based row index and the cause.
+      #
+      # ```
+      # struct Host
+      #   include JSON::Serializable
+      #
+      #   @[JSON::Field(key: "host.name")]
+      #   getter name : String
+      # end
+      #
+      # response = client.esql.query({:body => {"query" => "FROM idx | KEEP host.name"}})
+      # hosts = Elasticsearch::Helpers::ESQL.to_records_as(Host, response)
+      # ```
+      def self.to_records_as(type : T.class, response, *, columnar : Bool = false) : Array(T) forall T
+        to_records(response, columnar: columnar)[:records].map_with_index do |record, row|
+          begin
+            T.from_json(record.to_json)
+          rescue ex
+            raise RowError.new("ES|QL row #{row} does not fit #{T}: #{ex.message}", row, ex)
+          end
+        end
       end
 
       # A String response (csv, tsv, txt) is not supported.

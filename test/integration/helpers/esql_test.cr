@@ -1,5 +1,14 @@
 require "../../spec_helper"
 
+private struct EsqlHelperRow
+  include JSON::Serializable
+
+  getter a : Int64
+
+  @[JSON::Field(key: "b")]
+  getter total : Int64
+end
+
 describe Elasticsearch::Helpers::ESQL do
   it "returns records for both layouts" do
     skip_unless_es(">= 8.11")
@@ -18,6 +27,11 @@ describe Elasticsearch::Helpers::ESQL do
       result[:records].should eq expected
 
       client.esql.query_records({:body => {"query" => query, "columnar" => true}})[:records].should eq expected
+
+      [false, true].each do |columnar|
+        rows = client.esql.query_records_as(EsqlHelperRow, {:body => {"query" => query, "columnar" => columnar}})
+        rows.map { |row| {row.a, row.total} }.should eq [{1, 10}, {2, 20}]
+      end
     ensure
       client.indices.delete({:index => "esql_helper_test", :ignore => 404})
     end

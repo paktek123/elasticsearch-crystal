@@ -17,7 +17,73 @@ private def expected
   JSON.parse(%([{"a":1,"b":"x"},{"a":2,"b":null},{"a":3,"b":"z"}])).as_a.map(&.as_h)
 end
 
+private struct TypedRow
+  include JSON::Serializable
+
+  getter a : Int64
+
+  @[JSON::Field(key: "b")]
+  getter label : String?
+
+  getter missing : String?
+end
+
+private struct HostRow
+  include JSON::Serializable
+
+  @[JSON::Field(key: "host.name")]
+  getter host : String
+end
+
+private def typed(json : String, type : T.class, columnar = false) forall T
+  Elasticsearch::Helpers::ESQL.to_records_as(T, JSON.parse(json), columnar: columnar)
+end
+
 describe Elasticsearch::Helpers::ESQL do
+  describe ".to_records_as" do
+    it "maps rows and columns, with renamed, nullable and missing columns" do
+      [typed(ROWS, TypedRow), typed(COLUMNAR, TypedRow, columnar: true)].each do |rows|
+        rows.map(&.a).should eq [1, 2, 3]
+        rows.map(&.label).should eq ["x", nil, "z"]
+        rows.map(&.missing).should eq [nil, nil, nil]
+      end
+    end
+
+    it "matches a dotted column name as a plain key and ignores other columns" do
+      json = %({"columns":[{"name":"host.name"},{"name":"extra"}],"values":[["web-1",1]]})
+      typed(json, HostRow).map(&.host).should eq ["web-1"]
+    end
+
+    it "names the row and the cause of a type mismatch" do
+      json = %({"columns":[{"name":"a"}],"values":[[1],["two"]]})
+      error = expect_raises(Elasticsearch::Helpers::ESQL::RowError, /row 1 does not fit TypedRow: .*Int.*TypedRow#a/m) { typed(json, TypedRow) }
+      error.row.should eq 1
+      error.cause.should be_a(JSON::SerializableError)
+    end
+
+    it "raises for a missing column that is not nilable" do
+      expect_raises(ArgumentError, /row 0 does not fit HostRow: Missing JSON attribute: host\.name/) { typed(ROWS, HostRow) }
+    end
+
+    it "rejects a csv String" do
+      expect_raises(ArgumentError, /got String/) do
+        Elasticsearch::Helpers::ESQL.to_records_as(TypedRow, "a\n1\n")
+      end
+    end
+  end
+
+  describe "esql.query_records_as" do
+    it "runs the query and maps both layouts" do
+      client = Elasticsearch::Test::FakeClient.new
+      client.recorder.response = json_response(ROWS)
+      client.esql.query_records_as(TypedRow, {:body => {"query" => "FROM idx"}}).map(&.label).should eq ["x", nil, "z"]
+      client.recorder.last.path.should eq "_query"
+
+      client.recorder.response = json_response(COLUMNAR)
+      client.esql.query_records_as(TypedRow, {:body => {"query" => "FROM idx", "columnar" => true}}).map(&.a).should eq [1, 2, 3]
+    end
+  end
+
   it "returns the columns and one Hash per row" do
     result = records(ROWS)
     result[:columns].map { |c| {c["name"].as_s, c["type"].as_s} }.should eq [{"a", "long"}, {"b", "keyword"}]
