@@ -24,6 +24,52 @@ describe Elasticsearch::DSL::A do
     render A.max("price", missing: 0), %({"max":{"field":"price","missing":0}})
   end
 
+  it "renders the other metric and bucket aggregations" do
+    {
+      A.cardinality(:user, precision_threshold: 100) => %({"cardinality":{"field":"user","precision_threshold":100}}),
+      A.value_count("price") => %({"value_count":{"field":"price"}}),
+      A.stats("price") => %({"stats":{"field":"price"}}),
+      A.extended_stats("price", sigma: 3) => %({"extended_stats":{"field":"price","sigma":3}}),
+      A.percentiles("ms", percents: [50, 99]) => %({"percentiles":{"field":"ms","percents":[50,99]}}),
+      A.top_hits(size: 1, _source: ["title"]) => %({"top_hits":{"size":1,"_source":["title"]}}),
+      A.histogram("price", interval: 10) => %({"histogram":{"field":"price","interval":10}}),
+      A.range("price", [{to: 5}, {from: 5}], keyed: true) => %({"range":{"field":"price","ranges":[{"to":5},{"from":5}],"keyed":true}}),
+      A.date_range("at", [{from: "now-1M"}]) => %({"date_range":{"field":"at","ranges":[{"from":"now-1M"}]}}),
+      A.missing("price") => %({"missing":{"field":"price"}}),
+      A.significant_terms("tag", size: 3) => %({"significant_terms":{"field":"tag","size":3}}),
+      A.filter(Q.term("s", "y")) => %({"filter":#{TERM}}),
+      A.filters({hit: Q.match("title", "x")}, other_bucket_key: "rest") => %({"filters":{"filters":{"hit":#{MATCH}},"other_bucket_key":"rest"}}),
+      A.filters({"a b" => Q.term("s", "y") & Q.match("title", "x")}) => %({"filters":{"filters":{"a b":{"bool":{"must":[#{TERM},#{MATCH}]}}}}}),
+      A.nested(:comments) => %({"nested":{"path":"comments"}}),
+      A.reverse_nested => %({"reverse_nested":{}}),
+      A.reverse_nested(path: "comments") => %({"reverse_nested":{"path":"comments"}}),
+      A.global => %({"global":{}}),
+      A.composite([{genre: A.terms("genre")}], size: 2) => %({"composite":{"sources":[{"genre":{"terms":{"field":"genre"}}}],"size":2}}),
+      A.raw(:rare_terms, {field: "tag"}, max_doc_count: 2) => %({"rare_terms":{"field":"tag","max_doc_count":2}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
+  it "renders the pipeline aggregations" do
+    {
+      A.avg_bucket("m>s", gap_policy: "skip") => %({"avg_bucket":{"buckets_path":"m>s","gap_policy":"skip"}}),
+      A.sum_bucket("m>s") => %({"sum_bucket":{"buckets_path":"m>s"}}),
+      A.min_bucket("m>s") => %({"min_bucket":{"buckets_path":"m>s"}}),
+      A.max_bucket("m>s") => %({"max_bucket":{"buckets_path":"m>s"}}),
+      A.derivative("s", unit: "day") => %({"derivative":{"buckets_path":"s","unit":"day"}}),
+      A.cumulative_sum("s") => %({"cumulative_sum":{"buckets_path":"s"}}),
+      A.bucket_script({t: "s"}, "params.t * 2", format: "0") => %({"bucket_script":{"buckets_path":{"t":"s"},"script":"params.t * 2","format":"0"}}),
+      A.bucket_selector({"t" => "s"}, {source: "params.t > 1"}) => %({"bucket_selector":{"buckets_path":{"t":"s"},"script":{"source":"params.t > 1"}}}),
+      A.bucket_sort(sort: [{s: "desc"}], size: 3) => %({"bucket_sort":{"sort":[{"s":"desc"}],"size":3}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
+  it "nests a pipeline aggregation inside a filtered bucket" do
+    per_year = A.histogram("year", interval: 1).aggs("sales", A.sum("price")).aggs("total", A.cumulative_sum("sales"))
+    render A.filter(Q.term("s", "y")).aggs("per_year", per_year),
+      %({"filter":#{TERM},"aggs":{"per_year":{"histogram":{"field":"year","interval":1},) +
+      %("aggs":{"sales":{"sum":{"field":"price"}},"total":{"cumulative_sum":{"buckets_path":"sales"}}}}}})
+  end
+
   it "nests sub-aggregations without changing the parent" do
     parent = A.terms("genre")
     nested = parent.aggs("per_year", A.date_histogram("at", calendar_interval: "year").aggs(:total, A.sum("price")))
