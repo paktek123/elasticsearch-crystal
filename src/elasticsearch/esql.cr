@@ -203,7 +203,8 @@ module Elasticsearch
       end
 
       # `INLINE STATS expression, ... [BY grouping, ...]`: like `stats`, but keeps the
-      # input rows and appends the results as columns (9.2+ preview, 9.3+ GA).
+      # input rows and appends the results as columns (9.2+ preview, 9.3+ GA). Unlike
+      # `stats`, it needs at least one aggregation, even with `by:`.
       def inline_stats(*expressions : String, by : String | Enumerable(String) | Nil = nil) : Query
         add_stats("INLINE STATS", expressions.join(", "), by)
       end
@@ -257,18 +258,21 @@ module Elasticsearch
       end
 
       # `URI_PARTS prefix = expression` splits a URI into `prefix.*` columns (9.4+ preview).
+      # Put parentheses around *expression* if it uses an operator.
       def uri_parts(prefix : Name, expression : String) : Query
         add("URI_PARTS #{ESQL.identifier(prefix)} = #{expression}")
       end
 
       # `REGISTERED_DOMAIN prefix = expression` splits a domain name into `prefix.*`
       # columns (9.4+ preview).
+      # Put parentheses around *expression* if it uses an operator.
       def registered_domain(prefix : Name, expression : String) : Query
         add("REGISTERED_DOMAIN #{ESQL.identifier(prefix)} = #{expression}")
       end
 
       # `USER_AGENT prefix = expression [WITH {option: value, ...}]` parses a user agent
       # string into `prefix.*` columns (9.4+ preview).
+      # Put parentheses around *expression* if it uses an operator.
       def user_agent(prefix : Name, expression : String, *, regex_file : String? = nil,
                      extract_device_type : Bool? = nil, properties : Array(String)? = nil) : Query
         options = [] of String
@@ -427,6 +431,9 @@ module Elasticsearch
       private def add_stats(keyword : String, aggregations : String, by : String | Enumerable(String) | Nil) : Query
         method = keyword.downcase.tr(" ", "_")
         groups = groupings(method, by)
+        if keyword == "INLINE STATS" && aggregations.empty?
+          raise ArgumentError.new("#{method} needs an aggregation")
+        end
         raise ArgumentError.new("#{method} needs an aggregation or by:") if aggregations.empty? && !groups
         command = aggregations.empty? ? keyword : "#{keyword} #{aggregations}"
         command += " BY #{groups}" if groups

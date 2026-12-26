@@ -115,7 +115,7 @@ describe Elasticsearch::ESQL do
     query.inline_stats({"max a" => "MAX(a)"}).to_s.should eq "FROM i\n| INLINE STATS `max a` = MAX(a)"
     query.inline_stats(total: "SUM(a)", by: "b").to_s.should eq "FROM i\n| INLINE STATS total = SUM(a) BY b"
     query.inline_stats({total: "SUM(a)"}).to_s.should eq "FROM i\n| INLINE STATS total = SUM(a)"
-    query.inline_stats(by: "b").to_s.should eq "FROM i\n| INLINE STATS BY b"
+    expect_raises(ArgumentError, "inline_stats needs an aggregation") { query.inline_stats(by: "b") }
   end
 
   it "renders change_point and sample" do
