@@ -826,7 +826,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
 
 ### Dangling indices and cluster resolution
 
@@ -850,6 +850,20 @@ client.indices.resolve_cluster({:name => "my-index-*,*:my-index-*"})
 ```
 client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})
 client.autoscaling.get_autoscaling_capacity
+```
+
+### Cross-cluster replication
+
+`client.ccr` replicates indices from a remote cluster. It needs a trial, platinum or higher license and a
+configured remote cluster. It covers follower indices (`follow`, `pause_follow`, `resume_follow`, `unfollow`,
+`follow_info`, `follow_stats`, `forget_follower`), auto-follow patterns (`put_auto_follow_pattern`,
+`get_auto_follow_pattern`, `delete_auto_follow_pattern`, `pause_auto_follow_pattern`,
+`resume_auto_follow_pattern`) and `stats`.
+
+```crystal
+client.ccr.follow({:index => "follower", :body => {"remote_cluster" => "leader", "leader_index" => "logs"}})
+client.ccr.put_auto_follow_pattern({:name => "logs", :body => {"remote_cluster" => "leader", "leader_index_patterns" => ["logs-*"]}})
+client.ccr.stats
 ```
 
 ### Fleet
@@ -1267,9 +1281,21 @@ resp.hits.hits.each { |hit| puts hit.source.try &.title }
 
 doc = client.get_as(Book, {:index => "books", :id => "1"})
 doc.source.try &.title
+
+multi = client.msearch_as(Book, {:index => "books", :body => [
+  {} of String => String, {"query" => {"match" => {"title" => "crystal"}}},
+]})
+multi.responses.each do |item|
+  case item
+  when Elasticsearch::Types::MsearchError
+    puts item.error.reason
+  else
+    puts item.hits.hits.size
+  end
+end
 ```
 
-Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as` or `scroll_as`.
 
 ### Async search
 
@@ -1302,6 +1328,7 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 | `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
 | `:client_cert` | Path to a PEM client certificate (followed by any intermediates) for mutual TLS |             |
 | `:client_key`  | Path to the unencrypted PEM private key of `:client_cert`             |             |
+| `:proxy`    | URL of an HTTP proxy, see [HTTP proxy](#http-proxy)                       |             |
 
 Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
 
@@ -1610,6 +1637,24 @@ client = Elasticsearch::API::Client.new({
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
+### HTTP proxy
+
+Set `:proxy` to send all requests through an HTTP proxy:
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :url   => "https://es.example.com:9200",
+  :api_key => ENV["ES_API_KEY"],
+  :proxy => "http://user:password@proxy.example.com:3128", # credentials are optional
+})
+```
+
+- With `https` the client opens a `CONNECT` tunnel and does TLS with Elasticsearch inside it, so certificates are verified as without a proxy (`:ca_file`, `:ca_fingerprint`, `:client_cert` and `:verify` apply). With plain `http` the proxy sees the whole request, `Authorization` included.
+- The proxy URL must start with `http://` (the port defaults to 80); connecting to the proxy itself over TLS is not supported. Percent-encode special characters in the user and password. They are sent as `Proxy-Authorization: Basic`, unencrypted between the client and the proxy, and are redacted from `inspect` output.
+- A refused tunnel or a `407` answer raises `Elasticsearch::ConnectionError`.
+- When the proxy is down or refuses a request, the node being tried is marked dead and the request is [retried](#retries) as for any connection error, except after a `407`.
+- The `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables are not read.
+
 ## Multiple nodes
 
 Pass the base URL of each node in `:hosts` instead of `:host`/`:port`, `:url` or `:cloud_id`:
@@ -1749,6 +1794,8 @@ Contributions are welcome!
   ```
 
   `ES_SECURE_HOST` (default `localhost`) and `ES_SECURE_PORT` (default `9200`) select the cluster. Without `ES_CA_FILE`, certificate verification is skipped for a local host, and the specs are pending for any other host.
+
+- Run the API tests shared by the Elasticsearch clients ([elasticsearch-clients-tests](https://github.com/elastic/elasticsearch-clients-tests)) with `make yaml-tests ES_BRANCH=9.6`, using the branch that matches the cluster on port 9250 (e.g. `8.19`). It clones that branch into `tmp/` and, like `make run-test`, deletes data from the cluster. To enable another folder, add it to `ENABLED` in `test/yaml/core_spec.cr` and add any API it calls to the table in `test/yaml/dispatch.cr`; a file that cannot pass yet goes in `SKIP` with its reason and issue number.
 
 - Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 

@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Typed responses for `msearch_as`, `scroll_as`, `field_caps_as` and `esql.query_as`. `Types::SearchResponse` gains `status`, set on `msearch` items. ([#344](https://github.com/paktek123/elasticsearch-crystal/pull/344))
+- `synonyms.get_synonym` accepts `search_after`, to page through a synonym set after a given rule ID (Elasticsearch 9.5+, not with `from`). (#303)
+- `watcher.ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`. Watcher needs a trial or paid license. (#232)
+- `ccr.put_auto_follow_pattern`, `get_auto_follow_pattern`, `delete_auto_follow_pattern`, `pause_auto_follow_pattern`, `resume_auto_follow_pattern` and `ccr.stats`. Need a trial or platinum license. (#231)
 - `Elasticsearch::Helpers::MSearch` batches searches from concurrent fibers into `_msearch` requests and returns each caller its own response or error, with optional retry of 429 rejections (Elasticsearch 7.17, 8.x and 9.x). When a request holding several searches is rejected with a 4xx other than 401, 403 or 429, each search is sent again on its own. (#130)
 - Failed requests are now retried on the next node, **by default up to 3 times** (Elasticsearch 7.x, 8.x and 9.x): GET, HEAD, PUT and DELETE after a connection error or a 429, 502, 503 or 504; POST only when the connection could not be opened. `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token` are treated like POST, and `perform_request` accepts `retry: false` for the same. Settings `:max_retries` (0 restores the previous behaviour), `:retry_on_status` and `:retry_on_timeout` (default `false`). (#278)
 - More `Elasticsearch::DSL::Q` query helpers: `constant_score`, `dis_max`, `boosting`, `function_score`, `script_score`, `nested`, `has_child`, `has_parent`, `match_phrase_prefix`, `match_bool_prefix`, `query_string`, `simple_query_string`, `fuzzy`, `regexp`, `knn` (Elasticsearch 8.12+), `semantic` and `sparse_vector` (8.15+), `geo_distance`, `geo_bounding_box`, and `raw` for any other query type. (#319)
@@ -24,8 +28,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `security.grant_api_key` (Elasticsearch 7.9+) and `security.bulk_update_api_keys` (8.5+).
 - `slm.execute_retention`, `get_stats`, `get_status`, `start` and `stop`. ([#345](https://github.com/paktek123/elasticsearch-crystal/pull/345))
 - `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+). ([#346](https://github.com/paktek123/elasticsearch-crystal/pull/346))
+- `:proxy` setting to send requests through an HTTP proxy, with optional basic authentication: a `CONNECT` tunnel for `https`, absolute-form requests for `http`. `pp` of a client now prints the same redacted form as `inspect`. ([#191](https://github.com/paktek123/elasticsearch-crystal/issues/191))
 - `connector.update_api_key_id`, `update_configuration`, `update_filtering`, `update_index_name`, `update_name`, `update_native`, `update_pipeline`, `update_scheduling` and `update_service_type` (beta), and `update_active_filtering`, `update_error`, `update_features`, `update_filtering_validation` and `update_status` (experimental). Minimum versions range from Elasticsearch 8.12 to 8.15; see each method. ([#159](https://github.com/paktek123/elasticsearch-crystal/issues/159))
 - ML filter and maintenance APIs: `ml.put_filter`, `get_filters`, `update_filter`, `delete_filter`, `delete_expired_data`, `set_upgrade_mode` and `get_memory_stats` (Elasticsearch 8.19 and 9.x). (#284)
+- ML calendar APIs: `ml.put_calendar`, `get_calendars`, `delete_calendar`, `put_calendar_job`, `delete_calendar_job`, `post_calendar_events`, `get_calendar_events` and `delete_calendar_event` (Elasticsearch 8.19 and 9.x). (#283)
+- Data frame analytics job APIs: `ml.put_data_frame_analytics`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `update_data_frame_analytics` and `delete_data_frame_analytics` (Elasticsearch 8.19 and 9.x). (#281)
+- Anomaly detection job APIs: `ml.put_job`, `get_jobs`, `get_job_stats`, `update_job` and `delete_job`, and `ml.info` (Elasticsearch 8.19 and 9.x). (#234)
+
+### Changed
+- **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
 
 ## [0.15.0] - 2026-12-26
 
