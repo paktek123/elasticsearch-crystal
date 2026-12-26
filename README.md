@@ -388,6 +388,16 @@ client.security.bulk_delete_role({:body => {"names" => ["logs-reader"]}})
 
 The `put_*`, `delete_*`, `bulk_put_role` and `bulk_delete_role` calls accept `:refresh`; `query_user` accepts `:with_profile_uid`. The bulk calls report roles that failed under `errors` in the response instead of raising. `get_role` accepts `:include_implicit` (Elasticsearch 9.5+; older versions reject it).
 
+### Security settings and stats
+
+```
+client.security.get_settings # keys "security", "security-profile" and "security-tokens"
+client.security.update_settings({:body => {"security" => {"index.auto_expand_replicas" => "0-all"}}})
+client.security.get_stats # per-node statistics, Elasticsearch 9.2+
+```
+
+Elasticsearch rejects settings for a security index that does not exist yet.
+
 ### Security native users
 
 ```
