@@ -21,8 +21,8 @@ describe "Fleet APIs" do
                                     :body => {"query" => {"match_all" => {} of String => String}}}).as(JSON::Any)
     response["hits"]["hits"].as_a.map(&.["_id"].as_s).should eq ["1"]
 
-    response = client.fleet.msearch({:index => index, :wait_for_checkpoints => checkpoints, :body => [
-      {} of String => String, {"query" => {"match_all" => {} of String => String}},
+    response = client.fleet.msearch({:index => index, :body => [
+      {"wait_for_checkpoints" => checkpoints}, {"query" => {"match_all" => {} of String => String}},
     ]}).as(JSON::Any)
     response["responses"][0]["hits"]["hits"].as_a.size.should eq 1
   end

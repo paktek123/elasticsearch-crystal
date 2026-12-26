@@ -523,13 +523,14 @@ client.autoscaling.get_autoscaling_capacity
 
 `client.fleet` has `global_checkpoints` (Elasticsearch 7.13+), and `search` and `msearch` (7.16+, experimental).
 Each takes a single index (optional for `msearch`). `search` and `msearch` can wait until checkpoints, one per
-shard, are visible for search.
+shard, are visible for search: `search` takes `:wait_for_checkpoints`, while `msearch` takes
+`wait_for_checkpoints` in the header of each search.
 
 ```
 response = client.fleet.global_checkpoints({:index => "my-index"}).as(JSON::Any)
 checkpoints = response["global_checkpoints"].as_a.map(&.as_i64)
 client.fleet.search({:index => "my-index", :wait_for_checkpoints => checkpoints})
-client.fleet.msearch({:index => "my-index", :body => [{} of String => String, {"size" => 1}]})
+client.fleet.msearch({:index => "my-index", :body => [{"wait_for_checkpoints" => checkpoints}, {"size" => 1}]})
 ```
 
 ### Graph and text structure
