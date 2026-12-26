@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::Helpers::MSearch` batches searches from concurrent fibers into `_msearch` requests and returns each caller its own response or error, with optional retry of 429 rejections (Elasticsearch 7.17, 8.x and 9.x). When a request holding several searches is rejected with a 4xx other than 401, 403 or 429, each search is sent again on its own. (#130)
 - Failed requests are now retried on the next node, **by default up to 3 times** (Elasticsearch 7.x, 8.x and 9.x): GET, HEAD, PUT and DELETE after a connection error or a 429, 502, 503 or 504; POST only when the connection could not be opened. `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token` are treated like POST, and `perform_request` accepts `retry: false` for the same. Settings `:max_retries` (0 restores the previous behaviour), `:retry_on_status` and `:retry_on_timeout` (default `false`). (#278)
 
 ## [0.15.0] - 2026-12-26
