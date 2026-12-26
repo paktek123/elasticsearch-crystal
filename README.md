@@ -379,6 +379,17 @@ client.security.enable_user_profile({:uid => uid})
 
 `update_user_profile_data` accepts `:if_seq_no`, `:if_primary_term` and `:refresh`; `enable_user_profile` and `disable_user_profile` accept `:refresh`.
 
+### Security enrollment, PKI delegation and API key cloning
+
+```
+client.security.enroll_node   # cluster with auto-configured security
+client.security.enroll_kibana # meant for internal use by Kibana
+client.security.delegate_pki({:body => {"x509_certificate_chain" => [certificate_base64_der]}}) # PKI realm with delegation
+client.security.clone_api_key({:body => {"api_key" => ENV["ES_API_KEY"], "name" => "copy"}}) # 9.4+, experimental
+```
+
+These responses hold private keys or credentials, so connect over `https` and never log them. `clone_api_key` accepts `:refresh`.
+
 For more example see under the `test` folder
 
 ## Vector search

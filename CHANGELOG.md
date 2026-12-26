@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `security.enroll_node` and `security.enroll_kibana` (Elasticsearch 8.0+), `security.delegate_pki`, and `security.clone_api_key` (9.4+, experimental).
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
