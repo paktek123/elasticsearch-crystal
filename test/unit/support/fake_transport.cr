@@ -12,7 +12,8 @@ module Elasticsearch
       path : String,
       params : Hash(String, String),
       body : String?,
-      headers : Hash(String, String)? = nil
+      headers : Hash(String, String)? = nil,
+      retry : Bool = true
 
     # Shared by the root client and its namespace clients so that a call such as
     # `client.indices.create` ends up in the same list as `client.search`.
@@ -47,14 +48,14 @@ module Elasticsearch
       end
 
       # Mirrors how the real transport turns arguments into a query string and body.
-      def record(method, path, params, body, headers = nil, ndjson = false)
+      def record(method, path, params, body, headers = nil, ndjson = false, retry = true)
         normalized = {} of String => String
         params.each do |k, v|
           next if k.to_s == "body"      # the real transport sends :body as the request body only
           next if k.to_s == "opaque_id" # sent as a header, never in the query string
           normalized[k.to_s] = v.to_s
         end
-        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : (ndjson ? body.to_s : serialized_body(body, headers)), headers)
+        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : (ndjson ? body.to_s : serialized_body(body, headers)), headers, retry)
         @response
       end
     end
@@ -62,8 +63,8 @@ module Elasticsearch
     module FakeTransport
       getter recorder : Recorder = Recorder.new
 
-      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil)
-        recorder.record(method, path, params, body, headers, ndjson)
+      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil, retry : Bool = true)
+        recorder.record(method, path, params, body, headers, ndjson, retry)
       end
     end
 
@@ -201,6 +202,13 @@ module Elasticsearch
     end
 
     class FakeQueryRulesClient < Elasticsearch::API::QueryRules::QueryRulesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeRollupClient < Elasticsearch::API::Rollup::RollupClient
       include FakeTransport
 
       def initialize(@settings, @recorder)
@@ -427,6 +435,10 @@ module Elasticsearch
 
       def query_rules
         @fake_query_rules ||= FakeQueryRulesClient.new(@settings, recorder)
+      end
+
+      def rollup
+        @fake_rollup ||= FakeRollupClient.new(@settings, recorder)
       end
 
       def security
