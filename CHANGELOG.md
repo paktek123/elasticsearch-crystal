@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `security.query_user` (Elasticsearch 8.14+), and `security.query_role`, `bulk_put_role` and `bulk_delete_role` (8.15+). ([#180](https://github.com/paktek123/elasticsearch-crystal/issues/180))
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
