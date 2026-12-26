@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+).
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).

@@ -734,12 +734,16 @@ client.connector.delete({:connector_id => "my-connector", :delete_sync_jobs => t
 
 ### Synonym sets
 
-`client.synonyms` (Elasticsearch 8.10+) has `put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets`.
+`client.synonyms` (Elasticsearch 8.10+) has `put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets`,
+and `put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules.
 `put_synonym` replaces the whole set unless `:append` is `true` (9.5+).
+To use a set, name it as `synonyms_set` in a `synonym_graph` token filter, with `updateable: true`, in a search analyzer.
 
 ```
 client.synonyms.put_synonym({:id => "my-set", :body => {"synonyms_set" => [{"id" => "tv", "synonyms" => "tv, television"}]}})
 client.synonyms.get_synonym({:id => "my-set", :size => 100})
+client.synonyms.put_synonym_rule({:set_id => "my-set", :rule_id => "pc", :body => {"synonyms" => "pc, computer"}})
+client.synonyms.delete_synonym_rule({:set_id => "my-set", :rule_id => "pc"})
 ```
 
 ### Encryption (experimental, destructive)
