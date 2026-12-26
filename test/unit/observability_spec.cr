@@ -124,6 +124,20 @@ describe "observability" do
     hook.events.each(&.error.should(be_a(Elasticsearch::NotFoundError)))
   end
 
+  it "reports the API name of actions that share a request helper" do
+    hook = Recording.new
+    names = [] of String
+    with_client(hook) do |client|
+      {% for name in %w(update_active_filtering update_api_key_id update_configuration update_error update_features
+                       update_filtering update_filtering_validation update_index_name update_name update_native
+                       update_pipeline update_scheduling update_service_type update_status) %}
+        client.connector.{{name.id}}({:connector_id => "c", :body => {"a" => 1}})
+        names << "connector." + {{name}}
+      {% end %}
+    end
+    hook.events.map(&.endpoint_name).should eq names
+  end
+
   it "does not report a HEAD 404 as an error" do
     hook = Recording.new
     with_client(hook, status: 404) do |client|
