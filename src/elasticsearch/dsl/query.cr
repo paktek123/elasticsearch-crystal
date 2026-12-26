@@ -1,0 +1,307 @@
+require "json"
+
+module Elasticsearch
+  # Builds Query DSL search bodies in code: `DSL::Search`, queries (`DSL::Q`) and
+  # aggregations (`DSL::A`). Every object is immutable.
+  #
+  # ```
+  # alias Q = Elasticsearch::DSL::Q
+  #
+  # search = Elasticsearch::DSL::Search.new
+  #   .query(Q.match("title", "crystal") & ~Q.term("status", "draft"))
+  #   .filter(Q.range("year", gte: 2020))
+  #   .size(5)
+  # client.search({:index => "books", :body => search})
+  # ```
+  module DSL
+    # Renders through `to_json(JSON::Builder)`; `to_h` returns a fresh copy.
+    module Renderable
+      def to_h : Hash(String, JSON::Any)
+        JSON.parse(to_json).as_h
+      end
+    end
+
+    # :nodoc:
+    def self.json(value) : JSON::Any
+      JSON.parse(value.to_json)
+    end
+
+    # :nodoc:
+    # Options as a JSON object, leaving out the nil ones.
+    def self.object(options : NamedTuple) : Hash(String, JSON::Any)
+      hash = {} of String => JSON::Any
+      options.each do |key, value|
+        hash[key.to_s] = json(value) unless value.nil?
+      end
+      hash
+    end
+
+    # A single query clause. Build one with `DSL::Q` and combine them with `&`, `|`
+    # and `~`, which behave like elasticsearch-py's `Q` objects.
+    class Query
+      include Renderable
+
+      def initialize(@name : String, @params : Hash(String, JSON::Any))
+      end
+
+      def to_json(json : JSON::Builder) : Nil
+        json.object do
+          json.field(@name) { @params.to_json(json) }
+        end
+      end
+
+      # Both queries must match.
+      def &(other : Query) : Query
+        return other if match_all?
+        return self if other.match_all?
+        return self if match_none?
+        return other if other.match_none?
+
+        left, right = self, other
+        left_bool = left.as?(BoolQuery).try { |q| q if q.mergeable? }
+        right_bool = right.as?(BoolQuery).try { |q| q if q.mergeable? }
+        if left_bool && right_bool
+          left_bool.merge(right_bool)
+        elsif left_bool
+          left_bool.with_must(right, first: false)
+        elsif right_bool
+          right_bool.with_must(left, first: true)
+        else
+          BoolQuery.new(must: [left, right] of Query)
+        end
+      end
+
+      # At least one of the queries must match.
+      def |(other : Query) : Query
+        return self if match_all? || other.match_none?
+        return other if other.match_all? || match_none?
+        BoolQuery.new(should: alternatives + other.alternatives)
+      end
+
+      # The query must not match.
+      def ~ : Query
+        return Q.match_none if match_all?
+        return Q.match_all if match_none?
+        BoolQuery.new(must_not: [self] of Query)
+      end
+
+      # :nodoc:
+      def match_all? : Bool
+        @name == "match_all" && @params.empty?
+      end
+
+      # :nodoc:
+      def match_none? : Bool
+        @name == "match_none" && @params.empty?
+      end
+
+      # :nodoc:
+      # The clauses this query contributes to the `should` list of an `|`.
+      def alternatives : Array(Query)
+        [self] of Query
+      end
+    end
+
+    # A `bool` query. `params` holds options such as `boost`; a query with any of
+    # them is never merged into another one, so that they keep applying to it alone.
+    class BoolQuery < Query
+      # :nodoc:
+      getter must : Array(Query), should : Array(Query), filter : Array(Query), must_not : Array(Query)
+
+      def initialize(@must = [] of Query, @should = [] of Query, @filter = [] of Query,
+                     @must_not = [] of Query, @minimum_should_match : JSON::Any? = nil,
+                     params = {} of String => JSON::Any)
+        super("bool", params)
+      end
+
+      def to_json(json : JSON::Builder) : Nil
+        json.object do
+          json.field("bool") do
+            json.object do
+              {"must" => @must, "should" => @should, "filter" => @filter, "must_not" => @must_not}.each do |key, clauses|
+                json.field(key) { clauses.to_json(json) } unless clauses.empty?
+              end
+              if minimum = @minimum_should_match
+                json.field("minimum_should_match") { minimum.to_json(json) }
+              end
+              @params.each { |key, value| json.field(key) { value.to_json(json) } }
+            end
+          end
+        end
+      end
+
+      def ~ : Query
+        return Q.match_none if match_all?
+        # "Fewer than N of the should clauses" can only be said by negating the whole query.
+        return super unless mergeable? && required_should <= 1
+
+        negations = (@must + @filter).map { |q| (~q).as(Query) } + @must_not
+        negations << BoolQuery.new(must_not: @should) if required_should == 1
+        negations.size == 1 ? negations.first : BoolQuery.new(should: negations)
+      end
+
+      # :nodoc:
+      def match_all? : Bool
+        @params.empty? && {@must, @should, @filter, @must_not}.all?(&.empty?) &&
+          (@minimum_should_match.try(&.as_i64?) || 0) == 0
+      end
+
+      # :nodoc:
+      def match_none? : Bool
+        false
+      end
+
+      # :nodoc:
+      def alternatives : Array(Query)
+        should_only = @params.empty? && @minimum_should_match.nil? && !@should.empty? &&
+                      {@must, @filter, @must_not}.all?(&.empty?)
+        should_only ? @should : [self] of Query
+      end
+
+      # :nodoc:
+      # False when merging could change the meaning: extra options, or a
+      # `minimum_should_match` that is a percentage, negative or unreachable.
+      def mergeable? : Bool
+        return false unless @params.empty?
+        return true unless minimum = @minimum_should_match
+        count = minimum.as_i64?
+        !count.nil? && 0 <= count <= @should.size
+      end
+
+      # :nodoc:
+      # How many `should` clauses a document has to match (for mergeable queries).
+      def required_should : Int64
+        return 0_i64 if @should.empty?
+        count = @minimum_should_match.try(&.as_i64?) || 0_i64
+        @must.empty? && @filter.empty? && count < 1 ? 1_i64 : count
+      end
+
+      # :nodoc:
+      def with_must(clause : Query, first : Bool) : BoolQuery
+        # Adding a `must` would make required `should` clauses optional, so say how many are needed.
+        minimum = @minimum_should_match
+        minimum = JSON::Any.new(required_should) if !@should.empty? && @must.empty? && @filter.empty?
+        must = first ? [clause] of Query + @must : @must + [clause]
+        BoolQuery.new(must, @should, @filter, @must_not, minimum)
+      end
+
+      # :nodoc:
+      def merge(other : BoolQuery) : BoolQuery
+        must = @must + other.must
+        optional = [] of {Array(Query), Int64}
+        {self, other}.each do |query|
+          next if query.should.empty?
+          count = query.required_should
+          if count == query.should.size
+            must += query.should
+          else
+            optional << {query.should, count}
+          end
+        end
+
+        should = [] of Query
+        minimum = nil
+        if optional.size == 2 && optional.all? { |(_, count)| count == 0 }
+          should = optional[0][0] + optional[1][0]
+          minimum = JSON::Any.new(0_i64)
+        elsif !optional.empty?
+          # Only one list can stay at this level. A purely scoring list (count 0)
+          # must be that one, as nesting it would make it required.
+          optional.reverse! if optional.size == 2 && optional[1][1] == 0
+          should, count = optional[0]
+          minimum = JSON::Any.new(count)
+          if nested = optional[1]?
+            must += [BoolQuery.new(should: nested[0], minimum_should_match: JSON::Any.new(nested[1]))] of Query
+          end
+        end
+
+        BoolQuery.new(must, should, @filter + other.filter, @must_not + other.must_not, minimum)
+      end
+    end
+
+    # Query helpers. Extra named arguments are passed on as query options
+    # (`boost:`, `operator:`, ...); nil ones are left out.
+    module Q
+      extend self
+
+      def match_all(**options) : Query
+        Query.new("match_all", DSL.object(options))
+      end
+
+      def match_none(**options) : Query
+        Query.new("match_none", DSL.object(options))
+      end
+
+      def match(field, query, **options) : Query
+        field_query("match", field, "query", query, options)
+      end
+
+      def match_phrase(field, query, **options) : Query
+        field_query("match_phrase", field, "query", query, options)
+      end
+
+      def multi_match(query, fields : Array, **options) : Query
+        Query.new("multi_match", DSL.object(options).merge({"query" => DSL.json(query), "fields" => DSL.json(fields)}))
+      end
+
+      def term(field, value, **options) : Query
+        field_query("term", field, "value", value, options)
+      end
+
+      def terms(field, values : Enumerable, **options) : Query
+        Query.new("terms", DSL.object(options).merge({field.to_s => DSL.json(values.to_a)}))
+      end
+
+      # `Q.range("age", gte: 18, lt: 65)`
+      def range(field, **options) : Query
+        Query.new("range", {field.to_s => JSON::Any.new(DSL.object(options))})
+      end
+
+      def exists(field) : Query
+        Query.new("exists", {"field" => DSL.json(field.to_s)})
+      end
+
+      def prefix(field, value, **options) : Query
+        field_query("prefix", field, "value", value, options)
+      end
+
+      def wildcard(field, value, **options) : Query
+        field_query("wildcard", field, "value", value, options)
+      end
+
+      def ids(values : Enumerable, **options) : Query
+        Query.new("ids", DSL.object(options).merge({"values" => DSL.json(values.to_a)}))
+      end
+
+      # Each clause list takes one query or an Array of them.
+      def bool(*, must = nil, should = nil, filter = nil, must_not = nil, minimum_should_match = nil, **options) : BoolQuery
+        minimum = minimum_should_match.nil? ? nil : DSL.json(minimum_should_match)
+        BoolQuery.new(clauses(must), clauses(should), clauses(filter), clauses(must_not), minimum, DSL.object(options))
+      end
+
+      # `{type: {field: value}}`, or `{type: {field: {key: value, ...options}}}` with options.
+      # An object value is rejected: in the short form it would be read as the options.
+      private def field_query(type : String, field, key : String, value, options : NamedTuple) : Query
+        extra = DSL.object(options)
+        body = DSL.json(value)
+        raise ArgumentError.new("The value of a '#{type}' query must not be an object") if body.as_h?
+        body = JSON::Any.new({key => body}.merge(extra)) unless extra.empty?
+        Query.new(type, {field.to_s => body})
+      end
+
+      private def clauses(value : Nil) : Array(Query)
+        [] of Query
+      end
+
+      private def clauses(value : Query) : Array(Query)
+        [value] of Query
+      end
+
+      private def clauses(value : Array) : Array(Query)
+        list = [] of Query
+        value.each { |query| list << query }
+        list
+      end
+    end
+  end
+end
