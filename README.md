@@ -538,6 +538,45 @@ Sparse vector (ELSER) and script-score strategies are not included.
 
 Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
 
+## Multi search helper
+
+`Elasticsearch::Helpers::MSearch` collects single searches made by concurrent fibers and sends them
+as one `_msearch` request. `search(header, body)` blocks the calling fiber until its own response
+arrives, so call it from several fibers to get batches.
+
+```crystal
+msearch = Elasticsearch::Helpers::MSearch.new(client, index: "my_index", operations: 5,
+  flush_interval: 500.milliseconds, max_retries: 3)
+done = Channel(Nil).new
+
+["foo", "bar"].each do |title|
+  spawn do
+    response = msearch.search({} of String => String, {"query" => {"match" => {"title" => title}}})
+    puts response["hits"]["hits"]
+  rescue ex : Elasticsearch::ApiError
+    puts "search for #{title} failed: #{ex.status}"
+  ensure
+    done.send(nil)
+  end
+end
+
+2.times { done.receive }
+msearch.close
+```
+
+A batch is sent when `operations` searches (5) are waiting, `flush_interval` (500ms) after the
+oldest one arrived, or on `close`. A failed search raises `MSearchItemError` (an `ApiError`) for
+its caller only; if the whole request fails, every caller in the batch gets that error. The
+exception is a 4xx other than 401, 403 or 429 (such as 400 or 413) on a request holding several
+searches: each is then sent again on its own, so only the searches that still fail get an error. After
+`close`, `search` raises `MSearchClosedError`. Searches rejected with HTTP 429 are retried up to
+`max_retries` (0) times, with `initial_backoff` (2s) doubling up to `max_backoff` (600s). Batches
+are sent one at a time, so a backoff delays the searches queued behind it.
+
+A stalled request likewise blocks the searches behind it and `close`, so set a timeout, for example
+by passing `client.with_options(request_timeout: 30)` to the helper. Every search is sent with that
+client's credentials: with per-user API keys or run-as headers, use one helper per client.
+
 ## Iterating over all documents
 
 `Elasticsearch::Helpers.each_hit` yields every hit of a search, using a point in time (PIT)
