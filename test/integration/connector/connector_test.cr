@@ -23,10 +23,11 @@ describe "Connector" do
     end
   end
 
-  # The first write creates a hidden index and alias that the wipe keeps, and that
+  # The first write creates hidden indices and aliases that the wipe keeps, and that
   # other specs would see in `cat.indices` and `cat.aliases`.
   after_all do
     client.indices.delete({:index => ".elastic-connectors-v1", :ignore => 404})
+    client.indices.delete({:index => ".elastic-connectors-sync-jobs-v1", :ignore => 404})
   end
 
   it "creates, gets, lists, checks in, updates and deletes a connector" do
@@ -88,6 +89,61 @@ describe "Connector" do
 
     response = client.connector.delete({:connector_id => id}).as(JSON::Any)
     response["acknowledged"].as_bool.should be_true
+  end
+
+  it "posts, gets, lists, updates, cancels and deletes sync jobs" do
+    skip_unless_es(">= 8.12")
+    created << id
+    client.connector.put({:connector_id => id, :body => {"index_name" => index, "service_type" => "google_drive"}})
+
+    post = {:body => {"id" => id, "job_type" => "full", "trigger_method" => "on_demand"}}
+    job = client.connector.sync_job_post(post).as(JSON::Any)["id"].as_s
+    job_arguments = {:connector_sync_job_id => job}
+
+    response = client.connector.sync_job_get(job_arguments).as(JSON::Any)
+    response["status"].as_s.should eq "pending"
+    response["connector"]["id"].as_s.should eq id
+
+    response = client.connector.sync_job_list({
+      :connector_id => id, :status => "pending", :job_type => ["full", "incremental"], :from => 0, :size => 10,
+    }).as(JSON::Any)
+    response["results"].as_a.map(&.["id"].as_s).should eq [job]
+
+    response = client.connector.sync_job_check_in(job_arguments).as(JSON::Any)
+    response["result"].as_s.should eq "updated"
+
+    client.connector.sync_job_update_stats({:connector_sync_job_id => job, :body => {
+      "deleted_document_count" => 1, "indexed_document_count" => 2,
+      "indexed_document_volume" => 3, "total_document_count" => 4,
+    }})
+    response = client.connector.sync_job_get(job_arguments).as(JSON::Any)
+    response["indexed_document_count"].as_i.should eq 2
+    response["total_document_count"].as_i.should eq 4
+
+    client.connector.sync_job_cancel(job_arguments)
+    response = client.connector.sync_job_get(job_arguments).as(JSON::Any)
+    response["status"].as_s.should eq "canceled"
+
+    response = client.connector.sync_job_delete(job_arguments).as(JSON::Any)
+    response["acknowledged"].as_bool.should be_true
+    expect_raises(Elasticsearch::NotFoundError) { client.connector.sync_job_get(job_arguments) }
+  end
+
+  it "claims a sync job and sets its error" do
+    skip_unless_es(">= 8.15")
+    created << id
+    client.connector.put({:connector_id => id, :body => {"index_name" => index, "service_type" => "google_drive"}})
+    job = client.connector.sync_job_post({:body => {"id" => id}}).as(JSON::Any)["id"].as_s
+
+    client.connector.sync_job_claim({:connector_sync_job_id => job, :body => {"worker_hostname" => "es-crystal"}})
+    response = client.connector.sync_job_get({:connector_sync_job_id => job}).as(JSON::Any)
+    response["status"].as_s.should eq "in_progress"
+    response["worker_hostname"].as_s.should eq "es-crystal"
+
+    client.connector.sync_job_error({:connector_sync_job_id => job, :body => {"error" => "boom"}})
+    response = client.connector.sync_job_get({:connector_sync_job_id => job}).as(JSON::Any)
+    response["status"].as_s.should eq "error"
+    response["error"].as_s.should eq "boom"
   end
 
   it "creates connectors with generated ids" do

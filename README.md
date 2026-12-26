@@ -155,6 +155,8 @@ client.cluster.delete_component_template({:name => "logs-settings"}) # after the
 
 Supported namespaces: `cat`, `cluster`, `indices`, `ingest`, `nodes`, `snapshot`, `tasks` and `ilm` (index lifecycle management: `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `explain_lifecycle`, `remove_policy`, `retry`, `move_to_step`, `get_status`, `start`, `stop`, `migrate_to_data_tiers`).
 
+The `rollup` namespace (`put_job`, `get_jobs`, `delete_job`, `start_job`, `stop_job`, `get_rollup_caps`, `get_rollup_index_caps`, `rollup_search`) is **deprecated** since Elasticsearch 8.11 in favor of downsampling (`indices.downsample`). Use it to manage rollup jobs you already have; 8.15+ refuses to create jobs on clusters without existing rollup usage.
+
 ```
 client.ilm.put_lifecycle({:policy => "my_policy", :body => {"policy" => {"phases" => {"hot" => {"actions" => {} of String => String}}}}})
 client.ilm.explain_lifecycle({:index => "my_index"})
@@ -261,9 +263,27 @@ client.indices.create({:index => "semantic_index", :body => {"mappings" => {"pro
 client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {"field" => "content", "query" => "hello"}}}})
 ```
 
-Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental).
-`put` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
-Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
+`put_<service>` methods create an endpoint for one service; `task_type` is required and the body is sent as given:
+
+```
+client.inference.put_openai({:task_type => "text_embedding", :inference_id => "my-openai", :body => {
+  "service" => "openai",
+  "service_settings" => {"api_key" => ENV["OPENAI_API_KEY"], "model_id" => "text-embedding-3-small"}
+}})
+```
+
+The services are `ai21`, `alibabacloud`, `amazonbedrock`, `amazonsagemaker`, `anthropic`, `azureaistudio`, `azureopenai`, `cohere`, `contextualai`, `custom`, `deepseek`, `elasticsearch`, `elser`, `fireworksai`, `googleaistudio`, `googlevertexai`, `groq`, `hugging_face`, `jinaai`, `llama`, `mistral`, `nvidia`, `openai`, `openshift_ai`, `voyageai` and `watsonx`. Some exist only on newer 9.x releases.
+
+Available methods: `put`, `put_<service>`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental), `chat_completion` (9.6+), and `decision` and `document_extraction` (9.6+, experimental).
+`chat_completion` is the non-streaming API, named `non_streaming_chat_completion` in the 9.6 specification and elasticsearch-py 9.6.0.
+`put`, `put_<service>` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
+Streaming endpoints (`stream_completion`, streaming chat completion) are out of scope.
+
+```
+# Elasticsearch 9.6+, against a `chat_completion` endpoint you have created
+client.inference.chat_completion({:inference_id => "my-chat", :body => {"messages" => [{"role" => "user", "content" => "hello"}]}})
+```
+
 ### Trained model deployments (ELSER)
 
 Deployments need a trial or platinum license (or higher) and a machine learning node.
@@ -303,7 +323,20 @@ api_key = ENV["ES_API_KEY"] # placeholder, never hardcode a real key
 
 Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`). `create_api_key` accepts `:refresh`; `update_api_key` takes no query parameters. `invalidate_api_key` does not raise on failure: check `invalidated_api_keys` and `error_count` in the response.
 
-Connect over `https` when using these APIs, as `create_api_key` returns secrets (`api_key` and `encoded`); see [Connecting to a secured cluster](#connecting-to-a-secured-cluster).
+`grant_api_key` (`:body`, optional `:refresh`) creates a key on behalf of another user from that user's credentials, and `bulk_update_api_keys` (`:body`, Elasticsearch 8.5+) applies one update to several keys:
+
+```crystal
+granted = client.security.grant_api_key({:body => {
+  "grant_type" => "password",
+  "username"   => "jdoe",
+  "password"   => ENV["ES_USER_PASSWORD"],
+  "api_key"    => {"name" => "jdoe-key"},
+}}).as(JSON::Any)
+
+client.security.bulk_update_api_keys({:body => {"ids" => [granted["id"].as_s], "metadata" => {"team" => "search"}}})
+```
+
+Connect over `https` when using these APIs, as `create_api_key` and `grant_api_key` return secrets (`api_key` and `encoded`); see [Connecting to a secured cluster](#connecting-to-a-secured-cluster).
 
 ### Service account tokens
 
@@ -331,6 +364,22 @@ client.security.delete_service_token(account.merge({:name => "my-token"}))
 
 Also available: `get_service_accounts`, `get_service_credentials` and `clear_cached_service_tokens`; OAuth2 tokens with `get_token` and `invalidate_token`; and `create_cross_cluster_api_key` and `update_cross_cluster_api_key` (8.10+).
 
+### User-managed service accounts
+
+Elasticsearch 9.6+ lets you create service accounts in namespaces of your own (`elastic` is reserved). Create their tokens with `create_service_token`, as above.
+
+```crystal
+account = {:namespace => "my-app", :service => "worker"}
+# Replaces an existing account: omitted fields get their defaults, so `enabled` is true
+client.security.put_user_managed_service_account(account.merge({:body => {"roles" => ["logs-reader"]}}))
+client.security.get_service_accounts(account.merge({:with_profile_uid => "true"}))
+client.security.get_service_accounts({:type => "user_managed"}) # omitting :type lists built-in accounts only here
+# Rejected while the account has tokens, unless :force => "true", which leaves them behind
+client.security.delete_user_managed_service_account(account)
+```
+
+Both `put_user_managed_service_account` and `delete_user_managed_service_account` accept `:refresh` and need the `manage_security` privilege.
+
 ### Security roles, role mappings and privileges
 
 ```
@@ -342,9 +391,25 @@ client.security.get_user_privileges
 client.security.get_builtin_privileges
 client.security.delete_role_mapping({:name => "ops"})
 client.security.delete_role({:name => "logs-reader"})
+
+# Several roles at once, and paginated queries (bulk and query_role: 8.15+, query_user: 8.14+)
+client.security.bulk_put_role({:body => {"roles" => {"logs-reader" => {"cluster" => ["monitor"]}}}})
+client.security.query_role({:body => {"query" => {"prefix" => {"name" => "logs-"}}, "size" => 20}})
+client.security.query_user({:body => {"query" => {"term" => {"roles" => "logs-reader"}}}})
+client.security.bulk_delete_role({:body => {"names" => ["logs-reader"]}})
 ```
 
-The `put_*` and `delete_*` calls accept `:refresh`. `get_role` accepts `:include_implicit` (Elasticsearch 9.5+; older versions reject it).
+The `put_*`, `delete_*`, `bulk_put_role` and `bulk_delete_role` calls accept `:refresh`; `query_user` accepts `:with_profile_uid`. The bulk calls report roles that failed under `errors` in the response instead of raising. `get_role` accepts `:include_implicit` (Elasticsearch 9.5+; older versions reject it).
+
+### Security settings and stats
+
+```
+client.security.get_settings # keys "security", "security-profile" and "security-tokens"
+client.security.update_settings({:body => {"security" => {"index.auto_expand_replicas" => "0-all"}}})
+client.security.get_stats # per-node statistics, Elasticsearch 9.2+
+```
+
+Elasticsearch rejects settings for a security index that does not exist yet.
 
 ### Security native users
 
@@ -378,6 +443,36 @@ client.security.enable_user_profile({:uid => uid})
 ```
 
 `update_user_profile_data` accepts `:if_seq_no`, `:if_primary_term` and `:refresh`; `enable_user_profile` and `disable_user_profile` accept `:refresh`.
+
+### Security SAML and OpenID Connect
+
+For a web app other than Kibana that runs single sign-on through Elasticsearch. These need a configured SAML or OpenID Connect realm and a license that includes it (or a trial). Request bodies are passed through as given; the returned tokens, `state` and `nonce` are secrets.
+
+```
+# SAML: redirect the user to "redirect", then exchange the response posted back to your app
+prepared = client.security.saml_prepare_authentication({:body => {"realm" => "saml1"}}).as(JSON::Any)
+tokens = client.security.saml_authenticate({:body => {"content" => saml_response, "ids" => [prepared["id"].as_s]}}).as(JSON::Any)
+client.security.saml_logout({:body => {"token" => tokens["access_token"].as_s, "refresh_token" => tokens["refresh_token"].as_s}})
+client.security.saml_invalidate({:body => {"query_string" => logout_request_query, "realm" => "saml1"}})
+client.security.saml_complete_logout({:body => {"realm" => "saml1", "ids" => [logout_id], "query_string" => logout_response_query}})
+client.security.saml_service_provider_metadata({:realm_name => "saml1"})
+
+# OpenID Connect: keep "state" and "nonce" in the user's session
+prepared = client.security.oidc_prepare_authentication({:body => {"realm" => "oidc1"}}).as(JSON::Any)
+tokens = client.security.oidc_authenticate({:body => {"realm" => "oidc1", "redirect_uri" => callback_url, "state" => prepared["state"].as_s, "nonce" => prepared["nonce"].as_s}}).as(JSON::Any)
+client.security.oidc_logout({:body => {"token" => tokens["access_token"].as_s}})
+```
+
+### Security enrollment, PKI delegation and API key cloning
+
+```
+client.security.enroll_node   # cluster with auto-configured security
+client.security.enroll_kibana # meant for internal use by Kibana
+client.security.delegate_pki({:body => {"x509_certificate_chain" => [certificate_base64_der]}}) # PKI realm with delegation
+client.security.clone_api_key({:body => {"api_key" => ENV["ES_API_KEY"], "name" => "copy"}}) # 9.4+, experimental
+```
+
+These responses hold private keys or credentials, so connect over `https` and never log them. `clone_api_key` accepts `:refresh`.
 
 For more example see under the `test` folder
 
@@ -452,18 +547,74 @@ search.to_h    # Hash(String, JSON::Any)
 search.to_json # the request body as a String
 ```
 
-- Queries: `match_all`, `match_none`, `match`, `match_phrase`, `multi_match`, `term`, `terms`, `range`, `exists`,
-  `prefix`, `wildcard`, `ids` and `bool` (`must`, `should`, `filter`, `must_not`). Extra named arguments become
-  query options, such as `boost:` or `operator:`.
-- Aggregations: `terms`, `date_histogram`, `avg`, `sum`, `min`, `max`, nested with `aggs(name, aggregation)`.
+`filter` and `filters` take `Q` queries, `composite` takes named sources, and pipeline aggregations take the
+`buckets_path` first:
+
+```crystal
+per_year = A.histogram("year", interval: 1)
+  .aggs("sales", A.sum("price"))
+  .aggs("running_total", A.cumulative_sum("sales"))
+
+Elasticsearch::DSL::Search.new.size(0)
+  .aggs("per_year", per_year)
+  .aggs("best_year", A.max_bucket("per_year>sales"))
+  .aggs("by_status", A.filters({draft: Q.term("status", "draft")}, other_bucket_key: "rest"))
+  .aggs("pages", A.composite([{genre: A.terms("genre")}], size: 100))
+```
+
+- Queries (extra named arguments become query options, such as `boost:` or `operator:`):
+  - General: `match_all`, `match_none`, `ids`, `raw(type, params)`
+  - Compound: `bool` (`must`, `should`, `filter`, `must_not`), `constant_score(filter)`, `dis_max(queries)`,
+    `boosting(positive:, negative:, negative_boost:)`, `function_score(query, functions:)`,
+    `script_score(query, script:)`
+  - Joining: `nested(path, query)`, `has_child(type, query)`, `has_parent(parent_type, query)`
+  - Full text: `match`, `match_phrase`, `match_phrase_prefix`, `match_bool_prefix`, `multi_match`, `query_string`,
+    `simple_query_string`
+  - Term level: `term`, `terms`, `range`, `exists`, `prefix`, `wildcard`, `fuzzy`, `regexp`
+  - Vector and semantic: `knn(field, query_vector)` (8.12+), `semantic(field, query)` and
+    `sparse_vector(field, inference_id:, query:)` (both 8.15+)
+  - Geo: `geo_distance(field, location, distance:)`, `geo_bounding_box(field, box)`
+- `raw` builds any other query type, and combines with `&`, `|` and `~` like the rest:
+  `Q.raw("kql", {query: "title: crystal"})`.
+- Aggregations, nested with `aggs(name, aggregation)`; extra named arguments become options:
+  - Metrics: `avg`, `sum`, `min`, `max`, `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`,
+    `top_hits`.
+  - Buckets: `terms`, `significant_terms`, `date_histogram`, `histogram`, `range`, `date_range`, `missing`,
+    `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`.
+  - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `derivative`, `cumulative_sum`,
+    `bucket_script`, `bucket_selector`, `bucket_sort`.
+  - Any other type: `raw(type, params)`.
 - `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
   elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
   match, or what its `boost` applies to.
 - Calling `query`, `filter` or `exclude` again ANDs with what is there; `sort` replaces the earlier sort.
 - Objects are immutable: every method returns a new one, so a base search can be shared and reused.
-- Field names and values are JSON encoded, never spliced into the query. `match`, `match_phrase`, `term`,
-  `prefix` and `wildcard` raise `ArgumentError` for an object value, which would be read as query options. Some queries, such as `wildcard`,
+- Field names and values are JSON encoded, never spliced into the query. `match`, `match_phrase`,
+  `match_phrase_prefix`, `match_bool_prefix`, `term`, `prefix`, `wildcard`, `fuzzy` and `regexp` raise `ArgumentError` for an object value, which would be read as query options. Some queries, such as `wildcard`,
   still give characters like `*` and `?` in the value their usual meaning.
+
+`highlight` marks the matches, and `search_after` reads the next page, starting after the `sort` values of the last
+hit. Sort on something unique, or use a point in time, so that no hit is skipped or repeated:
+
+```crystal
+search = Elasticsearch::DSL::Search.new
+  .query(Q.match("title", "crystal"))
+  .highlight("title", pre_tags: ["<b>"], post_tags: ["</b>"])
+  .sort("-year", "isbn") # isbn: a unique keyword field
+  .size(10)
+
+hits = client.search({:index => "books", :body => search}).as(JSON::Any)["hits"]["hits"].as_a
+hits.each { |hit| puts hit["highlight"]["title"] }
+
+unless hits.empty?
+  next_page = client.search({:index => "books", :body => search.search_after(hits.last["sort"])})
+end
+```
+
+`Search` also has `post_filter`, `collapse`, `rescore`, `track_total_hits`, `min_score`, `fields`, `script_fields`,
+`runtime_mappings`, `suggest`, `retriever` (Elasticsearch 8.14+) and `extra` for any other body field. Combinations
+are not checked by the client: the server rejects `retriever` together with `query` (so also `filter` and
+`exclude`), `knn`, `search_after`, `sort` or `rescore`, and accepts it with `min_score`.
 
 Approximate kNN search (Elasticsearch 8.4+) can be combined with a query:
 
@@ -537,6 +688,45 @@ Sparse vector (ELSER) and script-score strategies are not included.
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
 
 Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
+
+## Multi search helper
+
+`Elasticsearch::Helpers::MSearch` collects single searches made by concurrent fibers and sends them
+as one `_msearch` request. `search(header, body)` blocks the calling fiber until its own response
+arrives, so call it from several fibers to get batches.
+
+```crystal
+msearch = Elasticsearch::Helpers::MSearch.new(client, index: "my_index", operations: 5,
+  flush_interval: 500.milliseconds, max_retries: 3)
+done = Channel(Nil).new
+
+["foo", "bar"].each do |title|
+  spawn do
+    response = msearch.search({} of String => String, {"query" => {"match" => {"title" => title}}})
+    puts response["hits"]["hits"]
+  rescue ex : Elasticsearch::ApiError
+    puts "search for #{title} failed: #{ex.status}"
+  ensure
+    done.send(nil)
+  end
+end
+
+2.times { done.receive }
+msearch.close
+```
+
+A batch is sent when `operations` searches (5) are waiting, `flush_interval` (500ms) after the
+oldest one arrived, or on `close`. A failed search raises `MSearchItemError` (an `ApiError`) for
+its caller only; if the whole request fails, every caller in the batch gets that error. The
+exception is a 4xx other than 401, 403 or 429 (such as 400 or 413) on a request holding several
+searches: each is then sent again on its own, so only the searches that still fail get an error. After
+`close`, `search` raises `MSearchClosedError`. Searches rejected with HTTP 429 are retried up to
+`max_retries` (0) times, with `initial_backoff` (2s) doubling up to `max_backoff` (600s). Batches
+are sent one at a time, so a backoff delays the searches queued behind it.
+
+A stalled request likewise blocks the searches behind it and `close`, so set a timeout, for example
+by passing `client.with_options(request_timeout: 30)` to the helper. Every search is sent with that
+client's credentials: with per-user API keys or run-as headers, use one helper per client.
 
 ## Iterating over all documents
 
@@ -739,14 +929,30 @@ client.connector.update_name({:connector_id => "my-connector", :body => {"name" 
 client.connector.delete({:connector_id => "my-connector", :delete_sync_jobs => true})
 ```
 
+Sync jobs: `sync_job_post`, `sync_job_get`, `sync_job_list`, `sync_job_cancel` and `sync_job_delete` (beta), and
+`sync_job_check_in`, `sync_job_claim` (8.15+), `sync_job_error` and `sync_job_update_stats` (experimental, meant for
+connector services). A connector needs `index_name` and `service_type` before a job can be posted for it.
+
+```
+job = client.connector.sync_job_post({:body => {"id" => "my-connector", "job_type" => "full"}}).as(JSON::Any)
+client.connector.sync_job_get({:connector_sync_job_id => job["id"].as_s})
+client.connector.sync_job_list({:connector_id => "my-connector", :status => "pending"})
+client.connector.sync_job_cancel({:connector_sync_job_id => job["id"].as_s})
+client.connector.sync_job_delete({:connector_sync_job_id => job["id"].as_s})
+```
+
 ### Synonym sets
 
-`client.synonyms` (Elasticsearch 8.10+) has `put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets`.
+`client.synonyms` (Elasticsearch 8.10+) has `put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets`,
+and `put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules.
 `put_synonym` replaces the whole set unless `:append` is `true` (9.5+).
+To use a set, name it as `synonyms_set` in a `synonym_graph` token filter, with `updateable: true`, in a search analyzer.
 
 ```
 client.synonyms.put_synonym({:id => "my-set", :body => {"synonyms_set" => [{"id" => "tv", "synonyms" => "tv, television"}]}})
 client.synonyms.get_synonym({:id => "my-set", :size => 100})
+client.synonyms.put_synonym_rule({:set_id => "my-set", :rule_id => "pc", :body => {"synonyms" => "pc, computer"}})
+client.synonyms.delete_synonym_rule({:set_id => "my-set", :rule_id => "pc"})
 ```
 
 ### Encryption (experimental, destructive)
@@ -864,6 +1070,24 @@ client.snapshot.cleanup_repository({:repository => "backups"})
 client.snapshot.repository_analyze({:repository => "backups", :blob_count => 10, :max_blob_size => "1mb", :timeout => "120s"})
 # Elasticsearch 9.x only (technical preview)
 client.snapshot.repository_verify_integrity({:repository => "backups"})
+```
+
+### Snapshot lifecycle management
+
+`client.slm` has `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `execute_lifecycle`,
+`execute_retention`, `get_stats`, `get_status`, `start` and `stop`.
+
+```
+# the location must be under a directory listed in the cluster's path.repo setting
+client.snapshot.create_repository({:repository => "backups", :body => {"type" => "fs", "settings" => {"location" => "/tmp/backups"}}})
+client.slm.put_lifecycle({:policy_id => "nightly", :body => {
+  "schedule"   => "0 30 1 * * ?",
+  "name"       => "<nightly-{now/d}>",
+  "repository" => "backups",
+  "retention"  => {"expire_after" => "30d"},
+}})
+client.slm.execute_lifecycle({:policy_id => "nightly"}) # take a snapshot now
+client.slm.execute_retention                            # delete expired snapshots now
 ```
 
 ### Searchable snapshots
@@ -1368,9 +1592,9 @@ client = Elasticsearch::API::Client.new({
 ```
 
 - Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
-- A timeout raises `IO::TimeoutError` (it is not retried).
+- A timeout raises `Elasticsearch::ConnectionTimeout`. It is not retried unless `:retry_on_timeout` is set, see [Retries](#retries).
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
-- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
+- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
 ## Multiple nodes
@@ -1390,8 +1614,35 @@ client = Elasticsearch::API::Client.new({
 - Requests rotate round-robin over the live nodes, starting at a random one. `:pool_size` is per node.
 - A node that fails with a connection error or a timeout (including a per-request `:request_timeout`) is skipped for `factor * 2 ** (failures - 1)` seconds, at most the maximum, then tried again. A response resets its failure count. An HTTP error status does not mark a node dead.
 - When every node is dead, the one due back soonest is used.
-- The failed request itself is not retried on another node; its error is raised.
+- A failed request is retried on the next node, see [Retries](#retries).
 - Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
+
+## Retries
+
+A failed request is retried on the next node, immediately and up to 3 times by default. With one node, it is retried on that node.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts            => ["http://es1:9200", "http://es2:9200"],
+  :max_retries      => 3,                    # default; 0 disables retries
+  :retry_on_status  => [429, 502, 503, 504], # default
+  :retry_on_timeout => false,                # default
+})
+```
+
+- GET, HEAD, PUT and DELETE are retried after a connection error or a status in `:retry_on_status`.
+- POST is retried only when the connection could not be opened, so the request was never sent. It is not retried on an error status, nor after a connection lost while waiting for the answer. This is stricter than `elastic-transport-python`, which retries every method.
+- Timeouts, including connect timeouts, are retried only with `:retry_on_timeout => true`. POST is then retried after a connect timeout, never after a read or write timeout. Each attempt has its own timeouts, so a call can take several times as long.
+- **Crystal 1.7 to 1.20:** `HTTP::Client` itself sends a request a second time when the connection fails after it was opened, including on a read timeout, and for POST too (so `bulk` can be applied twice). This is inside one attempt and can add to the number of sends above. Crystal 1.0 to 1.6 and 1.21 or later are kept from doing this.
+- A status listed in `:ignore` is not retried. The block form of `perform_request` never retries once it has called the block.
+- When the retries run out, the error of the last attempt is raised (`ConnectionError`, `ConnectionTimeout` or an `ApiError` subclass). Logs and `:instrumentation` hooks report one request, with the final outcome.
+
+A request that must not run twice can opt out with `retry: false`. It is then treated like a POST: retried only when it was never sent, and not resent on a stale connection, on any Crystal version. The actions that trigger work with a PUT do this already: `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token`.
+
+```crystal
+client.perform_request("PUT", "_watcher/watch/my_watch/_execute", retry: false)
+```
+- Invalid values raise `ArgumentError`.
 
 ## Compression
 
