@@ -261,9 +261,20 @@ client.indices.create({:index => "semantic_index", :body => {"mappings" => {"pro
 client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {"field" => "content", "query" => "hello"}}}})
 ```
 
-Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental).
-`put` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
-Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
+`put_<service>` methods create an endpoint for one service; `task_type` is required and the body is sent as given:
+
+```
+client.inference.put_openai({:task_type => "text_embedding", :inference_id => "my-openai", :body => {
+  "service" => "openai",
+  "service_settings" => {"api_key" => ENV["OPENAI_API_KEY"], "model_id" => "text-embedding-3-small"}
+}})
+```
+
+The services are `ai21`, `alibabacloud`, `amazonbedrock`, `amazonsagemaker`, `anthropic`, `azureaistudio`, `azureopenai`, `cohere`, `contextualai`, `custom`, `deepseek`, `elasticsearch`, `elser`, `fireworksai`, `googleaistudio`, `googlevertexai`, `groq`, `hugging_face`, `jinaai`, `llama`, `mistral`, `nvidia`, `openai`, `openshift_ai`, `voyageai` and `watsonx`. Some exist only on newer 9.x releases.
+
+Available methods: `put`, `put_<service>`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental).
+`put`, `put_<service>` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
+Streaming endpoints (`stream_completion`, `chat_completion`) are out of scope.
 ### Trained model deployments (ELSER)
 
 Deployments need a trial or platinum license (or higher) and a machine learning node.

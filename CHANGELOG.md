@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- One `inference.put_<service>` method per inference service in the Elasticsearch 9.6 specification (`put_openai`, `put_elasticsearch`, `put_cohere` and 23 more). `task_type`, `inference_id` and `body` are required. Some services exist only on newer 9.x releases. (#184)
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).

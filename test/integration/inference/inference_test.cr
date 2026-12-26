@@ -55,6 +55,14 @@ module Elasticsearch
           pending "Gets the region policy (needs Elasticsearch 9.5+)" { }
         end
 
+        # A real service endpoint needs provider credentials, so send empty settings and only
+        # check that the route exists (an unknown route has a String `error`).
+        it "Rejects a service endpoint without settings" do
+          body = {"service" => "openai", "service_settings" => {} of String => String}
+          result = subject.inference.put_openai({:task_type => "text_embedding", :inference_id => "crystal-put-openai", :body => body, :ignore => [400, 403]}).as(JSON::Any)
+          result["error"]["type"].as_s.should_not be_empty
+        end
+
         it "Requires inference_id" do
           expect_raises(ArgumentError) { subject.inference.put({:timeout => "1s", :body => {"service" => "elser"}}) }
           expect_raises(ArgumentError) { subject.inference.rerank({:timeout => "1s", :body => {"input" => "a"}}) }
