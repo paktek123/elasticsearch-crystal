@@ -219,13 +219,56 @@ module Elasticsearch
       property status : Int32?
     end
 
+    # :nodoc:
+    # Picks the type of each `msearch` item by the presence of an `error` key.
+    # Don't replace this with the stdlib union parser: its parse errors quote the
+    # whole item, search hits included.
+    struct MsearchItems(T)
+      getter items : Array(SearchResponse(T) | MsearchError)
+
+      def initialize(@items : Array(SearchResponse(T) | MsearchError))
+      end
+
+      def self.new(pull : JSON::PullParser)
+        items = [] of SearchResponse(T) | MsearchError
+        pull.read_array do
+          raw = pull.read_raw
+          items << (error?(raw) ? MsearchError.from_json(raw) : SearchResponse(T).from_json(raw))
+        end
+        new(items)
+      end
+
+      def to_json(json : JSON::Builder)
+        @items.to_json(json)
+      end
+
+      private def self.error?(raw : String) : Bool
+        pull = JSON::PullParser.new(raw)
+        return false unless pull.kind.begin_object?
+        pull.read_object do |key|
+          return true if key == "error"
+          pull.skip
+        end
+        false
+      end
+    end
+
     struct MsearchResponse(T)
       include JSON::Serializable
       include JSON::Serializable::Unmapped
 
       property took : Int64
+      @[JSON::Field(key: "responses")]
+      @items : MsearchItems(T)
+
       # One item per search, in request order.
-      property responses : Array(SearchResponse(T) | MsearchError)
+      def responses : Array(SearchResponse(T) | MsearchError)
+        @items.items
+      end
+
+      def responses=(responses : Array(SearchResponse(T) | MsearchError))
+        @items = MsearchItems(T).new(responses)
+      end
     end
 
     struct FieldCapability

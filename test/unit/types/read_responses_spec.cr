@@ -77,6 +77,25 @@ describe "Elasticsearch::Types msearch, scroll, field_caps and esql responses" d
     end
   end
 
+  it "msearch_as names the bad field without quoting the response" do
+    body = %({"took":1,"responses":[{"took":1,"timed_out":false,#{TypedReadResponsesSpec::SHARDS},
+      "hits":{"hits":[{"_index":"books","_id":"1","_source":{"title":"other-hit-content"}},
+        {"_index":"books","_id":"2","_source":{"title":5}}]},"status":200}]})
+    client = TypedReadResponsesSpec.client(body)
+    error = expect_raises(JSON::ParseException) do
+      client.msearch_as(TypedReadResponsesSpec::Book, {:body => searches})
+    end
+    message = error.message.not_nil!
+    message.should contain "TypedReadResponsesSpec::Book#title"
+    message.should_not contain "other-hit-content"
+  end
+
+  it "msearch_as round-trips its items through to_json" do
+    r = TypedReadResponsesSpec.client(TypedReadResponsesSpec::MSEARCH_8).msearch_as(TypedReadResponsesSpec::Book, {:body => searches})
+    copy = Elasticsearch::Types::MsearchResponse(TypedReadResponsesSpec::Book).from_json(r.to_json)
+    copy.responses.map(&.class).should eq r.responses.map(&.class)
+  end
+
   it "scroll_as parses a page and its scroll id (8.19 and 9.6)" do
     client = TypedReadResponsesSpec.client(TypedReadResponsesSpec::SCROLL_8)
     r = client.scroll_as(TypedReadResponsesSpec::Book, {:scroll_id => "fake", :scroll => "1m"})
