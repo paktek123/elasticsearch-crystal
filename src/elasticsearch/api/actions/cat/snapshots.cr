@@ -2,7 +2,7 @@ module Elasticsearch
   module API
     module Cat
       module Actions
-        # Shows all snapshots that belong to a specific repository
+        # Shows the snapshots of one repository, or of all repositories
         #
         # @example Return snapshots for 'my_repository'
         #
@@ -12,6 +12,7 @@ module Elasticsearch
         #
         #     client.cat.snapshots repository: 'my_repository', h: 'id,status,start_epoch'
         #
+        # @option arguments [String] :repository Snapshot repository (optional)
         # @option arguments [Time] :master_timeout Explicit operation timeout for connection to master node
         # @option arguments [List] :h Comma-separated list of column names to display
         # @option arguments [Boolean] :help Return help information
@@ -24,10 +25,6 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cat-snapshots.html
         #
         def snapshots(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:repository)
-            raise ArgumentError.new("Required argument 'repository' missing")
-          end
-
           valid_params = [
             :master_timeout,
             :h,
