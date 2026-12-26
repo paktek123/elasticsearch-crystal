@@ -69,6 +69,27 @@ describe "Connector" do
     end
   end
 
+  it "updates the name, index name and scheduling of a connector" do
+    skip_unless_es(">= 8.13")
+    created << id
+    client.connector.put({:connector_id => id, :body => {"index_name" => index, "name" => "es-crystal"}})
+
+    client.connector.update_name({:connector_id => id, :body => {"name" => "renamed", "description" => "updated"}})
+    client.connector.update_index_name({:connector_id => id, :body => {"index_name" => "#{index}-renamed"}})
+    schedule = {"enabled" => true, "interval" => "0 0 0 * * ?"}
+    client.connector.update_scheduling({:connector_id => id, :body => {"scheduling" => {"full" => schedule}}})
+
+    response = client.connector.get({:connector_id => id}).as(JSON::Any)
+    response["name"].as_s.should eq "renamed"
+    response["description"].as_s.should eq "updated"
+    response["index_name"].as_s.should eq "#{index}-renamed"
+    response["scheduling"]["full"]["enabled"].as_bool.should be_true
+    response["scheduling"]["full"]["interval"].as_s.should eq "0 0 0 * * ?"
+
+    response = client.connector.delete({:connector_id => id}).as(JSON::Any)
+    response["acknowledged"].as_bool.should be_true
+  end
+
   it "creates connectors with generated ids" do
     skip_unless_es(">= 8.12")
     posted = client.connector.post.as(JSON::Any)["id"].as_s

@@ -8,6 +8,21 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'connector_id' missing") if value.blank?
           Utils.__path_segment(value, "connector_id")
         end
+
+        # PUT one of the `update_*` endpoints that requires a body
+        private def connector_put_body(arguments, suffix : String)
+          if arguments[:body]?.nil?
+            raise ArgumentError.new("Required argument 'body' missing")
+          end
+          connector_put_field(arguments, suffix)
+        end
+
+        private def connector_put_field(arguments, suffix : String)
+          path = "_connector/#{connector_id(arguments)}/#{suffix}"
+          params = Utils.__validate_and_extract_params arguments.reject(:connector_id), [] of Symbol
+
+          perform_request("PUT", path, params, arguments[:body]?).body
+        end
       end
 
       # Client for the "connector" namespace (includes the {Connector::Actions} methods).

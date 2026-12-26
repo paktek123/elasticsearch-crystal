@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `connector.update_api_key_id`, `update_configuration`, `update_filtering`, `update_index_name`, `update_name`, `update_native`, `update_pipeline`, `update_scheduling` and `update_service_type` (beta), and `update_active_filtering`, `update_error`, `update_features`, `update_filtering_validation` and `update_status` (experimental). Minimum versions range from Elasticsearch 8.12 to 8.15; see each method. ([#159](https://github.com/paktek123/elasticsearch-crystal/issues/159))
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
