@@ -6,6 +6,8 @@
 
 Elasticsearch Library for Crystal Lang. Heavily inspired by Ruby Elasticsearch Library.
 
+API reference: https://paktek123.github.io/elasticsearch-crystal/
+
 ## Installation
 
 ```
@@ -358,6 +360,25 @@ client.security.delete_user({:username => "jdoe"})
 
 `change_password` without `:username` changes the password of the authenticated user. `put_user`, `delete_user` and `change_password` accept `:refresh`. The specification also lists it for `enable_user` and `disable_user`, but Elasticsearch rejects it there with a 400 error, so leave it out. `get_user` accepts `:with_profile_uid` (Elasticsearch 8.5+).
 
+### Security user profiles
+
+Elasticsearch 8.2+ and 9.x. Elastic designed these APIs for Kibana and its own solutions, and may change or remove them. Before Elasticsearch 9.4, `suggest_user_profiles` and `has_privileges_user_profile` need a Standard or higher (or trial) license.
+
+```
+# :password is the password of the user being activated, so use https
+profile = client.security.activate_user_profile({:body => {"grant_type" => "password", "username" => "jdoe", "password" => ENV["ES_USER_PASSWORD"]}}).as(JSON::Any)
+uid = profile["uid"].as_s
+
+client.security.get_user_profile({:uid => uid, :data => "*"}) # :uid may be an Array
+client.security.update_user_profile_data({:uid => uid, :body => {"labels" => {"team" => "search"}, "data" => {"theme" => "dark"}}})
+client.security.suggest_user_profiles({:body => {"name" => "jdoe"}})
+client.security.has_privileges_user_profile({:body => {"uids" => [uid], "privileges" => {"cluster" => ["monitor"]}}}) # 8.3+
+client.security.disable_user_profile({:uid => uid})
+client.security.enable_user_profile({:uid => uid})
+```
+
+`update_user_profile_data` accepts `:if_seq_no`, `:if_primary_term` and `:refresh`; `enable_user_profile` and `disable_user_profile` accept `:refresh`.
+
 For more example see under the `test` folder
 
 ## Vector search
@@ -406,6 +427,51 @@ client.search({:index => "vectors", :body => {
 }})
 ```
 
+## Query DSL
+
+`Elasticsearch::DSL` builds search bodies in code (Elasticsearch 8.19 and 9.x). `Q` makes queries, `A` makes
+aggregations and `Search` puts them together; pass it as the `:body` of `client.search`.
+
+```crystal
+alias Q = Elasticsearch::DSL::Q
+alias A = Elasticsearch::DSL::A
+
+search = Elasticsearch::DSL::Search.new
+  .query(Q.match("title", "crystal") | Q.match_phrase("summary", "type safety"))
+  .filter(Q.term("genre", "tech") & Q.range("year", gte: 2020))
+  .exclude(Q.term("status", "draft"))
+  .sort("-year", "_score")
+  .source(["title", "year"])
+  .from(0).size(10)
+  .aggs("genres", A.terms("genre", size: 5).aggs("avg_price", A.avg("price")))
+  .aggs("per_month", A.date_histogram("published_at", calendar_interval: "month"))
+
+response = client.search({:index => "books", :body => search}).as(JSON::Any)
+
+search.to_h    # Hash(String, JSON::Any)
+search.to_json # the request body as a String
+```
+
+- Queries: `match_all`, `match_none`, `match`, `match_phrase`, `multi_match`, `term`, `terms`, `range`, `exists`,
+  `prefix`, `wildcard`, `ids` and `bool` (`must`, `should`, `filter`, `must_not`). Extra named arguments become
+  query options, such as `boost:` or `operator:`.
+- Aggregations: `terms`, `date_histogram`, `avg`, `sum`, `min`, `max`, nested with `aggs(name, aggregation)`.
+- `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
+  elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
+  match, or what its `boost` applies to.
+- Calling `query`, `filter` or `exclude` again ANDs with what is there; `sort` replaces the earlier sort.
+- Objects are immutable: every method returns a new one, so a base search can be shared and reused.
+- Field names and values are JSON encoded, never spliced into the query. `match`, `match_phrase`, `term`,
+  `prefix` and `wildcard` raise `ArgumentError` for an object value, which would be read as query options. Some queries, such as `wildcard`,
+  still give characters like `*` and `?` in the value their usual meaning.
+
+Approximate kNN search (Elasticsearch 8.4+) can be combined with a query:
+
+```crystal
+search = Elasticsearch::DSL::Search.new
+  .knn("embedding", [0.1, 0.2, 0.3], k: 10, num_candidates: 100, filter: Q.term("genre", "tech"))
+```
+
 ## Bulk helper
 
 `Elasticsearch::Helpers::BulkIndexer` builds the NDJSON `_bulk` body, sends it in chunks and inspects per-item results.
@@ -419,7 +485,58 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", ref
 result = indexer.run(actions) # => BulkResult(success_count, errors)
 ```
 
-Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`. Actions are processed sequentially; there are no parallel workers.
+Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`.
+
+Chunks are sent one at a time by default. Pass `concurrency` to have up to that many `_bulk` requests in flight:
+
+```crystal
+indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", concurrency: 4)
+```
+
+- When all are busy, reading more actions waits, so memory is bounded by about `concurrency` chunks plus the one being filled.
+- Above 1, chunk order is not guaranteed: actions on the same document may be applied out of order. Keep the default if their order matters.
+- Every item is counted once, and 429 retries and backoff apply to each chunk on its own. `result.errors` is in the order in which chunks finish.
+- After a failure that raises (a failed item with `raise_on_error`, a `BulkRequestError` or a connection error), no new chunks are sent; those in flight finish, including their retries, then the first failure is raised to the caller.
+- Each request uses one pooled connection, so keep the client's `:pool_size` (default 10, per node) at least `concurrency`, plus what other fibers need from the same client. Otherwise requests wait for a free connection.
+
+## Vector store helper
+
+`Elasticsearch::Helpers::VectorStore` stores texts with metadata in one index and searches them, with a pluggable retrieval strategy.
+
+```crystal
+# Wrap your embedding model. This toy one only shows the interface.
+class MyEmbeddings
+  include Elasticsearch::Helpers::EmbeddingService
+
+  def embed_documents(texts : Array(String)) : Array(Array(Float64))
+    texts.map { |text| embed_query(text) }
+  end
+
+  def embed_query(text : String) : Array(Float64)
+    [text.size.to_f, 1.0, 0.5]
+  end
+end
+
+store = Elasticsearch::Helpers::VectorStore.new(client, index: "docs",
+  strategy: Elasticsearch::Helpers::DenseVectorStrategy.new,
+  embedding_service: MyEmbeddings.new)
+
+ids = store.add_texts(["a red fox", "a blue car"], metadata: [{"kind" => "animal"}, {"kind" => "vehicle"}])
+hits = store.search("fox", k: 3, filter: {"term" => {"metadata.kind.keyword" => "animal"}})
+hits.each { |hit| puts hit["_source"]["text_field"] }
+store.delete(ids)
+```
+
+Strategies:
+
+- `DenseVectorStrategy.new(similarity: "cosine", num_candidates: nil, hybrid: false, rank_constant: nil, rank_window_size: nil)`: approximate kNN. `hybrid: true` adds a BM25 match and fuses both with the `rrf` retriever (Elasticsearch 8.16+). RRF needs a paid or trial license; on a basic license the search raises `Elasticsearch::ApiError`.
+- `BM25Strategy.new(k1: nil, b: nil)`: full-text search, no embedding service needed. Leave `k1` and `b` nil where custom similarities are not allowed.
+
+Sparse vector (ELSER) and script-score strategies are not included.
+
+`add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
+
+Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
 
 ## Iterating over all documents
 
@@ -506,7 +623,20 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling` (intended for Elastic Cloud/ECK), `cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+
+### Dangling indices and cluster resolution
+
+`client.dangling_indices` lists index data that is on disk but missing from the cluster state, and imports or deletes it.
+Import and delete raise `ArgumentError` unless `:accept_data_loss` is exactly `true`.
+`client.indices.resolve_cluster` (8.13+) shows which clusters a cross-cluster index expression would hit.
+
+```crystal
+client.dangling_indices.list_dangling_indices
+client.dangling_indices.import_dangling_index({:index_uuid => "zmM4e0JtBkeUjiHD-MihPQ", :accept_data_loss => true})
+client.dangling_indices.delete_dangling_index({:index_uuid => "zmM4e0JtBkeUjiHD-MihPQ", :accept_data_loss => true})
+client.indices.resolve_cluster({:name => "my-index-*,*:my-index-*"})
+```
 
 ### Autoscaling
 
@@ -517,6 +647,20 @@ Besides the top-level document and search actions, the following namespaces are 
 ```
 client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})
 client.autoscaling.get_autoscaling_capacity
+```
+
+### Fleet
+
+`client.fleet` has `global_checkpoints` (Elasticsearch 7.13+), and `search` and `msearch` (7.16+, experimental).
+Each takes a single index (optional for `msearch`). `search` and `msearch` can wait until checkpoints, one per
+shard, are visible for search: `search` takes `:wait_for_checkpoints`, while `msearch` takes
+`wait_for_checkpoints` in the header of each search.
+
+```
+response = client.fleet.global_checkpoints({:index => "my-index"}).as(JSON::Any)
+checkpoints = response["global_checkpoints"].as_a.map(&.as_i64)
+client.fleet.search({:index => "my-index", :wait_for_checkpoints => checkpoints})
+client.fleet.msearch({:index => "my-index", :body => [{"wait_for_checkpoints" => checkpoints}, {"size" => 1}]})
 ```
 
 ### Graph and text structure
@@ -542,6 +686,50 @@ and `put_node` does not stop the node.
 client.shutdown.put_node({:node_id => node_id, :body => {"type" => "restart", "reason" => "upgrade"}})
 client.shutdown.get_node({:node_id => node_id})
 client.shutdown.delete_node({:node_id => node_id}) # records are never removed automatically
+```
+
+### Prometheus-compatible queries (tech preview)
+
+`client.prometheus` is in technical preview in Elasticsearch and subject to change upstream. It has
+`query`, `query_range`, `series`, `labels` and `label_values` (9.4+), and `metadata` and `status_buildinfo`
+(9.5+). Only time series (TSDS) indices are searched, `metrics-*` unless `:index` is given.
+
+```
+client.prometheus.query({:query => "cpu_usage", :index => "metrics-generic.prometheus-*"})
+client.prometheus.query_range({:query => "cpu_usage", :start => "2026-01-01T00:00:00Z", :end => "2026-01-01T01:00:00Z", :step => "1m"})
+client.prometheus.series({:"match[]" => ["cpu_usage", "memory_usage"]})
+client.prometheus.label_values({:name => "host"})
+
+# A :body sends a form-encoded POST, for long queries (9.5+, authenticated TLS connections only)
+client.prometheus.query({:body => {"query" => "cpu_usage"}})
+```
+
+### Streams (experimental)
+
+`client.streams` (Elasticsearch 9.1+) has `logs_enable`, `logs_disable` and `status`. `:name` is `logs.otel`
+or `logs.ecs` on 9.4+, and `logs` on 9.1 to 9.3. Enabling changes cluster-wide behaviour: while a stream is
+enabled, Elasticsearch restricts writes to indices named `<name>.*`. 9.1.x releases serve these APIs only
+with the `logs_stream` feature flag.
+
+```
+client.streams.logs_enable({:name => "logs.otel"})
+client.streams.status
+client.streams.logs_disable({:name => "logs.otel"})
+```
+
+### Connectors
+
+`client.connector` (Elasticsearch 8.12+; beta, `check_in` and `last_sync` experimental) has `put`, `post`, `get`,
+`list`, `delete`, `check_in` and `last_sync`. `last_sync` is meant for connector services (private in the
+Elasticsearch specification). On 9.x `delete` only marks the connector as deleted unless `:hard` is `true`;
+on 8.x it always deletes permanently. `:hard` and `:include_deleted` are 9.0+.
+
+```
+client.connector.put({:connector_id => "my-connector", :body => {"index_name" => "search-docs", "service_type" => "google_drive"}})
+client.connector.get({:connector_id => "my-connector"})
+client.connector.list({:service_type => ["google_drive"], :size => 10})
+client.connector.check_in({:connector_id => "my-connector"})
+client.connector.delete({:connector_id => "my-connector", :delete_sync_jobs => true})
 ```
 
 ### Synonym sets
@@ -638,6 +826,23 @@ client.ingest.put_pipeline({:id => "add-user", :body => {"processors" => [
 ]}})
 ```
 
+### Logstash pipelines and SSL certificates
+
+`client.logstash` (Elasticsearch 7.12+) manages the pipelines used by Logstash centralized pipeline management:
+`put_pipeline`, `get_pipeline` and `delete_pipeline`. `client.ssl.certificates` lists the certificates used for TLS.
+
+```
+client.logstash.put_pipeline({:id => "my-pipeline", :body => {
+  "description" => "example", "last_modified" => "2026-01-01T00:00:00.000Z",
+  "pipeline" => "input { stdin {} } output { stdout {} }",
+  "pipeline_metadata" => {"type" => "logstash_pipeline", "version" => "1"},
+  "pipeline_settings" => {"pipeline.workers" => 1}, "username" => "elastic",
+}})
+client.logstash.get_pipeline({:id => "my-pipeline"}) # omit :id for all pipelines
+client.logstash.delete_pipeline({:id => "my-pipeline"})
+client.ssl.certificates
+```
+
 ### Snapshot and restore
 
 `client.snapshot` has `create_repository`, `get_repository`, `verify_repository`, `delete_repository`,
@@ -694,6 +899,7 @@ client.sql.query({:body => {"query" => "SELECT * FROM my_index", "fetch_size" =>
 
 # formats other than json (csv, txt, tsv) return the raw body String
 client.sql.query({:format => "csv", :body => {"query" => "SELECT * FROM my_index"}})
+```
 
 ## Elasticsearch 8.x / 9.x compatibility mode
 
