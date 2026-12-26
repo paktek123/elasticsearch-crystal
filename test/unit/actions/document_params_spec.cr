@@ -31,9 +31,9 @@ describe "Root document API query params (fake transport)" do
     client.recorder.last.params["_source_includes"].should eq "title"
   end
 
-  it "accepts op_type and require_alias on create" do
+  it "accepts op_type (not sent) and require_alias on create" do
     client.create({:index => "i", :type => "_doc", :id => "1", :body => {"a" => "b"}, :op_type => "create", :require_alias => true})
-    client.recorder.last.params.should eq({"op_type" => "create", "require_alias" => "true"})
+    client.recorder.last.params.should eq({"require_alias" => "true"})
   end
 
   it "rejects params that are not in the spec" do

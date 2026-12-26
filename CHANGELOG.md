@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Anomaly detection job APIs: `ml.put_job`, `get_jobs`, `get_job_stats`, `update_job` and `delete_job`, and `ml.info` (Elasticsearch 8.19 and 9.x). (#234)
 
 ### Changed
+- **Behaviour change:** `create` no longer overwrites an existing document: it sends `PUT /{index}/_create/{id}` and raises `Elasticsearch::ConflictError` when the ID exists (Elasticsearch 8.19 and 9.x). Without `:id` it sends `POST /{index}/_doc`. `:type` is ignored, `:op_type` may only be `"create"`, and a missing `:index` or `:body` raises `ArgumentError`. Use `index` to overwrite. ([#374](https://github.com/paktek123/elasticsearch-crystal/issues/374))
 - **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
 
 ## [0.15.0] - 2026-12-26
