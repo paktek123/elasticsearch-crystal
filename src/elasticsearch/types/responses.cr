@@ -61,6 +61,8 @@ module Elasticsearch
       property pit_id : String?
       @[JSON::Field(key: "_scroll_id")]
       property scroll_id : String?
+      # Set only on the items of an `msearch` response.
+      property status : Int32?
     end
 
     struct GetResponse(T)
@@ -206,6 +208,68 @@ module Elasticsearch
       property errors : Bool
       # Each item is a single-key object: {"index" | "create" | "update" | "delete" => BulkItem}
       property items : Array(Hash(String, BulkItem))
+    end
+
+    # A search that failed inside an `msearch` request.
+    struct MsearchError
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property error : BulkItemError
+      property status : Int32?
+    end
+
+    struct MsearchResponse(T)
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property took : Int64
+      # One item per search, in request order.
+      property responses : Array(SearchResponse(T) | MsearchError)
+    end
+
+    struct FieldCapability
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property type : String
+      property searchable : Bool
+      property aggregatable : Bool
+      property metadata_field : Bool?
+      # The following lists are set only when the indices disagree about the field.
+      property indices : Array(String)?
+      property non_searchable_indices : Array(String)?
+      property non_aggregatable_indices : Array(String)?
+      property meta : Hash(String, JSON::Any)?
+    end
+
+    struct FieldCapsResponse
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property indices : Array(String)
+      # Field name => field type => capabilities.
+      property fields : Hash(String, Hash(String, FieldCapability))
+    end
+
+    struct EsqlColumn
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property name : String
+      property type : String
+    end
+
+    # The JSON response of `esql.query`.
+    struct EsqlResponse
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property took : Int64?
+      property is_partial : Bool?
+      property columns : Array(EsqlColumn)
+      # One array per row, or one per column with `"columnar": true`.
+      property values : Array(Array(JSON::Any))
     end
   end
 end

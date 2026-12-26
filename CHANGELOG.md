@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Typed responses for `msearch_as`, `scroll_as`, `field_caps_as` and `esql.query_as`. `Types::SearchResponse` gains `status`, set on `msearch` items. ([#200](https://github.com/paktek123/elasticsearch-crystal/issues/200))
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
