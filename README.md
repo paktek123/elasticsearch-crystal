@@ -346,6 +346,16 @@ client.security.delete_role({:name => "logs-reader"})
 
 The `put_*` and `delete_*` calls accept `:refresh`. `get_role` accepts `:include_implicit` (Elasticsearch 9.5+; older versions reject it).
 
+### Security settings and stats
+
+```
+client.security.get_settings # keys "security", "security-profile" and "security-tokens"
+client.security.update_settings({:body => {"security" => {"index.auto_expand_replicas" => "0-all"}}})
+client.security.get_stats # per-node statistics, Elasticsearch 9.2+
+```
+
+Elasticsearch rejects settings for a security index that does not exist yet.
+
 ### Security native users
 
 ```
