@@ -1,0 +1,36 @@
+# Runs the shared YAML API tests against the integration cluster; see `make yaml-tests`.
+# YAML_TESTS_DIR is the `tests` folder of an elasticsearch-clients-tests checkout.
+require "../spec_helper"
+require "./dispatch"
+
+# Folders and files under `tests/` that are run. Add new ones here.
+ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delete", "count", "search"]
+
+# Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
+SKIP = {} of String => String
+
+root = ENV["YAML_TESTS_DIR"]? || raise "YAML_TESTS_DIR is not set; run `make yaml-tests`"
+
+describe "elasticsearch-clients-tests" do
+  runner = Elasticsearch::YamlRunner::Runner(Elasticsearch::API::Client).new(
+    Elasticsearch::Test.client, Elasticsearch::YamlRunner::Dispatch::TABLE)
+
+  ENABLED.each do |entry|
+    path = File.join(root, entry)
+    files = File.directory?(path) ? Dir.children(path).select(&.ends_with?(".yml")).sort!.map { |name| "#{entry}/#{name}" } : [entry]
+
+    files.each do |file|
+      if reason = SKIP[file]?
+        pending "#{file} (#{reason})"
+        next
+      end
+
+      it file do
+        report = runner.run(File.join(root, file))
+        report.skipped.try { |why| pending!(why) }
+        errors = report.results.compact_map(&.error)
+        fail(errors.join("\n")) unless errors.empty?
+      end
+    end
+  end
+end
