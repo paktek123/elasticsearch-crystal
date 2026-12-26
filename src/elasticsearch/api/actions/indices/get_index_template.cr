@@ -5,6 +5,8 @@ module Elasticsearch
         # Get composable index templates; name is optional and supports wildcards.
         # @option arguments [Boolean] :include_managed_fields Include fields managed by Elasticsearch (9.6+ only)
         def get_index_template(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [
             :flat_settings,
             :local,

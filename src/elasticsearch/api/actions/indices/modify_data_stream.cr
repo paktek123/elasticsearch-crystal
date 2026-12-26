@@ -13,6 +13,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-stream-apis.html
         #
         def modify_data_stream(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
           end

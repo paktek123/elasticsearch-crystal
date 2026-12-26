@@ -13,6 +13,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-stream-apis.html
         #
         def put_data_stream_settings(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           name = Utils.__required_path_list(arguments[:name]?, "name")
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")

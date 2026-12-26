@@ -66,6 +66,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-create-index/
         #
         def create(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:index)
             raise ArgumentError.new("Required argument 'index' missing")
           end

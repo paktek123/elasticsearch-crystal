@@ -48,6 +48,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-analyze/
         #
         def analyze(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [
             :analyzer,
             :char_filters,

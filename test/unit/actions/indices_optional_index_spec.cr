@@ -66,4 +66,38 @@ describe "Indices APIs with an optional :index or :name (fake transport)" do
     client.indices.get_template({:name => "t"})
     client.recorder.requests.map { |r| {r.method, r.path} }.should eq [{"GET", "_template"}, {"GET", "_template/t"}]
   end
+  it "get_settings with only Boolean arguments" do
+    client.indices.get_settings({:flat_settings => true})
+    client.recorder.requests.map { |r| {r.method, r.path} }.should eq [{"GET", "_settings"}]
+  end
+
+  it "get_alias with only Boolean arguments" do
+    client.indices.get_alias({:local => true})
+    client.recorder.requests.map { |r| {r.method, r.path} }.should eq [{"GET", "_alias"}]
+  end
+
+  it "get_settings leaves the caller's hash unchanged" do
+    arguments = {:index => "one", :body => "{}"}
+    client.indices.get_settings(arguments)
+    arguments.should eq({:index => "one", :body => "{}"})
+    client.indices.put_settings(arguments)
+    client.recorder.requests.last.method.should eq "PUT"
+    client.recorder.requests.last.path.should eq "one/_settings"
+  end
+
+  it "create leaves the caller's hash unchanged" do
+    arguments = {:index => "one", :body => "{}"}
+    client.indices.create(arguments)
+    arguments.should eq({:index => "one", :body => "{}"})
+  end
+
+  it "rejects a nil or blank :index" do
+    [nil, "", " ", ",", [] of String, [""]].each do |index|
+      arguments = {:index => index, :name => "a", :body => "{}"}
+      {% for api in %w(get_settings put_settings stats segments recovery shard_stores refresh flush forcemerge get_alias exists_alias) %}
+        expect_raises(ArgumentError, "Argument 'index'") { client.indices.{{ api.id }}(arguments) }
+      {% end %}
+    end
+    client.recorder.requests.should be_empty
+  end
 end

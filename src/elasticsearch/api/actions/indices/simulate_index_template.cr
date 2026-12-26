@@ -4,6 +4,8 @@ module Elasticsearch
       module Actions
         # Simulate the template that would apply to an index name; optional body is an index template to apply.
         def simulate_index_template(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'name' missing")
           end

@@ -19,6 +19,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-templates/
         #
         def delete_template(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'name' missing")
           end

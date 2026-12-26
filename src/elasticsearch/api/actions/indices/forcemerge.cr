@@ -48,6 +48,9 @@ module Elasticsearch
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/indices-forcemerge.html
         #
         def forcemerge(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
+          arguments = arguments.dup
+
           valid_params = [
             :max_num_segments,
             :only_expunge_deletes,

@@ -15,6 +15,9 @@ module Elasticsearch
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/indices-shards-stores.html
         #
         def shard_stores(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
+          arguments = arguments.dup
+
           valid_params = [
             :status,
             :ignore_unavailable,

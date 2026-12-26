@@ -46,6 +46,9 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-update-settings/
         #
         def put_settings(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
           end

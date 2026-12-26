@@ -32,6 +32,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/current/indices-get-mapping.html
         #
         def get_mapping(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [
             :ignore_unavailable,
             :allow_no_indices,

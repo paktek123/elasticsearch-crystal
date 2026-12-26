@@ -25,6 +25,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-templates/
         #
         def get_template(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [:flat_settings, :local, :master_timeout]
 
           method = "GET"

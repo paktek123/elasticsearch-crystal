@@ -4,6 +4,8 @@ module Elasticsearch
       module Actions
         # Simulate the result of applying an existing (by name) or inline (body) index template.
         def simulate_template(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [:create, :cause, :master_timeout, :include_defaults]
 
           method = "POST"
