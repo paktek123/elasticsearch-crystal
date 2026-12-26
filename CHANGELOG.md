@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `security.grant_api_key` (Elasticsearch 7.9+) and `security.bulk_update_api_keys` (8.5+).
 - `slm.execute_retention`, `get_stats`, `get_status`, `start` and `stop`. ([#345](https://github.com/paktek123/elasticsearch-crystal/pull/345))
 - `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+). ([#346](https://github.com/paktek123/elasticsearch-crystal/pull/346))
+- ML calendar APIs: `ml.put_calendar`, `get_calendars`, `delete_calendar`, `put_calendar_job`, `delete_calendar_job`, `post_calendar_events`, `get_calendar_events` and `delete_calendar_event` (Elasticsearch 8.19 and 9.x). (#283)
 
 ## [0.15.0] - 2026-12-26
 
