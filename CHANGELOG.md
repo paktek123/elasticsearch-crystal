@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- `slm.execute_retention`, `get_stats`, `get_status`, `start` and `stop`. ([#212](https://github.com/paktek123/elasticsearch-crystal/issues/212))
+- `slm.execute_retention`, `get_stats`, `get_status`, `start` and `stop`. ([#345](https://github.com/paktek123/elasticsearch-crystal/pull/345))
 
 ## [0.15.0] - 2026-12-26
 
