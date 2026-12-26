@@ -140,6 +140,69 @@ describe "ES|QL (fake transport)" do
     end
   end
 
+  describe "esql datasets and data sources" do
+    it "PUTs the definition to the escaped name" do
+      client.esql.put_dataset({:name => "a/b", :master_timeout => "1s", :timeout => "2s", :body => {"data_source" => "s", "resource" => "s3://b/*"}})
+      client.esql.put_data_source({:name => "c d", :master_timeout => "1s", :timeout => "2s", :body => {"type" => "s3"}})
+      requests = client.recorder.requests
+      requests.map { |r| {r.method, r.path, r.body} }.should eq [
+        {"PUT", "_query/dataset/a%2Fb", %({"data_source":"s","resource":"s3://b/*"})},
+        {"PUT", "_query/data_source/c%20d", %({"type":"s3"})},
+      ]
+      requests.each(&.params.keys.map(&.to_s).should(eq(["master_timeout", "timeout"])))
+    end
+
+    it "builds the get requests, listing all without a name" do
+      client.esql.get_dataset
+      client.esql.get_dataset({:name => ["d1", "d/2"]})
+      client.esql.get_data_source
+      client.esql.get_data_source({:name => "s*", :master_timeout => "1s"})
+      requests = client.recorder.requests
+      requests.map(&.method).should eq ["GET"] * 4
+      requests.map(&.path).should eq ["_query/dataset", "_query/dataset/d1,d%2F2", "_query/data_source", "_query/data_source/s%2A"]
+      requests.map(&.body).should eq [nil] * 4
+      requests.last.params["master_timeout"].should eq "1s"
+    end
+
+    it "builds the delete requests" do
+      client.esql.delete_dataset({:name => "d1,d/2", :timeout => "1s"})
+      client.esql.delete_data_source({:name => "s1", :master_timeout => "1s"})
+      requests = client.recorder.requests
+      requests.map { |r| {r.method, r.path, r.body} }.should eq [
+        {"DELETE", "_query/dataset/d1,d%2F2", nil},
+        {"DELETE", "_query/data_source/s1", nil},
+      ]
+      requests[0].params.keys.map(&.to_s).should eq ["timeout"]
+      requests[1].params.keys.map(&.to_s).should eq ["master_timeout"]
+    end
+
+    it "requires a usable name and body" do
+      body = {"type" => "s3"}
+      expect_raises(ArgumentError, /name/) { client.esql.put_dataset({:body => body}) }
+      expect_raises(ArgumentError, /name/) { client.esql.put_data_source({:name => "", :body => body}) }
+      expect_raises(ArgumentError, /body/) { client.esql.put_dataset({:name => "d"}) }
+      expect_raises(ArgumentError, /body/) { client.esql.put_data_source({:name => "s"}) }
+      expect_raises(ArgumentError, /name/) { client.esql.get_dataset({:name => ""}) }
+      expect_raises(ArgumentError, /name/) { client.esql.get_data_source({:name => ""}) }
+      expect_raises(ArgumentError, /name/) { client.esql.delete_dataset }
+      expect_raises(ArgumentError, /name/) { client.esql.delete_data_source }
+      expect_raises(ArgumentError) { client.esql.delete_dataset({:name => "*"}) }
+      expect_raises(ArgumentError) { client.esql.delete_data_source({:name => "_all"}) }
+      expect_raises(ArgumentError) { client.esql.delete_data_source({:name => ".."}) }
+      client.recorder.requests.should be_empty
+    end
+
+    it "rejects unknown params" do
+      body = {"type" => "s3"}
+      expect_raises(ArgumentError) { client.esql.put_dataset({:name => "d", :bogus => "x", :body => body}) }
+      expect_raises(ArgumentError) { client.esql.put_data_source({:name => "s", :bogus => "x", :body => body}) }
+      expect_raises(ArgumentError) { client.esql.get_dataset({:timeout => "1s"}) }
+      expect_raises(ArgumentError) { client.esql.get_data_source({:timeout => "1s"}) }
+      expect_raises(ArgumentError) { client.esql.delete_dataset({:name => "d", :bogus => "x"}) }
+      expect_raises(ArgumentError) { client.esql.delete_data_source({:name => "s", :bogus => "x"}) }
+    end
+  end
+
   describe "esql.to_hashes" do
     it "turns columns and values into hashes" do
       response = JSON.parse(%({"columns":[{"name":"a","type":"long"},{"name":"b","type":"keyword"}],"values":[[1,"x"],[2,"y"]]}))

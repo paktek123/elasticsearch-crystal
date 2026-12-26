@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `esql.put_dataset`, `get_dataset`, `delete_dataset`, `put_data_source`, `get_data_source` and `delete_data_source` for querying external data with ES|QL (Elasticsearch 9.5+, experimental). Data source request and response bodies are redacted from `trace` logs. (#143)
 - `Helpers::BulkIndexer` accepts `concurrency` (default 1) to have up to that many `_bulk` requests in flight in `run` and `consume`. Above 1, chunks may be applied out of order. (#304)
 - `fleet` namespace with `fleet.global_checkpoints` (Elasticsearch 7.13+), and `fleet.search` and `fleet.msearch` (7.16+, experimental). (#139)
 - `prometheus` namespace with `prometheus.query`, `query_range`, `series`, `labels` and `label_values` (Elasticsearch 9.4+), and `metadata` and `status_buildinfo` (9.5+), all technical preview. `query`, `query_range`, `series` and `labels` send a form-encoded POST when given a `:body` (9.5+, authenticated TLS only). Array values of parameters ending in `[]`, such as `match[]`, are sent as repeated parameters. (#138)

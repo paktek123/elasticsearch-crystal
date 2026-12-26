@@ -411,8 +411,8 @@ module Elasticsearch
 
         # Path segments of APIs whose bodies can carry credentials. Extend this list whenever
         # a credential-bearing API is added.
-        SENSITIVE_SEGMENTS = {"_security", "_inference", "_snapshot", "_reindex", "_watcher", "_logstash",
-                              "_connector", "_logstash", "reload_secure_settings"}
+        SENSITIVE_SEGMENTS = {"_security", "_inference", "_snapshot", "_reindex", "_watcher",
+                              "_connector", "_logstash", "data_source", "reload_secure_settings"}
 
         ACTIONS_DIR = "#{File.dirname(__DIR__)}/actions/"
         HELPERS_DIR = "#{File.dirname(File.dirname(__DIR__))}/helpers/"
