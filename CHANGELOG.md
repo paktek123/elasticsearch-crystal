@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `Helpers::BulkIndexer` accepts `concurrency` (default 1) to have up to that many `_bulk` requests in flight in `run` and `consume`. Above 1, chunks may be applied out of order. (#304)
+- `fleet` namespace with `fleet.global_checkpoints` (Elasticsearch 7.13+), and `fleet.search` and `fleet.msearch` (7.16+, experimental). (#139)
+- `prometheus` namespace with `prometheus.query`, `query_range`, `series`, `labels` and `label_values` (Elasticsearch 9.4+), and `metadata` and `status_buildinfo` (9.5+), all technical preview. `query`, `query_range`, `series` and `labels` send a form-encoded POST when given a `:body` (9.5+, authenticated TLS only). Array values of parameters ending in `[]`, such as `match[]`, are sent as repeated parameters. (#138)
+- User profile APIs: `security.activate_user_profile`, `get_user_profile`, `update_user_profile_data`, `suggest_user_profiles`, `enable_user_profile` and `disable_user_profile` (Elasticsearch 8.2+ and 9.x), and `has_privileges_user_profile` (8.3+). `suggest_user_profiles` and `has_privileges_user_profile` need a Standard or higher license before 9.4. (#129)
+- `streams` namespace with `streams.logs_enable`, `logs_disable` and `status` (Elasticsearch 9.1+, experimental; 9.1.x releases need the `logs_stream` feature flag). `:name` is `logs.otel` or `logs.ecs` on 9.4+, `logs` before that. (#128)
+- `connector` namespace with `connector.put`, `post`, `get`, `list`, `delete`, `check_in` and `last_sync` (Elasticsearch 8.12+; beta, `check_in` and `last_sync` experimental). The `hard` and `include_deleted` params need 9.0+; on 8.x `delete` is always permanent. (#119)
+- `Elasticsearch::Helpers::VectorStore` with `add_texts`, `search` and `delete`, the `EmbeddingService` interface, and the `DenseVectorStrategy` (kNN, optional hybrid search with RRF, which needs a paid or trial license and Elasticsearch 8.16+) and `BM25Strategy` strategies. (#118)
+- `Elasticsearch::DSL`, a first Query DSL builder: `DSL::Search`, query helpers (`DSL::Q`, combined with `&`, `|` and `~`) and aggregation helpers (`DSL::A`). `client.search` accepts a `DSL::Search` as `:body`. (#117)
+- `dangling_indices` namespace with `dangling_indices.list_dangling_indices`, `import_dangling_index` and `delete_dangling_index` (Elasticsearch 7.9+); the last two require `:accept_data_loss => true`. Also `indices.resolve_cluster` (Elasticsearch 8.13+). (#102)
+- `logstash` namespace with `logstash.put_pipeline`, `get_pipeline` and `delete_pipeline` (Elasticsearch 7.12+), and `ssl` namespace with `ssl.certificates`. Logstash request and response bodies are redacted in trace logs. (#114)
 - `Elasticsearch::ESQL` query builder for ES|QL (Elasticsearch 8.19 and 9.x), with identifier and string escaping. `esql.query` and `esql.async_query` accept it, or a `String`, as `:query`. (#116)
 - `Elasticsearch::Helpers.reindex` copies documents between indices, or into another cluster with `target_client`, using a scroll and the bulk helper, keeping `_id` and routing (Elasticsearch 7.x, 8.x and 9.x). Vector fields are copied also from 9.2+, which leaves them out of `_source` by default; `semantic_text` embeddings are not, so the target runs inference again. `Helpers.scan` accepts `_source`, and `Helpers::BulkAction` accepts `routing`. (#115)
 - `autoscaling` namespace with `autoscaling.put_autoscaling_policy`, `get_autoscaling_policy`, `delete_autoscaling_policy` and `get_autoscaling_capacity` (Elasticsearch 7.11+). Designed for use by Elastic Cloud, ECE and ECK; needs a trial or Enterprise license. (#127)
@@ -114,6 +123,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. (#16)
 
 ### Fixed
+- `search` and `search_with_meta` no longer remove `:body`, `:index` and `:type` from the arguments Hash passed to them. (#117)
 - `indices.put_template` now sends its query params (`create`, `order`, `cause`, `master_timeout`); before, none reached Elasticsearch. Unknown params now raise `ArgumentError` (**breaking**). (#168)
 - `cluster.allocation_explain` no longer raises `KeyError` when called without `:body`. (#169)
 - `cluster.state` with `:index` but no `:metric` now requests `_cluster/state/_all/{index}` instead of sending the index in the metric position; `:metric` and `:index` also accept Arrays. (#169)
