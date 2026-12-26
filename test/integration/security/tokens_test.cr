@@ -58,6 +58,23 @@ module Elasticsearch
             client.security.delete_service_token(account.merge({:name => name})).as(JSON::Any)["found"].as_bool.should be_true
           end
 
+          it "manages a user-managed service account" do
+            version = client.info.as(JSON::Any)["version"]["number"].as_s.split('.').map(&.to_i)
+            pending!("requires Elasticsearch >= 9.6") if {version[0], version[1]} < {9, 6}
+
+            account = {:namespace => "crystal-test", :service => "svc-#{Random::Secure.hex(8)}"}
+            body = {"roles" => ["monitoring_user"], "enabled" => false}
+            created = client.security.put_user_managed_service_account(account.merge({:body => body})).as(JSON::Any)
+
+            begin
+              created["created"].as_bool.should be_true
+              found = client.security.get_service_accounts(account.merge({:type => "user_managed", :with_profile_uid => "true"})).as(JSON::Any)
+              found["#{account[:namespace]}/#{account[:service]}"]["enabled"].as_bool.should be_false
+            ensure
+              client.security.delete_user_managed_service_account(account).as(JSON::Any)["found"].as_bool.should be_true
+            end
+          end
+
           it "manages a cross-cluster API key" do
             access = {"search" => [{"names" => ["crystal-test-*"]}]}
             body = {"name" => "crystal-test-ccs", "access" => access}

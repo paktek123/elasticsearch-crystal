@@ -44,6 +44,7 @@ describe "Watcher (fake transport)" do
     r.path.should eq "_watcher/watch/w1/_execute"
     r.params.should eq({"debug" => "true"})
     r.body.should eq %({"record_execution":true})
+    r.retry.should be_false
   end
 
   it "execute_watch without :id or :body executes an inline watch path" do

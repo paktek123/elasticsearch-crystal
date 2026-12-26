@@ -73,6 +73,34 @@ describe "Inference request construction (fake transport)" do
     r.body.should eq body.to_json
   end
 
+  it "performs the 9.6 chat completion, decision and document extraction APIs" do
+    body = {"input" => "x"}
+    # Actions delete keys from the hash they are given, so each call gets its own.
+    args = -> { {:inference_id => "my/id", :body => body, :timeout => "10s"} }
+    {
+      "chat_completion"     => -> { client.inference.chat_completion(args.call) },
+      "decision"            => -> { client.inference.decision(args.call) },
+      "document_extraction" => -> { client.inference.document_extraction(args.call) },
+    }.each do |task_type, call|
+      call.call
+      r = client.recorder.last
+      r.method.should eq "POST"
+      r.path.should eq "_inference/#{task_type}/my%2Fid"
+      r.params.should eq({"timeout" => "10s"})
+      r.body.should eq body.to_json
+    end
+  end
+
+  it "requires inference_id and body for the 9.6 APIs" do
+    expect_raises(ArgumentError, "inference_id") { client.inference.chat_completion({:body => {"a" => "b"}}) }
+    expect_raises(ArgumentError, "inference_id") { client.inference.decision({:body => {"a" => "b"}}) }
+    expect_raises(ArgumentError, "inference_id") { client.inference.document_extraction({:body => {"a" => "b"}}) }
+    expect_raises(ArgumentError, "body") { client.inference.chat_completion({:inference_id => "i"}) }
+    expect_raises(ArgumentError, "body") { client.inference.decision({:inference_id => "i"}) }
+    expect_raises(ArgumentError, "body") { client.inference.document_extraction({:inference_id => "i"}) }
+    client.recorder.requests.should be_empty
+  end
+
   it "requires inference_id and body for embedding" do
     expect_raises(ArgumentError, "Required argument 'inference_id' missing") do
       client.inference.embedding({:body => {"input" => "a"}})
