@@ -86,7 +86,7 @@ module Elasticsearch
       end
 
       # Copy of the settings with credentials (:api_key, :bearer_token, :password,
-      # :headers values, userinfo in :url and PEM text given as :client_cert or
+      # :headers values, userinfo in :url and :proxy, and PEM text given as :client_cert or
       # :client_key) replaced, safe to print.
       def self.redact(settings)
         result = {} of Symbol => String
@@ -98,6 +98,9 @@ module Elasticsearch
                           "{" + value.keys.map { |name| "#{name.to_s.inspect} => \"[REDACTED]\"" }.join(", ") + "}"
                         elsif (key == :client_cert || key == :client_key) && pem_text?(value.to_s)
                           "[REDACTED]"
+                        elsif key == :proxy
+                          # Up to the last "@": an unencoded password may contain "@" or "/".
+                          value.to_s.sub(/\A([a-z][a-z0-9+.-]*:\/\/)?[\s\S]*@/i, "\\1[REDACTED]@")
                         elsif value.is_a?(Elasticsearch::Instrumentation)
                           value.class.name
                         elsif key == :url || key == :hosts

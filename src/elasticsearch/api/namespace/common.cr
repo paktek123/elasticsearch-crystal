@@ -132,6 +132,11 @@ module Elasticsearch
           inspect(io)
         end
 
+        # `pp` would otherwise print the instance variables, credentials included.
+        def pretty_print(pp) : Nil
+          pp.text(inspect)
+        end
+
         # Returns a lightweight child client of the same class that shares this client's
         # settings and applies the given options to every request, including those made
         # through its namespaces. Child headers are merged over this client's `:headers`
@@ -259,14 +264,17 @@ module Elasticsearch
             (@settings[:pool_size]? || 10).to_s.to_i,
             seconds(@settings[:connect_timeout]?),
             seconds(@settings[:request_timeout]?),
-            config.tls_context)
+            config.tls_context,
+            config.proxy)
         end
 
         # Nil unless one of the sniffing settings is on.
         private def build_sniffer(nodes : Elasticsearch::Transport::NodePool) : Elasticsearch::Transport::Sniffer?
           return unless config.sniff_on_start? || config.sniff_on_node_failure? || config.sniff_interval
+          headers = build_headers(has_body: false)
+          apply_authorization(headers)
           Elasticsearch::Transport::Sniffer.new(
-            nodes, build_headers(has_body: false), ->(host : String, port : Int32) { build_pool(host, port) },
+            nodes, config.nodes, headers, ->(host : String, port : Int32) { build_pool(host, port) },
             config.sniff_timeout, config.min_delay_between_sniffing, config.sniff_on_start?,
             config.sniff_on_node_failure?, config.sniff_interval)
         end
@@ -524,6 +532,14 @@ module Elasticsearch
           end
         end
 
+        # The configured credentials, basic auth included, win over any `Authorization`
+        # header set so far.
+        private def apply_authorization(headers : HTTP::Headers) : Nil
+          if auth = config.authorization_header
+            headers["Authorization"] = auth
+          end
+        end
+
         # Builds what both forms of `perform_request` send.
         private def prepare_request(method, path, params, body, headers : Hash(String, String)?, opaque_id : String?, ndjson : Bool)
           query_params = {} of String => String | Array(String)
@@ -578,9 +594,7 @@ module Elasticsearch
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
           target = "/#{Client.build_url(path, query_params)}"
 
-          if auth = config.authorization_header
-            request_headers["Authorization"] = auth
-          end
+          apply_authorization(request_headers)
 
           wire_body = send_body
           # A caller that set Content-Encoding has encoded the body already
@@ -719,7 +733,12 @@ module Elasticsearch
         # again when it never left: no connection could be opened.
         private def retry_error?(error : Exception, delivery) : Bool
           return false if error.is_a?(IO::TimeoutError) && !config.retry_on_timeout?
+          return false if proxy_authentication_failure?(error)
           delivery.replayable? || delivery.unsent?
+        end
+
+        private def proxy_authentication_failure?(error : Exception) : Bool
+          error.is_a?(Elasticsearch::Transport::ProxyError) && error.authentication_required?
         end
 
         # Reads away the body of a response that is retried, so that its connection can
@@ -773,7 +792,7 @@ module Elasticsearch
           begin
             response = attempt(connections, lease, method, target, headers, body, delivery)
           rescue ex : IO::Error
-            raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh || delivery.replayed? || !delivery.replayable?
+            raise ex if ex.is_a?(IO::TimeoutError) || proxy_authentication_failure?(ex) || lease.fresh || delivery.replayed? || !delivery.replayable?
             delivery.replayed = true
             lease = connections.checkout
             # Other idle sockets may be just as stale, so reconnect
@@ -867,7 +886,8 @@ module Elasticsearch
               return result
             rescue ex : IO::Error
               delivery.unsent = lease.client.unsent?
-              raise ex if started || delivery.replayed? || lease.fresh || ex.is_a?(IO::TimeoutError) || !delivery.replayable?
+              raise ex if started || delivery.replayed? || lease.fresh || !delivery.replayable?
+              raise ex if ex.is_a?(IO::TimeoutError) || proxy_authentication_failure?(ex)
               delivery.replayed = resending = true
             rescue ex : OpenSSL::SSL::Error
               delivery.unsent = lease.client.unsent?

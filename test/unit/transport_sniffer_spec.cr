@@ -51,6 +51,9 @@ describe Elasticsearch::Transport::Sniffer do
       "e" => node_json("10.0.0.5:9200", ["master"]),
       "f" => {"roles" => ["data"]},
       "g" => node_json("nonsense"),
+      "h" => node_json("user@evil:9200"),
+      "i" => node_json("bad host/10.0.0.6:9200"),
+      "j" => node_json("es\r\nX: y/10.0.0.7:9200"),
     }}.to_json
     Elasticsearch::Transport::Sniffer.parse(body).should eq(
       [{"10.0.0.1", 9200}, {"es2.local", 9201}, {"::1", 9202}, {"es4", 9203}])
@@ -64,6 +67,29 @@ describe Elasticsearch::Transport::Sniffer do
       client = client_for(port, {:sniff_on_start => true, :api_key => "k", :scheme => "http", :allow_insecure_auth => true})
       client.perform_request("GET", "_search")
       seen.should eq(["/_nodes/_all/http ApiKey k", "/_search ApiKey k"])
+      client.close
+    end
+  end
+
+  it "sniffs with basic auth" do
+    seen = [] of String
+    target = 0
+    with_stub(-> { ["127.0.0.1:#{target}"] }, seen: seen) do |port|
+      target = port
+      client = client_for(port, {:sniff_on_start => true, :user => "u", :password => "p", :scheme => "http", :allow_insecure_auth => true})
+      client.perform_request("GET", "_search")
+      basic = "Basic #{Base64.strict_encode("u:p")}"
+      seen.should eq(["/_nodes/_all/http #{basic}", "/_search #{basic}"])
+      client.close
+    end
+  end
+
+  it "asks the seed again when no reported node answers, and keeps it" do
+    with_stub(-> { ["127.0.0.1:1"] }) do |port|
+      client = client_for(port, {:sniff_on_start => true, :sniff_on_node_failure => true, :min_delay_between_sniffing => 0})
+      ports(client).should eq([1])
+      client.node_pool.mark_dead(client.node_pool.nodes.first)
+      eventually { ports(client) == [1, port] }
       client.close
     end
   end
@@ -129,6 +155,14 @@ describe Elasticsearch::Transport::Sniffer do
     again = pool.checkout # not closed, and the returned connection was dropped
     again.fresh.should be_true
     pool.discard(again)
+  end
+
+  it "is rejected with a Cloud ID or in serverless mode" do
+    cloud_id = "name:#{Base64.strict_encode("example.com$uuid$kibana")}"
+    [{:cloud_id => cloud_id, :sniff_on_start => true},
+     {:server_mode => :serverless, :sniff_interval => 60}].each do |settings|
+      expect_raises(ArgumentError, "Sniffing cannot be used") { Elasticsearch::API::Client.new(settings) }
+    end
   end
 
   it "rejects invalid settings" do
