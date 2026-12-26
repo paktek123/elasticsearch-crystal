@@ -331,6 +331,22 @@ client.security.delete_service_token(account.merge({:name => "my-token"}))
 
 Also available: `get_service_accounts`, `get_service_credentials` and `clear_cached_service_tokens`; OAuth2 tokens with `get_token` and `invalidate_token`; and `create_cross_cluster_api_key` and `update_cross_cluster_api_key` (8.10+).
 
+### User-managed service accounts
+
+Elasticsearch 9.6+ lets you create service accounts in namespaces of your own (`elastic` is reserved). Create their tokens with `create_service_token`, as above.
+
+```crystal
+account = {:namespace => "my-app", :service => "worker"}
+# Replaces an existing account: omitted fields get their defaults, so `enabled` is true
+client.security.put_user_managed_service_account(account.merge({:body => {"roles" => ["logs-reader"]}}))
+client.security.get_service_accounts(account.merge({:with_profile_uid => "true"}))
+client.security.get_service_accounts({:type => "user_managed"}) # omitting :type lists built-in accounts only here
+# Rejected while the account has tokens, unless :force => "true", which leaves them behind
+client.security.delete_user_managed_service_account(account)
+```
+
+Both `put_user_managed_service_account` and `delete_user_managed_service_account` accept `:refresh` and need the `manage_security` privilege.
+
 ### Security roles, role mappings and privileges
 
 ```

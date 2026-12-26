@@ -75,6 +75,23 @@ describe "Security: tokens, service accounts and cross-cluster API keys" do
     expect_request(client, "GET", "#{account}/credential")
   end
 
+  it "puts and deletes user-managed service accounts" do
+    args = {:namespace => "my-app", :service => "worker", :body => {"roles" => ["reader"]}, :refresh => "wait_for"}
+    2.times do
+      client.security.put_user_managed_service_account(args)
+      expect_request(client, "PUT", "_security/service/my-app/worker", %({"roles":["reader"]}), refresh)
+    end
+    client.security.delete_user_managed_service_account({:namespace => "a b", :service => "c/d"})
+    expect_request(client, "DELETE", "_security/service/a%20b/c%2Fd")
+    client.security.delete_user_managed_service_account({:namespace => "my-app", :service => "worker", :force => true, :refresh => "wait_for"})
+    expect_request(client, "DELETE", "_security/service/my-app/worker", params: {"force" => "true", "refresh" => "wait_for"})
+  end
+
+  it "filters service accounts by type and includes profile UIDs" do
+    client.security.get_service_accounts({:type => "built_in,user_managed", :with_profile_uid => true})
+    expect_request(client, "GET", "_security/service", params: {"type" => "built_in,user_managed", "with_profile_uid" => "true"})
+  end
+
   it "creates, clears and deletes service tokens" do
     client.security.create_service_token({:namespace => "elastic", :service => "fleet-server"})
     expect_request(client, "POST", "#{account}/credential/token")
@@ -110,6 +127,15 @@ describe "Security: tokens, service accounts and cross-cluster API keys" do
     expect_raises(ArgumentError) { client.security.delete_service_token({:namespace => "elastic", :service => "fleet-server"}) }
     expect_raises(ArgumentError) { client.security.delete_service_token({:namespace => "elastic", :service => "fleet-server", :name => " "}) }
     expect_raises(ArgumentError) { client.security.clear_cached_service_tokens({:namespace => "elastic", :service => "fleet-server", :name => [] of String}) }
+
+    body = {"roles" => ["reader"]}
+    expect_raises(ArgumentError) { client.security.put_user_managed_service_account({:service => "worker", :body => body}) }
+    expect_raises(ArgumentError) { client.security.put_user_managed_service_account({:namespace => "my-app", :body => body}) }
+    expect_raises(ArgumentError) { client.security.put_user_managed_service_account({:namespace => "my-app", :service => "worker"}) }
+    expect_raises(ArgumentError) { client.security.put_user_managed_service_account({:namespace => "..", :service => "worker", :body => body}) }
+    expect_raises(ArgumentError) { client.security.delete_user_managed_service_account({:namespace => "my-app"}) }
+    expect_raises(ArgumentError) { client.security.delete_user_managed_service_account({:namespace => "my-app", :service => ""}) }
+    expect_raises(ArgumentError) { client.security.delete_user_managed_service_account({:namespace => "my-app", :service => "."}) }
 
     client.recorder.requests.size.should eq(sent)
   end
