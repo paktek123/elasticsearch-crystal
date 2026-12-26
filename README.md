@@ -464,7 +464,7 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", ref
 result = indexer.run(actions) # => BulkResult(success_count, errors)
 ```
 
-Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source). Actions are processed sequentially; there are no parallel workers.
+Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`. Actions are processed sequentially; there are no parallel workers.
 
 ## Iterating over all documents
 
@@ -492,6 +492,44 @@ Elasticsearch::Helpers.scan(client, index: "my_index") { |hit| puts hit["_id"] }
 
 `keep_alive` (and `scroll` for `scan`) only has to cover the time spent processing one page.
 
+## Reindexing documents
+
+`Elasticsearch::Helpers.reindex` copies documents through the client (scroll to read, bulk to write),
+optionally into another cluster with `target_client`. Unlike the `_reindex` API it needs no
+`reindex.remote.whitelist`. It works with Elasticsearch 7.x, 8.x and 9.x.
+
+```crystal
+result = Elasticsearch::Helpers.reindex(client, "my_index", "my_index_copy",
+  query: {"term" => {"status" => "published"}}, # a query clause; all documents when omitted
+  target_client: other_client)                  # omit to copy within the same cluster
+result.success_count
+```
+
+`_id` and routing are preserved (`preserve_routing: false` drops routing). Mappings and settings are
+not copied, so create the target index first. Documents without `_source` raise `ArgumentError`.
+Vector fields (`dense_vector` and others) are copied, although Elasticsearch 9.2+ leaves them out of
+`_source` by default: `reindex` reads the source cluster's version with `client.info` and, from 9.1 or
+on serverless, sends `_source.exclude_vectors: false`. If `info` does not tell the version (an API key
+without the `monitor` cluster privilege gets 403), the option is sent and, when the server rejects it
+as unknown, the search is repeated without it. The stored embeddings of `semantic_text` fields
+(`_inference_fields`) are not copied: the target runs inference again, as `_reindex` does by default,
+so it may use another inference endpoint. Indices in the legacy `semantic_text` format keep the
+embeddings inside the field itself, so those are copied as they are.
+
+With several source indices, documents that share an `_id` overwrite each other under the default
+`op_type`, and `success_count` counts each of them. Documents pass through `JSON::Any`, so an
+`unsigned_long` above the `Int64` maximum raises `JSON::ParseException` and stops the copy, and
+decimals beyond `Float64` precision are rounded.
+
+Options: `chunk_size` (500), `scroll` (`"5m"`), `op_type` (`"index"` overwrites; `"create"` reports
+existing ids as 409 errors, and is required for data streams), `raise_on_error` (true) and
+`max_retries` (0, for 429 rejections).
+
+Failures are handled as by the bulk helper: by default the first chunk with a failed item raises
+`BulkIndexError`; with `raise_on_error: false` the copy continues and failed items are in
+`result.errors`. Failed requests and shards always raise. The copy is not atomic, so documents
+written before a failure remain in the target. The scroll is cleared in every case.
+
 ## Common query parameters
 
 Every API accepts these arguments without raising `ArgumentError`:
@@ -513,7 +551,31 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `cluster`, `dangling_indices`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+
+### Dangling indices and cluster resolution
+
+`client.dangling_indices` lists index data that is on disk but missing from the cluster state, and imports or deletes it.
+Import and delete raise `ArgumentError` unless `:accept_data_loss` is exactly `true`.
+`client.indices.resolve_cluster` (8.13+) shows which clusters a cross-cluster index expression would hit.
+
+```crystal
+client.dangling_indices.list_dangling_indices
+client.dangling_indices.import_dangling_index({:index_uuid => "zmM4e0JtBkeUjiHD-MihPQ", :accept_data_loss => true})
+client.dangling_indices.delete_dangling_index({:index_uuid => "zmM4e0JtBkeUjiHD-MihPQ", :accept_data_loss => true})
+client.indices.resolve_cluster({:name => "my-index-*,*:my-index-*"})
+```
+
+### Autoscaling
+
+`client.autoscaling` (Elasticsearch 7.11+) has `put_autoscaling_policy`, `get_autoscaling_policy`,
+`delete_autoscaling_policy` and `get_autoscaling_capacity`. These APIs are intended for Elastic Cloud/ECK
+(and ECE); direct use is not supported by Elastic. They need a trial or Enterprise license.
+
+```
+client.autoscaling.put_autoscaling_policy({:name => "my-policy", :body => {"roles" => [] of String, "deciders" => {"fixed" => {} of String => String}}})
+client.autoscaling.get_autoscaling_capacity
+```
 
 ### Graph and text structure
 
@@ -632,6 +694,23 @@ client.enrich.execute_policy({:name => "users-policy", :wait_for_completion => t
 client.ingest.put_pipeline({:id => "add-user", :body => {"processors" => [
   {"enrich" => {"policy_name" => "users-policy", "field" => "email", "target_field" => "user"}},
 ]}})
+```
+
+### Logstash pipelines and SSL certificates
+
+`client.logstash` (Elasticsearch 7.12+) manages the pipelines used by Logstash centralized pipeline management:
+`put_pipeline`, `get_pipeline` and `delete_pipeline`. `client.ssl.certificates` lists the certificates used for TLS.
+
+```
+client.logstash.put_pipeline({:id => "my-pipeline", :body => {
+  "description" => "example", "last_modified" => "2026-01-01T00:00:00.000Z",
+  "pipeline" => "input { stdin {} } output { stdout {} }",
+  "pipeline_metadata" => {"type" => "logstash_pipeline", "version" => "1"},
+  "pipeline_settings" => {"pipeline.workers" => 1}, "username" => "elastic",
+}})
+client.logstash.get_pipeline({:id => "my-pipeline"}) # omit :id for all pipelines
+client.logstash.delete_pipeline({:id => "my-pipeline"})
+client.ssl.certificates
 ```
 
 ### Snapshot and restore
@@ -961,6 +1040,36 @@ result = client.esql.async_query_get({:id => id, :wait_for_completion_timeout =>
 result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_running"].as_bool
 client.esql.async_query_delete({:id => id})
 ```
+
+### Query builder
+
+`Elasticsearch::ESQL` builds a query one command at a time. Each command returns a new query, so a base query can be reused:
+
+```crystal
+base = Elasticsearch::ESQL.from("employees").where("still_hired == true")
+query = base.where("salary > ?").sort("emp_no").keep("first_name", "last_name").limit(3)
+
+puts query
+# FROM employees
+# | WHERE still_hired == true
+# | WHERE salary > ?
+# | SORT emp_no
+# | KEEP first_name, last_name
+# | LIMIT 3
+
+client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
+```
+
+Sources are `from` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand` and `lookup_join` (with `on:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x.
+
+```crystal
+Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
+Elasticsearch::ESQL.row(message: "a \"quoted\" value").dissect("message", "%{first} %{rest}")
+```
+
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect` and `grok` are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats` and `by:` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+
+Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
 
 ### Views and running queries
 
