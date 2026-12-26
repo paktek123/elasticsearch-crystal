@@ -42,12 +42,21 @@ module Elasticsearch
           perform_request("POST", path, params, arguments[:body], headers, endpoint: endpoint) do |response|
             Elasticsearch::Helpers::ServerSentEvents.each(response.body_io) do |event, type|
               if type == "error"
-                status = event["status"]?.try(&.as_i?) || 500
+                status = event["status"]?.try(&.as_i?) || __status_from_code(event) || 500
                 raise_on_error(Common::Response.new(status, event, response.headers))
               end
               yield event
             end
           end
+        end
+
+        # Chat completion errors carry no `status`, but Elasticsearch sets `error.code`
+        # to the status name (e.g. "too_many_requests") for exceptions it converts itself.
+        private def __status_from_code(event : JSON::Any) : Int32?
+          code = event.dig?("error", "code").try(&.as_s?)
+          return unless code
+          status = HTTP::Status.parse?(code)
+          status.value if status && status.value >= 400 && status.to_s.downcase == code
         end
       end
     end

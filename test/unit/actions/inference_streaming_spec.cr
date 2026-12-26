@@ -126,6 +126,33 @@ describe "Streaming inference" do
     end
   end
 
+  it "takes type and reason from an SSE-framed HTTP error" do
+    handler = ->(response : HTTP::Server::Response) do
+      response.status_code = 404
+      send(response, message(%({"error":{"type":"resource_not_found_exception","reason":"none"},"status":404}), "error"))
+    end
+    with_server(handler) do |client, _, _|
+      error = expect_raises(Elasticsearch::NotFoundError, "none") do
+        client.inference.stream_completion({:inference_id => "my-id", :body => {"input" => "hi"}}) { fail "block called" }
+      end
+      error.error_type.should eq "resource_not_found_exception"
+      error.reason.should eq "none"
+    end
+  end
+
+  it "takes the message and status of a chat completion error event" do
+    data = %({"error":{"code":"too_many_requests","message":"Rate limit reached","type":"rate_limit_error"}})
+    handler = ->(response : HTTP::Server::Response) { send(response, message(data, "error")) }
+    with_server(handler) do |client, _, _|
+      error = expect_raises(Elasticsearch::ApiError, "Rate limit reached") do
+        client.inference.chat_completion_streaming({:inference_id => "my-id", :body => {"messages" => [] of String}}) { }
+      end
+      error.status.should eq 429
+      error.reason.should eq "Rate limit reached"
+      error.error_type.should eq "rate_limit_error"
+    end
+  end
+
   it "checks the required arguments" do
     client = Elasticsearch::Test::Client.new({:host => "127.0.0.1", :port => 1})
     expect_raises(ArgumentError, "inference_id") { client.inference.stream_completion({:body => {"input" => "a"}}) { } }
