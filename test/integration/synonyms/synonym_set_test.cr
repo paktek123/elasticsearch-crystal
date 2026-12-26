@@ -28,6 +28,18 @@ module Elasticsearch
           deleted["acknowledged"].as_bool.should be_true
         end
 
+        it "pages through a synonym set with search_after" do
+          skip_unless_es(">= 9.5")
+          rules = ["a", "b", "c"].map { |id| {"id" => id, "synonyms" => "#{id}1, #{id}2"} }
+          subject.synonyms.put_synonym({:id => "test-synonyms", :body => {"synonyms_set" => rules}})
+
+          first = subject.synonyms.get_synonym({:id => "test-synonyms", :size => 1}).as(JSON::Any)
+          first["synonyms_set"].as_a.map(&.["id"].as_s).should eq(["a"])
+
+          page = subject.synonyms.get_synonym({:id => "test-synonyms", :size => 1, :search_after => "a"}).as(JSON::Any)
+          page["synonyms_set"].as_a.map(&.["id"].as_s).should eq(["b"])
+        end
+
         it "puts, gets and deletes a synonym rule" do
           subject.synonyms.put_synonym({:id => "test-synonyms", :body => {"synonyms_set" => [{"id" => "tv", "synonyms" => "tv, television"}]}})
 

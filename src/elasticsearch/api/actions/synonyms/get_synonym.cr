@@ -7,6 +7,8 @@ module Elasticsearch
         # @option arguments [String] :id Synonym set ID (*Required*)
         # @option arguments [Number] :from Offset of the first rule to return (default: 0)
         # @option arguments [Number] :size Maximum number of rules to return (default: 10)
+        # @option arguments [String] :search_after Return the rules after this rule ID (Elasticsearch 9.5+;
+        #   cannot be used with :from)
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/synonyms-apis.html
         #
@@ -17,6 +19,7 @@ module Elasticsearch
           valid_params = [
             :from,
             :size,
+            :search_after,
           ]
           method = "GET"
           path = Utils.__pathify "_synonyms", Utils.__path_segment(arguments[:id], "id")

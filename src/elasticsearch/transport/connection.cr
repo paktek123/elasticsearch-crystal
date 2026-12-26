@@ -69,6 +69,11 @@ module Elasticsearch
         end
       {% end %}
 
+      # Opens the socket when there is none, before `HTTP::Client` would. Does nothing
+      # here, so the stdlib connects to the target; `ProxiedClient` overrides it.
+      private def connect : Nil
+      end
+
       private def translate(ex : Exception) : Exception
         ex.class == Exception && ex.message == EOF_MESSAGE ? IO::EOFError.new(EOF_MESSAGE) : ex
       end
@@ -81,6 +86,7 @@ module Elasticsearch
         if @opened && @closed && (LIMIT_RESEND || @once)
           raise @failure || IO::EOFError.new(EOF_MESSAGE)
         end
+        connect if @io.nil?
         socket = super
         @opened = true
         socket
