@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+).
+- `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+). ([#346](https://github.com/paktek123/elasticsearch-crystal/pull/346))
 
 ## [0.15.0] - 2026-12-26
 
