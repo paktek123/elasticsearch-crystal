@@ -429,6 +429,17 @@ tokens = client.security.oidc_authenticate({:body => {"realm" => "oidc1", "redir
 client.security.oidc_logout({:body => {"token" => tokens["access_token"].as_s}})
 ```
 
+### Security enrollment, PKI delegation and API key cloning
+
+```
+client.security.enroll_node   # cluster with auto-configured security
+client.security.enroll_kibana # meant for internal use by Kibana
+client.security.delegate_pki({:body => {"x509_certificate_chain" => [certificate_base64_der]}}) # PKI realm with delegation
+client.security.clone_api_key({:body => {"api_key" => ENV["ES_API_KEY"], "name" => "copy"}}) # 9.4+, experimental
+```
+
+These responses hold private keys or credentials, so connect over `https` and never log them. `clone_api_key` accepts `:refresh`.
+
 For more example see under the `test` folder
 
 ## Vector search

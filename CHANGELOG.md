@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `rollup` namespace with `rollup.put_job`, `get_jobs`, `delete_job`, `start_job`, `stop_job`, `get_rollup_caps`, `get_rollup_index_caps` and `rollup_search`, to inspect, stop and delete existing rollup jobs. Rollups are deprecated since Elasticsearch 8.11 in favor of downsampling, and 8.15+ refuses to create rollup jobs on clusters without existing rollup usage. ([#176](https://github.com/paktek123/elasticsearch-crystal/issues/176))
 - `security.query_user` (Elasticsearch 8.14+), and `security.query_role`, `bulk_put_role` and `bulk_delete_role` (8.15+). ([#180](https://github.com/paktek123/elasticsearch-crystal/issues/180))
 - SAML and OpenID Connect single sign-on APIs: `security.saml_prepare_authentication`, `saml_authenticate`, `saml_logout`, `saml_invalidate`, `saml_complete_logout`, `saml_service_provider_metadata`, `oidc_prepare_authentication`, `oidc_authenticate` and `oidc_logout`. ([#337](https://github.com/paktek123/elasticsearch-crystal/pull/337))
+- `security.enroll_node` and `security.enroll_kibana` (Elasticsearch 8.0+), `security.delegate_pki`, and `security.clone_api_key` (9.4+, experimental).
 
 ## [0.15.0] - 2026-12-26
 
