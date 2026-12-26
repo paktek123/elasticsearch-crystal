@@ -24,6 +24,52 @@ describe Elasticsearch::DSL::A do
     render A.max("price", missing: 0), %({"max":{"field":"price","missing":0}})
   end
 
+  it "renders the other metric and bucket aggregations" do
+    {
+      A.cardinality(:user, precision_threshold: 100) => %({"cardinality":{"field":"user","precision_threshold":100}}),
+      A.value_count("price") => %({"value_count":{"field":"price"}}),
+      A.stats("price") => %({"stats":{"field":"price"}}),
+      A.extended_stats("price", sigma: 3) => %({"extended_stats":{"field":"price","sigma":3}}),
+      A.percentiles("ms", percents: [50, 99]) => %({"percentiles":{"field":"ms","percents":[50,99]}}),
+      A.top_hits(size: 1, _source: ["title"]) => %({"top_hits":{"size":1,"_source":["title"]}}),
+      A.histogram("price", interval: 10) => %({"histogram":{"field":"price","interval":10}}),
+      A.range("price", [{to: 5}, {from: 5}], keyed: true) => %({"range":{"field":"price","ranges":[{"to":5},{"from":5}],"keyed":true}}),
+      A.date_range("at", [{from: "now-1M"}]) => %({"date_range":{"field":"at","ranges":[{"from":"now-1M"}]}}),
+      A.missing("price") => %({"missing":{"field":"price"}}),
+      A.significant_terms("tag", size: 3) => %({"significant_terms":{"field":"tag","size":3}}),
+      A.filter(Q.term("s", "y")) => %({"filter":#{TERM}}),
+      A.filters({hit: Q.match("title", "x")}, other_bucket_key: "rest") => %({"filters":{"filters":{"hit":#{MATCH}},"other_bucket_key":"rest"}}),
+      A.filters({"a b" => Q.term("s", "y") & Q.match("title", "x")}) => %({"filters":{"filters":{"a b":{"bool":{"must":[#{TERM},#{MATCH}]}}}}}),
+      A.nested(:comments) => %({"nested":{"path":"comments"}}),
+      A.reverse_nested => %({"reverse_nested":{}}),
+      A.reverse_nested(path: "comments") => %({"reverse_nested":{"path":"comments"}}),
+      A.global => %({"global":{}}),
+      A.composite([{genre: A.terms("genre")}], size: 2) => %({"composite":{"sources":[{"genre":{"terms":{"field":"genre"}}}],"size":2}}),
+      A.raw(:rare_terms, {field: "tag"}, max_doc_count: 2) => %({"rare_terms":{"field":"tag","max_doc_count":2}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
+  it "renders the pipeline aggregations" do
+    {
+      A.avg_bucket("m>s", gap_policy: "skip") => %({"avg_bucket":{"buckets_path":"m>s","gap_policy":"skip"}}),
+      A.sum_bucket("m>s") => %({"sum_bucket":{"buckets_path":"m>s"}}),
+      A.min_bucket("m>s") => %({"min_bucket":{"buckets_path":"m>s"}}),
+      A.max_bucket("m>s") => %({"max_bucket":{"buckets_path":"m>s"}}),
+      A.derivative("s", unit: "day") => %({"derivative":{"buckets_path":"s","unit":"day"}}),
+      A.cumulative_sum("s") => %({"cumulative_sum":{"buckets_path":"s"}}),
+      A.bucket_script({t: "s"}, "params.t * 2", format: "0") => %({"bucket_script":{"buckets_path":{"t":"s"},"script":"params.t * 2","format":"0"}}),
+      A.bucket_selector({"t" => "s"}, {source: "params.t > 1"}) => %({"bucket_selector":{"buckets_path":{"t":"s"},"script":{"source":"params.t > 1"}}}),
+      A.bucket_sort(sort: [{s: "desc"}], size: 3) => %({"bucket_sort":{"sort":[{"s":"desc"}],"size":3}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
+  it "nests a pipeline aggregation inside a filtered bucket" do
+    per_year = A.histogram("year", interval: 1).aggs("sales", A.sum("price")).aggs("total", A.cumulative_sum("sales"))
+    render A.filter(Q.term("s", "y")).aggs("per_year", per_year),
+      %({"filter":#{TERM},"aggs":{"per_year":{"histogram":{"field":"year","interval":1},) +
+      %("aggs":{"sales":{"sum":{"field":"price"}},"total":{"cumulative_sum":{"buckets_path":"sales"}}}}}})
+  end
+
   it "nests sub-aggregations without changing the parent" do
     parent = A.terms("genre")
     nested = parent.aggs("per_year", A.date_histogram("at", calendar_interval: "year").aggs(:total, A.sum("price")))
@@ -75,11 +121,87 @@ describe Elasticsearch::DSL::Search do
     render one, %({"knn":#{first}})
   end
 
+  it "renders highlight, adding fields on repeated calls" do
+    one = search.highlight("title", fragment_size: 50)
+    two = one.highlight(:summary, "body").highlight(pre_tags: ["<b>"], post_tags: ["</b>"])
+    render two, %({"highlight":{"fields":{"title":{"fragment_size":50},"summary":{},"body":{}},) +
+                %("pre_tags":["<b>"],"post_tags":["</b>"]}})
+    render two.highlight("title"),
+      %({"highlight":{"fields":{"title":{},"summary":{},"body":{}},"pre_tags":["<b>"],"post_tags":["</b>"]}})
+    render one, %({"highlight":{"fields":{"title":{"fragment_size":50}}}})
+  end
+
+  it "renders post_filter, collapse and rescore" do
+    one = search.post_filter(Q.term("s", "y"))
+    render one, %({"post_filter":#{TERM}})
+    render one.post_filter(Q.match("title", "x")), %({"post_filter":{"bool":{"must":[#{TERM},#{MATCH}]}}})
+    render one, %({"post_filter":#{TERM}})
+
+    render search.collapse(:genre, inner_hits: {name: "top", size: 2}),
+      %({"collapse":{"field":"genre","inner_hits":{"name":"top","size":2}}})
+
+    first = %({"window_size":20,"query":{"rescore_query":#{MATCH},"query_weight":0.5}})
+    rescored = search.rescore(Q.match("title", "x"), window_size: 20, query_weight: 0.5)
+    render rescored, %({"rescore":[#{first}]})
+    render rescored.rescore(Q.term("s", "y")), %({"rescore":[#{first},{"query":{"rescore_query":#{TERM}}}]})
+    render rescored, %({"rescore":[#{first}]})
+  end
+
+  it "renders search_after, track_total_hits and min_score" do
+    render search.search_after([2021, "a", nil]), %({"search_after":[2021,"a",null]})
+    render search.search_after(JSON.parse(%([1,"b"]))), %({"search_after":[1,"b"]})
+    render search.track_total_hits(false), %({"track_total_hits":false})
+    render search.track_total_hits(true).track_total_hits(100), %({"track_total_hits":100})
+    render search.min_score(1.5), %({"min_score":1.5})
+  end
+
+  it "renders fields, script_fields, runtime_mappings and suggest" do
+    render search.fields("a").fields("title", {field: "at", format: "yyyy"}),
+      %({"fields":["title",{"field":"at","format":"yyyy"}]})
+
+    scripted = search.script_fields(double: "doc['p'].value * 2")
+    render scripted.script_fields("a.b": {script: {source: "1"}}),
+      %({"script_fields":{"double":{"script":"doc['p'].value * 2"},"a.b":{"script":{"source":"1"}}}})
+    render scripted, %({"script_fields":{"double":{"script":"doc['p'].value * 2"}}})
+
+    runtime = search.runtime_mappings(day: {type: "keyword"})
+    render runtime.runtime_mappings("a.b": {type: "long"}),
+      %({"runtime_mappings":{"day":{"type":"keyword"},"a.b":{"type":"long"}}})
+    render runtime, %({"runtime_mappings":{"day":{"type":"keyword"}}})
+
+    spelling = search.suggest("spelling", "crystl", term: {field: "title"})
+    first = %("spelling":{"text":"crystl","term":{"field":"title"}})
+    render spelling.suggest(:auto, prefix: "cr", completion: {field: "s"}),
+      %({"suggest":{#{first},"auto":{"prefix":"cr","completion":{"field":"s"}}}})
+    render spelling, %({"suggest":{#{first}}})
+  end
+
+  it "renders retriever, passing through what the server rejects" do
+    standard = %({"standard":{"query":#{TERM}}})
+    one = search.retriever({standard: {query: Q.term("s", "y")}})
+    render one, %({"retriever":#{standard}})
+    render one.retriever({"knn" => {"field" => "v"}}), %({"retriever":{"knn":{"field":"v"}}})
+    render one.query(Q.match("title", "x")).sort("a"), %({"query":#{MATCH},"sort":["a"],"retriever":#{standard}})
+    render one, %({"retriever":#{standard}})
+  end
+
+  it "sets other body fields with extra" do
+    one = search.extra(explain: true, timeout: "1s", stats: nil)
+    render one, %({"explain":true,"timeout":"1s"})
+    render one.extra(explain: false), %({"explain":false,"timeout":"1s"})
+    render one, %({"explain":true,"timeout":"1s"})
+    expect_raises(ArgumentError, "'size'") { search.extra(size: 1) }
+    expect_raises(ArgumentError, "'_source'") { search.extra(_source: false) }
+  end
+
   it "never changes the receiver" do
     base = search.query(Q.match("title", "x")).aggs("a", A.avg("price")).sort("a")
     before = base.to_json
     base.filter(Q.exists("s")).exclude(Q.exists("t")).query(Q.match_none).sort("b").source(false)
       .size(1).from(1).aggs("b", A.sum("price")).knn("vec", [1.0], k: 1)
+    base.highlight("title").post_filter(Q.exists("s")).collapse("s").rescore(Q.match_all).search_after([1])
+      .track_total_hits(true).min_score(1).fields("s").script_fields(a: "1").runtime_mappings(b: {type: "long"})
+      .suggest("c", "d").retriever({standard: {} of String => String}).extra(explain: true)
     base.to_json.should eq before
     base.to_h.should eq JSON.parse(before).as_h
   end

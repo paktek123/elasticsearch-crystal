@@ -1,4 +1,4 @@
-require "http/client"
+require "./connection"
 require "./proxy"
 
 module Elasticsearch
@@ -19,7 +19,7 @@ module Elasticsearch
       getter proxy : Proxy?
 
       # A checked out connection. `fresh` is true when it has not served a request yet.
-      record Lease, client : HTTP::Client, fresh : Bool
+      record Lease, client : Connection, fresh : Bool
 
       # Raised by `checkout` when the pool has been closed.
       class PoolClosedError < Exception
@@ -39,7 +39,7 @@ module Elasticsearch
                      @tls : OpenSSL::SSL::Context::Client? = nil,
                      @proxy : Proxy? = nil)
         raise ArgumentError.new("pool_size must be at least 1") if @size < 1
-        @idle = Channel(HTTP::Client?).new(@size)
+        @idle = Channel(Connection?).new(@size)
         @created = 0
         @lock = Mutex.new
         @closed = Atomic(Int32).new(0)
@@ -99,11 +99,11 @@ module Elasticsearch
       # A client that is not part of the pool, for one request. `request_timeout`
       # (default: the pool's) is applied before the socket opens, so it is honoured.
       # The caller closes it.
-      def new_client(request_timeout : Float64? = @request_timeout) : HTTP::Client
+      def new_client(request_timeout : Float64? = @request_timeout) : Connection
         client = if proxy = @proxy
                    ProxiedClient.new(@host, @port, @tls, proxy)
                  else
-                   HTTP::Client.new(@host, @port, tls: @tls)
+                   Connection.new(@host, @port, tls: @tls)
                  end
         @connect_timeout.try { |t| client.connect_timeout = t.seconds }
         request_timeout.try do |t|
@@ -117,11 +117,11 @@ module Elasticsearch
         @closed.get == 1
       end
 
-      private def lease_for(slot : HTTP::Client?) : Lease
+      private def lease_for(slot : Connection?) : Lease
         slot ? Lease.new(slot, false) : Lease.new(build_client, true)
       end
 
-      private def build_client : HTTP::Client
+      private def build_client : Connection
         new_client
       end
     end

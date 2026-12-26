@@ -14,6 +14,11 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-inference
         #
         def put(arguments = {} of Symbol => String)
+          __put_endpoint(arguments, __optional_segment(arguments, :task_type), "inference.put")
+        end
+
+        # Shared by {#put} and the `put_<service>` methods.
+        private def __put_endpoint(arguments, task_type : String, endpoint : String)
           inference_id = __required_segment(arguments, :inference_id)
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
@@ -24,11 +29,11 @@ module Elasticsearch
             :inference_id,
           ]
           method = "PUT"
-          path = Utils.__pathify "_inference", __optional_segment(arguments, :task_type), inference_id
+          path = Utils.__pathify "_inference", task_type, inference_id
           body = arguments[:body]
           params = Utils.__validate_and_extract_params arguments, valid_params, [:task_type, :inference_id, :body]
 
-          perform_request(method, path, params, body).body
+          perform_request(method, path, params, body, endpoint: endpoint).body
         end
       end
     end

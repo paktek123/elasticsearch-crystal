@@ -149,8 +149,37 @@ describe "Elasticsearch::API::Client :proxy" do
           client.perform_request("GET", "_cat/indices") { }
         end
         error.inspect_with_backtrace.should_not contain "p@ss"
+        # not retried
+        proxy.seen.size.should eq(2)
         client.close
       end
+    end
+  end
+
+  describe "retries" do
+    it "does not retry a 407 to CONNECT, for any method or form" do
+      ProxySpec.with_proxy(status: 407) do |proxy|
+        client = ProxySpec.client(proxy.url, {:scheme => "https"})
+        {"GET", "POST"}.each do |method|
+          expect_raises(Elasticsearch::ConnectionError, "HTTP 407") { client.perform_request(method, "idx") }
+          expect_raises(Elasticsearch::ConnectionError, "HTTP 407") { client.perform_request(method, "idx") { } }
+        end
+        proxy.seen.size.should eq(4)
+        client.close
+      end
+    end
+
+    it "retries a POST that was never sent because the proxy refused the connection" do
+      server = TCPServer.new("127.0.0.1", 0)
+      url = "http://127.0.0.1:#{server.local_address.port}"
+      server.close
+
+      client = ProxySpec.client(url)
+      expect_raises(Elasticsearch::ConnectionError) { client.perform_request("POST", "idx/_doc") }
+      client.node_pool.nodes.first.failures.should eq(4)
+      expect_raises(Elasticsearch::ConnectionError) { client.perform_request("POST", "idx/_search") { } }
+      client.node_pool.nodes.first.failures.should eq(8)
+      client.close
     end
   end
 
@@ -253,9 +282,11 @@ describe "Elasticsearch::API::Client :proxy" do
     it "are not echoed when the URL is rejected" do
       ["https://user:hunter2@proxy:3128", "user:hunter2@proxy:3128", "http://user:hunter2/x@proxy",
        "http://user:hunter2#x@proxy", "http://user:hunter2@", "http://user:hunter2@proxy:99999",
-       "http://user:hunter2@proxy/path", ""].each do |url|
+       "http://user:hunter2@proxy/path", "http://user:hunt@er2@proxy:3128",
+       "http://user:hunter2@pro xy:3128", ""].each do |url|
         error = expect_raises(ArgumentError, ":proxy is not a valid URL") { ProxySpec.client(url) }
         error.inspect_with_backtrace.should_not contain "hunter2"
+        error.inspect_with_backtrace.should_not contain "er2@"
       end
     end
 

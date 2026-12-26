@@ -1,6 +1,6 @@
 require "base64"
-require "http/client"
 require "uri"
+require "./connection"
 
 module Elasticsearch
   module Transport
@@ -8,6 +8,12 @@ module Elasticsearch
     # the caller as `Elasticsearch::ConnectionError`. Its messages never contain the
     # proxy credentials or anything the proxy sent besides a status code.
     class ProxyError < IO::Error
+      # The proxy rejected the credentials (407), so trying again cannot help.
+      getter? authentication_required : Bool
+
+      def initialize(message : String, @authentication_required : Bool = false)
+        super(message)
+      end
     end
 
     # The HTTP proxy given by the `:proxy` setting.
@@ -31,7 +37,9 @@ module Elasticsearch
         end
         host = uri.try(&.hostname).to_s
         port = uri.try(&.port) || 80
+        # An unencoded `@` in the password would leave its tail in the host
         unless uri && uri.scheme.try(&.downcase) == "http" && !host.empty? && (1..65535).includes?(port) &&
+               !host.each_char.any? { |c| c == '@' || c.whitespace? || c.control? } &&
                uri.path.in?("", "/") && !uri.query && !uri.fragment
           raise ArgumentError.new(":proxy is not a valid URL, expected http://[user:password@]host[:port] (value not shown)")
         end
@@ -58,10 +66,10 @@ module Elasticsearch
       end
     end
 
-    # An `HTTP::Client` that reaches its target through a `Proxy`: with TLS through a
+    # A `Connection` that reaches its target through a `Proxy`: with TLS through a
     # `CONNECT` tunnel (the handshake and certificate checks are those of the target),
     # otherwise by sending the proxy requests with an absolute-form target.
-    class ProxiedClient < HTTP::Client
+    class ProxiedClient < Connection
       def initialize(host : String, port : Int32, tls : OpenSSL::SSL::Context::Client?, @proxy : Proxy)
         super(host, port, tls)
       end
@@ -78,7 +86,7 @@ module Elasticsearch
 
       private def check_proxy_status(response : HTTP::Client::Response) : HTTP::Client::Response
         # Through a tunnel the answer comes from the target, not the proxy
-        raise ProxyError.new("Proxy authentication required (HTTP 407)") if !@tls && response.status_code == 407
+        raise ProxyError.new("Proxy authentication required (HTTP 407)", true) if !@tls && response.status_code == 407
         response
       end
 
@@ -100,12 +108,11 @@ module Elasticsearch
         "#{host}:#{@port}"
       end
 
-      # `HTTP::Client` calls this for the socket, connecting first when it has none.
-      private def io
-        @io || (@io = connect_through_proxy)
+      # Like `HTTP::Client#io`, but connects to the proxy.
+      private def connect : Nil
+        @io = connect_through_proxy
       end
 
-      # Like `HTTP::Client#io`, but connects to the proxy.
       private def connect_through_proxy : IO
         socket = TCPSocket.new(@proxy.host, @proxy.port, @dns_timeout, @connect_timeout)
         begin
@@ -140,7 +147,7 @@ module Elasticsearch
         end
         raise ProxyError.new("Proxy closed the connection during CONNECT #{target}") unless status
         unless (200..299).includes?(status)
-          raise ProxyError.new("Proxy refused CONNECT #{target} (HTTP #{status})")
+          raise ProxyError.new("Proxy refused CONNECT #{target} (HTTP #{status})", status == 407)
         end
       end
     end
