@@ -1223,6 +1223,41 @@ A port in the Cloud ID (`host:9243$es_uuid$kibana_uuid`) is honoured, otherwise 
 
 When credentials are set the client uses https by default (`:scheme => "https"`). Sending them over plain http raises `ArgumentError` unless you set `:scheme => "http"` and `:allow_insecure_auth => true` explicitly. `inspect`, `to_s` and `client.settings` redact `:api_key`, `:bearer_token`, `:password`, the values of `:headers` and credentials in a `:url`.
 
+### Short-lived tokens
+
+For OAuth access tokens or JWTs that expire, pass a `:token_provider` instead of `:bearer_token`. Its `token` method is called once for each request (retries of that request reuse the value) and sent as `Authorization: Bearer <token>`. It must be **fiber-safe**: one provider is shared by every fiber using the client, its namespaces and `with_options` children. This one caches the token until shortly before it expires:
+
+```crystal
+class CachingTokenProvider < Elasticsearch::TokenProvider
+  @token = ""
+  @expires_at = Time.utc
+  @lock = Mutex.new
+
+  # The block fetches a new token from your identity provider, with its lifetime.
+  def initialize(&@fetch : -> {String, Time::Span})
+  end
+
+  def token : String
+    # The lock also makes concurrent requests wait for one refresh instead of each fetching.
+    @lock.synchronize do
+      if Time.utc >= @expires_at - 30.seconds
+        @token, lifetime = @fetch.call
+        @expires_at = Time.utc + lifetime
+      end
+      @token
+    end
+  end
+end
+
+provider = CachingTokenProvider.new do
+  # Replace with a call to your identity provider.
+  {ENV["ES_ACCESS_TOKEN"], 5.minutes}
+end
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :token_provider => provider})
+```
+
+A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)` replaces it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token.
+
 ## Error handling
 
 Responses with a 4xx/5xx status raise a typed error instead of being returned as a normal result:

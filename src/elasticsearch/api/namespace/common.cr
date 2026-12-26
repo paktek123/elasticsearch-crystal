@@ -102,7 +102,7 @@ module Elasticsearch
 
       alias JsonResponse = Response
 
-      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Array(String) | Array(Int32) | Elasticsearch::Instrumentation)
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Array(String) | Array(Int32) | Elasticsearch::Instrumentation | Elasticsearch::TokenProvider)
 
       class Client
         @product_verified = false
@@ -145,7 +145,8 @@ module Elasticsearch
         #
         # `request_timeout` (seconds or a `Time::Span`, rounded up to whole seconds) applies to
         # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request. `api_key` is
-        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials. Over
+        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials, including
+        # `:token_provider`. Over
         # plain `http`, `api_key` and an `Authorization` entry in `headers` are refused unless the
         # client was built with `:allow_insecure_auth => true`.
         def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil)
@@ -182,6 +183,7 @@ module Elasticsearch
             child_settings[:scheme] = @config.scheme unless child_settings[:scheme]? || child_settings[:cloud_id]?
             child_settings.delete(:api_key_id)
             child_settings.delete(:bearer_token)
+            child_settings.delete(:token_provider)
             child_settings.delete(:user)
             child_settings.delete(:password)
             child_settings[:api_key] = api_key
@@ -565,7 +567,10 @@ module Elasticsearch
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
           target = "/#{Client.build_url(path, query_params)}"
 
-          if auth = config.authorization_header
+          # The provider is asked here, before anything is sent, so its errors stop the request.
+          if provider = @settings[:token_provider]?.as?(Elasticsearch::TokenProvider)
+            request_headers["Authorization"] = Elasticsearch::API::Auth.bearer_header(provider)
+          elsif auth = config.authorization_header
             request_headers["Authorization"] = auth
           end
 
