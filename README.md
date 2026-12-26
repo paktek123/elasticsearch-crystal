@@ -346,6 +346,22 @@ client.security.delete_role({:name => "logs-reader"})
 
 The `put_*` and `delete_*` calls accept `:refresh`. `get_role` accepts `:include_implicit` (Elasticsearch 9.5+; older versions reject it).
 
+### Security application privileges and caches
+
+```
+client.security.put_privileges({:body => {"myapp" => {"read" => {"actions" => ["data:read/*"]}}}})
+client.security.get_privileges({:application => "myapp", :name => "read"}) # omit :name, or both, to list more
+client.security.delete_privileges({:application => "myapp", :name => "read"})
+
+# Evict cached entries, e.g. after changing realms or roles. "*" clears everything
+client.security.clear_cached_privileges({:application => "myapp"})
+client.security.clear_cached_realms({:realms => "*", :usernames => ["jdoe"]}) # omit :usernames for all users
+client.security.clear_cached_roles({:name => "logs-reader"})
+client.security.clear_api_key_cache({:ids => "*"})
+```
+
+`:application`, `:name`, `:realms` and `:ids` also accept an Array. `put_privileges` and `delete_privileges` accept `:refresh`.
+
 ### Security native users
 
 ```

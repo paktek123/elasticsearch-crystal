@@ -33,6 +33,18 @@ module Elasticsearch
         end.join(",")
       end
 
+      # Like `__encode_name_list` for a required argument: raises ArgumentError when it
+      # is missing, an empty Array, or has a blank name.
+      #
+      # @api private
+      def __required_name_list(value, argument : String) : String
+        names = value.is_a?(Array) ? value.map(&.to_s) : value.to_s.split(',')
+        if names.empty? || names.any?(&.blank?)
+          raise ArgumentError.new("Required argument '#{argument}' missing or blank")
+        end
+        __encode_name_list(names)
+      end
+
       # Percent-encode a single URL path segment (`/`, `?`, `#`, `%` and spaces included).
       # `*` is kept literal so index patterns still work.
       #

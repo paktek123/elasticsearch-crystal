@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Application privilege APIs: `security.put_privileges`, `get_privileges` and `delete_privileges`; and the cache-clearing APIs `security.clear_cached_privileges`, `clear_cached_realms`, `clear_cached_roles` and `clear_api_key_cache` (Elasticsearch 8.19 and 9.x). ([#160](https://github.com/paktek123/elasticsearch-crystal/issues/160))
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
