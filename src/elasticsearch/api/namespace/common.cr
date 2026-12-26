@@ -753,7 +753,7 @@ module Elasticsearch
         # Performs the request on the lease; on any exception the lease is
         # discarded (never leaked) and the exception re-raised.
         private def attempt(connections, lease, method, target, headers, body, delivery)
-          lease.client.start_request
+          lease.client.start_request(IDEMPOTENT_METHODS.includes?(method))
           lease.client.exec(method, target, headers, body)
         rescue ex
           delivery.unsent = lease.client.unsent?
@@ -812,7 +812,7 @@ module Elasticsearch
             stream = nil
             failure = nil
             begin
-              lease.client.start_request
+              lease.client.start_request(IDEMPOTENT_METHODS.includes?(method))
               result = lease.client.exec(method, target, headers, body) do |response|
                 started = true
                 stream = response.body_io?.try { |io| Elasticsearch::Transport::StreamBody.new(io) }
