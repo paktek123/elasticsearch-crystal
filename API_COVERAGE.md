@@ -48,7 +48,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | sql | 6 | 0 | 0 | 0 | 1 |
 | ssl | 1 | 0 | 0 | 0 | 0 |
 | streams | 3 | 0 | 0 | 0 | 0 |
-| synonyms | 7 | 0 | 0 | 0 | 1 |
+| synonyms | 7 | 0 | 0 | 0 | 0 |
 | tasks | 3 | 0 | 0 | 0 | 0 |
 | text_structure | 4 | 0 | 0 | 0 | 0 |
 | transform | 0 | 13 | 13 | 0 | 0 |
@@ -358,12 +358,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 ## streams
 
 ## synonyms
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| get_synonym | `search_after` |  |  |  |
 
 ## tasks
 

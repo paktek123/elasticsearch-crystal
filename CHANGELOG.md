@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `synonyms.get_synonym` accepts `search_after`, to page through a synonym set after a given rule ID (Elasticsearch 9.5+, not with `from`). (#303)
 - `watcher.ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`. Watcher needs a trial or paid license. (#232)
 - `ccr.put_auto_follow_pattern`, `get_auto_follow_pattern`, `delete_auto_follow_pattern`, `pause_auto_follow_pattern`, `resume_auto_follow_pattern` and `ccr.stats`. Need a trial or platinum license. (#231)
 - `Elasticsearch::Helpers::MSearch` batches searches from concurrent fibers into `_msearch` requests and returns each caller its own response or error, with optional retry of 429 rejections (Elasticsearch 7.17, 8.x and 9.x). When a request holding several searches is rejected with a 4xx other than 401, 403 or 429, each search is sent again on its own. (#130)
