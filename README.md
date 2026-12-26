@@ -358,6 +358,25 @@ client.security.delete_user({:username => "jdoe"})
 
 `change_password` without `:username` changes the password of the authenticated user. `put_user`, `delete_user` and `change_password` accept `:refresh`. The specification also lists it for `enable_user` and `disable_user`, but Elasticsearch rejects it there with a 400 error, so leave it out. `get_user` accepts `:with_profile_uid` (Elasticsearch 8.5+).
 
+### Security user profiles
+
+Elasticsearch 8.2+ and 9.x. Elastic designed these APIs for Kibana and its own solutions, and may change or remove them. Before Elasticsearch 9.4, `suggest_user_profiles` and `has_privileges_user_profile` need a Standard or higher (or trial) license.
+
+```
+# :password is the password of the user being activated, so use https
+profile = client.security.activate_user_profile({:body => {"grant_type" => "password", "username" => "jdoe", "password" => ENV["ES_USER_PASSWORD"]}}).as(JSON::Any)
+uid = profile["uid"].as_s
+
+client.security.get_user_profile({:uid => uid, :data => "*"}) # :uid may be an Array
+client.security.update_user_profile_data({:uid => uid, :body => {"labels" => {"team" => "search"}, "data" => {"theme" => "dark"}}})
+client.security.suggest_user_profiles({:body => {"name" => "jdoe"}})
+client.security.has_privileges_user_profile({:body => {"uids" => [uid], "privileges" => {"cluster" => ["monitor"]}}}) # 8.3+
+client.security.disable_user_profile({:uid => uid})
+client.security.enable_user_profile({:uid => uid})
+```
+
+`update_user_profile_data` accepts `:if_seq_no`, `:if_primary_term` and `:refresh`; `enable_user_profile` and `disable_user_profile` accept `:refresh`.
+
 For more example see under the `test` folder
 
 ## Vector search

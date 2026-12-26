@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- User profile APIs: `security.activate_user_profile`, `get_user_profile`, `update_user_profile_data`, `suggest_user_profiles`, `enable_user_profile` and `disable_user_profile` (Elasticsearch 8.2+ and 9.x), and `has_privileges_user_profile` (8.3+). `suggest_user_profiles` and `has_privileges_user_profile` need a Standard or higher license before 9.4. (#129)
 - `streams` namespace with `streams.logs_enable`, `logs_disable` and `status` (Elasticsearch 9.1+, experimental; 9.1.x releases need the `logs_stream` feature flag). `:name` is `logs.otel` or `logs.ecs` on 9.4+, `logs` before that. (#128)
 - `connector` namespace with `connector.put`, `post`, `get`, `list`, `delete`, `check_in` and `last_sync` (Elasticsearch 8.12+; beta, `check_in` and `last_sync` experimental). The `hard` and `include_deleted` params need 9.0+; on 8.x `delete` is always permanent. (#119)
 - `Elasticsearch::Helpers::VectorStore` with `add_texts`, `search` and `delete`, the `EmbeddingService` interface, and the `DenseVectorStrategy` (kNN, optional hybrid search with RRF, which needs a paid or trial license and Elasticsearch 8.16+) and `BM25Strategy` strategies. (#118)
