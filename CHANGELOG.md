@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `dangling_indices` namespace with `dangling_indices.list_dangling_indices`, `import_dangling_index` and `delete_dangling_index` (Elasticsearch 7.9+); the last two require `:accept_data_loss => true`. Also `indices.resolve_cluster` (Elasticsearch 8.13+). (#102)
 - `logstash` namespace with `logstash.put_pipeline`, `get_pipeline` and `delete_pipeline` (Elasticsearch 7.12+), and `ssl` namespace with `ssl.certificates`. Logstash request and response bodies are redacted in trace logs. (#114)
 - `Elasticsearch::ESQL` query builder for ES|QL (Elasticsearch 8.19 and 9.x), with identifier and string escaping. `esql.query` and `esql.async_query` accept it, or a `String`, as `:query`. (#116)
 - `Elasticsearch::Helpers.reindex` copies documents between indices, or into another cluster with `target_client`, using a scroll and the bulk helper, keeping `_id` and routing (Elasticsearch 7.x, 8.x and 9.x). Vector fields are copied also from 9.2+, which leaves them out of `_source` by default; `semantic_text` embeddings are not, so the target runs inference again. `Helpers.scan` accepts `_source`, and `Helpers::BulkAction` accepts `routing`. (#115)

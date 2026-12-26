@@ -506,7 +506,20 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `cluster`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `cluster`, `dangling_indices`, `encryption`, `enrich`, `eql`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+
+### Dangling indices and cluster resolution
+
+`client.dangling_indices` lists index data that is on disk but missing from the cluster state, and imports or deletes it.
+Import and delete raise `ArgumentError` unless `:accept_data_loss` is exactly `true`.
+`client.indices.resolve_cluster` (8.13+) shows which clusters a cross-cluster index expression would hit.
+
+```crystal
+client.dangling_indices.list_dangling_indices
+client.dangling_indices.import_dangling_index({:index_uuid => "zmM4e0JtBkeUjiHD-MihPQ", :accept_data_loss => true})
+client.dangling_indices.delete_dangling_index({:index_uuid => "zmM4e0JtBkeUjiHD-MihPQ", :accept_data_loss => true})
+client.indices.resolve_cluster({:name => "my-index-*,*:my-index-*"})
+```
 
 ### Autoscaling
 

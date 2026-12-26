@@ -95,6 +95,13 @@ module Elasticsearch
       end
     end
 
+    class FakeDanglingIndicesClient < Elasticsearch::API::DanglingIndices::DanglingIndicesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeEsqlClient < Elasticsearch::API::Esql::EsqlClient
       include FakeTransport
 
@@ -336,6 +343,10 @@ module Elasticsearch
 
       def cluster
         @fake_cluster ||= FakeClusterClient.new(@settings, recorder)
+      end
+
+      def dangling_indices
+        @fake_dangling_indices ||= FakeDanglingIndicesClient.new(@settings, recorder)
       end
 
       def encryption
