@@ -88,6 +88,76 @@ describe Elasticsearch::DSL::Q do
     render Q.ids(["1", "2"]), %({"ids":{"values":["1","2"]}})
   end
 
+  it "renders the compound queries" do
+    render Q.constant_score(A_), %({"constant_score":{"filter":#{TA}}})
+    render Q.constant_score(A_, boost: 2), %({"constant_score":{"filter":#{TA},"boost":2}})
+    render Q.dis_max([A_, B_], tie_breaker: 0.5), %({"dis_max":{"queries":[#{TA},#{TB}],"tie_breaker":0.5}})
+    render Q.dis_max([Q.bool]), %({"dis_max":{"queries":[{"bool":{}}]}})
+    render Q.boosting(positive: A_, negative: B_, negative_boost: 0.5, boost: 2),
+      %({"boosting":{"positive":#{TA},"negative":#{TB},"negative_boost":0.5,"boost":2}})
+    render Q.function_score(A_, functions: [{filter: B_, weight: 2}], score_mode: "sum"),
+      %({"function_score":{"query":#{TA},"functions":[{"filter":#{TB},"weight":2}],"score_mode":"sum"}})
+    render Q.script_score(A_, script: {source: "1"}, min_score: 1),
+      %({"script_score":{"query":#{TA},"script":{"source":"1"},"min_score":1}})
+  end
+
+  it "renders the joining queries" do
+    render Q.nested(:comments, A_, score_mode: "max"), %({"nested":{"path":"comments","query":#{TA},"score_mode":"max"}})
+    render Q.has_child("answer", A_, min_children: 2), %({"has_child":{"type":"answer","query":#{TA},"min_children":2}})
+    render Q.has_parent("question", A_, score: true), %({"has_parent":{"parent_type":"question","query":#{TA},"score":true}})
+  end
+
+  it "renders the full text and term level queries" do
+    render Q.match_phrase_prefix("title", "a b"), %({"match_phrase_prefix":{"title":"a b"}})
+    render Q.match_phrase_prefix("title", "a b", slop: 1), %({"match_phrase_prefix":{"title":{"query":"a b","slop":1}}})
+    render Q.match_bool_prefix(:title, "a b"), %({"match_bool_prefix":{"title":"a b"}})
+    render Q.match_bool_prefix("title", "a b", operator: "and"), %({"match_bool_prefix":{"title":{"query":"a b","operator":"and"}}})
+    render Q.query_string("a AND b", default_field: "title"), %({"query_string":{"query":"a AND b","default_field":"title"}})
+    render Q.simple_query_string("a + b", fields: ["title"]), %({"simple_query_string":{"query":"a + b","fields":["title"]}})
+    render Q.fuzzy("s", "crystl"), %({"fuzzy":{"s":"crystl"}})
+    render Q.fuzzy("s", "crystl", fuzziness: "AUTO"), %({"fuzzy":{"s":{"value":"crystl","fuzziness":"AUTO"}}})
+    render Q.regexp("s", "cr.*"), %({"regexp":{"s":"cr.*"}})
+    render Q.regexp("s", "cr.*", case_insensitive: true), %({"regexp":{"s":{"value":"cr.*","case_insensitive":true}}})
+    object = JSON.parse(%({"value":"x"}))
+    expect_raises(ArgumentError) { Q.match_phrase_prefix("f", object) }
+    expect_raises(ArgumentError) { Q.match_bool_prefix("f", object) }
+    expect_raises(ArgumentError) { Q.fuzzy("f", object) }
+    expect_raises(ArgumentError) { Q.regexp("f", object) }
+  end
+
+  it "renders the vector and semantic queries" do
+    render Q.knn(:vec, [1, 2], k: 3, num_candidates: 10, filter: A_),
+      %({"knn":{"field":"vec","query_vector":[1,2],"k":3,"num_candidates":10,"filter":#{TA}}})
+    render Q.knn("vec", query_vector_builder: {text_embedding: {model_id: "m", model_text: "t"}}),
+      %({"knn":{"field":"vec","query_vector_builder":{"text_embedding":{"model_id":"m","model_text":"t"}}}})
+    render Q.semantic("body", "a b", boost: 2), %({"semantic":{"field":"body","query":"a b","boost":2}})
+    render Q.sparse_vector("tokens", inference_id: "elser", query: "a b", prune: true),
+      %({"sparse_vector":{"field":"tokens","inference_id":"elser","query":"a b","prune":true}})
+  end
+
+  it "renders the geo queries" do
+    render Q.geo_distance("pin", {lat: 40, lon: -70}, distance: "10km", distance_type: "plane"),
+      %({"geo_distance":{"distance":"10km","pin":{"lat":40,"lon":-70},"distance_type":"plane"}})
+    render Q.geo_bounding_box(:pin, {top_left: [-74, 41], bottom_right: [-71, 40]}, boost: 2),
+      %({"geo_bounding_box":{"pin":{"top_left":[-74,41],"bottom_right":[-71,40]},"boost":2}})
+  end
+
+  it "renders raw queries, which combine like any other" do
+    raw = Q.raw("kql", {query: "a: b"})
+    kql = %({"kql":{"query":"a: b"}})
+    render raw, kql
+    render Q.raw(:kql, {"query" => "a: b"}, boost: 2), %({"kql":{"query":"a: b","boost":2}})
+    render raw & A_, %({"bool":{"must":[#{kql},#{TA}]}})
+    render raw | A_, %({"bool":{"should":[#{kql},#{TA}]}})
+    render ~raw, %({"bool":{"must_not":[#{kql}]}})
+    expect_raises(ArgumentError) { Q.raw("kql", "a: b") }
+  end
+
+  it "combines the new queries with the existing ones" do
+    render Q.nested("comments", A_) & ~Q.fuzzy("s", "x") & B_,
+      %({"bool":{"must":[{"nested":{"path":"comments","query":#{TA}}},#{TB}],"must_not":[{"fuzzy":{"s":"x"}}]}})
+  end
+
   it "renders bool queries" do
     render Q.bool, %({"bool":{}})
     render Q.bool(must: A_, should: [B_, C_], filter: [] of Elasticsearch::DSL::Query, must_not: D_,
