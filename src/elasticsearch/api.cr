@@ -1,6 +1,7 @@
 require "html"
 require "json"
 
+require "./dsl"
 require "./api/namespace/common"
 require "./api/utils"
 require "./esql"

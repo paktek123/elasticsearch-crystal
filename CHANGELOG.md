@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::DSL`, a first Query DSL builder: `DSL::Search`, query helpers (`DSL::Q`, combined with `&`, `|` and `~`) and aggregation helpers (`DSL::A`). `client.search` accepts a `DSL::Search` as `:body`. (#117)
 - `dangling_indices` namespace with `dangling_indices.list_dangling_indices`, `import_dangling_index` and `delete_dangling_index` (Elasticsearch 7.9+); the last two require `:accept_data_loss => true`. Also `indices.resolve_cluster` (Elasticsearch 8.13+). (#102)
 - `logstash` namespace with `logstash.put_pipeline`, `get_pipeline` and `delete_pipeline` (Elasticsearch 7.12+), and `ssl` namespace with `ssl.certificates`. Logstash request and response bodies are redacted in trace logs. (#114)
 - `Elasticsearch::ESQL` query builder for ES|QL (Elasticsearch 8.19 and 9.x), with identifier and string escaping. `esql.query` and `esql.async_query` accept it, or a `String`, as `:query`. (#116)
@@ -115,6 +116,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `:api_key`, `:api_key_id` + `:api_key`, `:bearer_token` and `:cloud_id` authentication settings. Conflicting options raise `ArgumentError`; Cloud IDs always use https, and a port is accepted on either Cloud ID segment. (#16)
 
 ### Fixed
+- `search` and `search_with_meta` no longer remove `:body`, `:index` and `:type` from the arguments Hash passed to them. (#117)
 - `indices.put_template` now sends its query params (`create`, `order`, `cause`, `master_timeout`); before, none reached Elasticsearch. Unknown params now raise `ArgumentError` (**breaking**). (#168)
 - `cluster.allocation_explain` no longer raises `KeyError` when called without `:body`. (#169)
 - `cluster.state` with `:index` but no `:metric` now requests `_cluster/state/_all/{index}` instead of sending the index in the metric position; `:metric` and `:index` also accept Arrays. (#169)
