@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- `security.get_settings` and `update_settings` for the security index settings (Elasticsearch 8.x and 9.x), and `security.get_stats` (9.2+). ([#189](https://github.com/paktek123/elasticsearch-crystal/issues/189))
+- `security.get_settings` and `update_settings` for the security index settings (Elasticsearch 8.x and 9.x), and `security.get_stats` (9.2+). ([#340](https://github.com/paktek123/elasticsearch-crystal/pull/340))
 
 ## [0.15.0] - 2026-12-26
 
