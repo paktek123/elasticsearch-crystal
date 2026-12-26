@@ -465,6 +465,29 @@ search.to_json # the request body as a String
   `prefix` and `wildcard` raise `ArgumentError` for an object value, which would be read as query options. Some queries, such as `wildcard`,
   still give characters like `*` and `?` in the value their usual meaning.
 
+`highlight` marks the matches, and `search_after` reads the next page, starting after the `sort` values of the last
+hit. Sort on something unique, or use a point in time, so that no hit is skipped or repeated:
+
+```crystal
+search = Elasticsearch::DSL::Search.new
+  .query(Q.match("title", "crystal"))
+  .highlight("title", pre_tags: ["<b>"], post_tags: ["</b>"])
+  .sort("-year", "isbn") # isbn: a unique keyword field
+  .size(10)
+
+hits = client.search({:index => "books", :body => search}).as(JSON::Any)["hits"]["hits"].as_a
+hits.each { |hit| puts hit["highlight"]["title"] }
+
+unless hits.empty?
+  next_page = client.search({:index => "books", :body => search.search_after(hits.last["sort"])})
+end
+```
+
+`Search` also has `post_filter`, `collapse`, `rescore`, `track_total_hits`, `min_score`, `fields`, `script_fields`,
+`runtime_mappings`, `suggest`, `retriever` (Elasticsearch 8.14+) and `extra` for any other body field. Combinations
+are not checked by the client: the server rejects `retriever` together with `query` (so also `filter` and
+`exclude`), `knn`, `search_after`, `sort` or `rescore`, and accepts it with `min_score`.
+
 Approximate kNN search (Elasticsearch 8.4+) can be combined with a query:
 
 ```crystal

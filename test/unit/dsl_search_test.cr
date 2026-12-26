@@ -75,11 +75,87 @@ describe Elasticsearch::DSL::Search do
     render one, %({"knn":#{first}})
   end
 
+  it "renders highlight, adding fields on repeated calls" do
+    one = search.highlight("title", fragment_size: 50)
+    two = one.highlight(:summary, "body").highlight(pre_tags: ["<b>"], post_tags: ["</b>"])
+    render two, %({"highlight":{"fields":{"title":{"fragment_size":50},"summary":{},"body":{}},) +
+                %("pre_tags":["<b>"],"post_tags":["</b>"]}})
+    render two.highlight("title"),
+      %({"highlight":{"fields":{"title":{},"summary":{},"body":{}},"pre_tags":["<b>"],"post_tags":["</b>"]}})
+    render one, %({"highlight":{"fields":{"title":{"fragment_size":50}}}})
+  end
+
+  it "renders post_filter, collapse and rescore" do
+    one = search.post_filter(Q.term("s", "y"))
+    render one, %({"post_filter":#{TERM}})
+    render one.post_filter(Q.match("title", "x")), %({"post_filter":{"bool":{"must":[#{TERM},#{MATCH}]}}})
+    render one, %({"post_filter":#{TERM}})
+
+    render search.collapse(:genre, inner_hits: {name: "top", size: 2}),
+      %({"collapse":{"field":"genre","inner_hits":{"name":"top","size":2}}})
+
+    first = %({"window_size":20,"query":{"rescore_query":#{MATCH},"query_weight":0.5}})
+    rescored = search.rescore(Q.match("title", "x"), window_size: 20, query_weight: 0.5)
+    render rescored, %({"rescore":[#{first}]})
+    render rescored.rescore(Q.term("s", "y")), %({"rescore":[#{first},{"query":{"rescore_query":#{TERM}}}]})
+    render rescored, %({"rescore":[#{first}]})
+  end
+
+  it "renders search_after, track_total_hits and min_score" do
+    render search.search_after([2021, "a", nil]), %({"search_after":[2021,"a",null]})
+    render search.search_after(JSON.parse(%([1,"b"]))), %({"search_after":[1,"b"]})
+    render search.track_total_hits(false), %({"track_total_hits":false})
+    render search.track_total_hits(true).track_total_hits(100), %({"track_total_hits":100})
+    render search.min_score(1.5), %({"min_score":1.5})
+  end
+
+  it "renders fields, script_fields, runtime_mappings and suggest" do
+    render search.fields("a").fields("title", {field: "at", format: "yyyy"}),
+      %({"fields":["title",{"field":"at","format":"yyyy"}]})
+
+    scripted = search.script_fields(double: "doc['p'].value * 2")
+    render scripted.script_fields("a.b": {script: {source: "1"}}),
+      %({"script_fields":{"double":{"script":"doc['p'].value * 2"},"a.b":{"script":{"source":"1"}}}})
+    render scripted, %({"script_fields":{"double":{"script":"doc['p'].value * 2"}}})
+
+    runtime = search.runtime_mappings(day: {type: "keyword"})
+    render runtime.runtime_mappings("a.b": {type: "long"}),
+      %({"runtime_mappings":{"day":{"type":"keyword"},"a.b":{"type":"long"}}})
+    render runtime, %({"runtime_mappings":{"day":{"type":"keyword"}}})
+
+    spelling = search.suggest("spelling", "crystl", term: {field: "title"})
+    first = %("spelling":{"text":"crystl","term":{"field":"title"}})
+    render spelling.suggest(:auto, prefix: "cr", completion: {field: "s"}),
+      %({"suggest":{#{first},"auto":{"prefix":"cr","completion":{"field":"s"}}}})
+    render spelling, %({"suggest":{#{first}}})
+  end
+
+  it "renders retriever, passing through what the server rejects" do
+    standard = %({"standard":{"query":#{TERM}}})
+    one = search.retriever({standard: {query: Q.term("s", "y")}})
+    render one, %({"retriever":#{standard}})
+    render one.retriever({"knn" => {"field" => "v"}}), %({"retriever":{"knn":{"field":"v"}}})
+    render one.query(Q.match("title", "x")).sort("a"), %({"query":#{MATCH},"sort":["a"],"retriever":#{standard}})
+    render one, %({"retriever":#{standard}})
+  end
+
+  it "sets other body fields with extra" do
+    one = search.extra(explain: true, timeout: "1s", stats: nil)
+    render one, %({"explain":true,"timeout":"1s"})
+    render one.extra(explain: false), %({"explain":false,"timeout":"1s"})
+    render one, %({"explain":true,"timeout":"1s"})
+    expect_raises(ArgumentError, "'size'") { search.extra(size: 1) }
+    expect_raises(ArgumentError, "'_source'") { search.extra(_source: false) }
+  end
+
   it "never changes the receiver" do
     base = search.query(Q.match("title", "x")).aggs("a", A.avg("price")).sort("a")
     before = base.to_json
     base.filter(Q.exists("s")).exclude(Q.exists("t")).query(Q.match_none).sort("b").source(false)
       .size(1).from(1).aggs("b", A.sum("price")).knn("vec", [1.0], k: 1)
+    base.highlight("title").post_filter(Q.exists("s")).collapse("s").rescore(Q.match_all).search_after([1])
+      .track_total_hits(true).min_score(1).fields("s").script_fields(a: "1").runtime_mappings(b: {type: "long"})
+      .suggest("c", "d").retriever({standard: {} of String => String}).extra(explain: true)
     base.to_json.should eq before
     base.to_h.should eq JSON.parse(before).as_h
   end
