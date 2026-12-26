@@ -48,8 +48,11 @@ module Elasticsearch
             # The server parses the body before looking up the endpoint, so it must be valid.
             document = {"type" => "pdf", "format" => "base64", "value" => "data:application/pdf;base64,JVBERi0="}
             extraction = {:inference_id => "does-not-exist", :body => {"input" => {"content" => document}}, :ignore => 404}
+            # Chat completion reports errors in its own shape, with no top-level "status".
+            error = subject.inference.chat_completion(chat).as(JSON::Any)["error"]
+            error["code"].as_s.should eq "not_found"
+            error["type"].as_s.should eq "resource_not_found_exception"
             [
-              subject.inference.chat_completion(chat),
               subject.inference.decision(args.call),
               subject.inference.document_extraction(extraction),
             ].each do |response|

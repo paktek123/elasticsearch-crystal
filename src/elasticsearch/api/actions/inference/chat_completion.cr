@@ -9,6 +9,9 @@ module Elasticsearch
         # this API `inference.non_streaming_chat_completion`; it has since been renamed to
         # `inference.chat_completion`.
         #
+        # Error bodies are `{"error" => {"code", "message", "type"}}`, so the raised
+        # {Elasticsearch::ApiError} has no `reason`; read `body["error"]["message"]`.
+        #
         # @option arguments [String] :inference_id The inference endpoint ID (*Required*)
         # @option arguments [Hash] :body The request body: `messages`, and optionally `model`,
         #   `tools` and other chat completion options (*Required*)
