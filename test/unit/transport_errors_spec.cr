@@ -12,7 +12,8 @@ describe "Elasticsearch transport errors" do
       ctx.response.print %({"error":{"type":"repository_missing_exception","reason":"nope"},"status":404})
     elsif ctx.request.path == "/"
       ctx.response.status_code = 503
-      ctx.response.print %({"error":{"type":"unavailable","reason":"down"},"status":503})
+      # A HEAD response has no body; a retry would read one left on the connection
+      ctx.response.print %({"error":{"type":"unavailable","reason":"down"},"status":503}) unless ctx.request.method == "HEAD"
     elsif ctx.request.path.starts_with?("/missing_doc/") && ctx.request.method == "HEAD"
       ctx.response.status_code = 404
     elsif ctx.request.path == "/_template/missing" && ctx.request.method == "DELETE"
