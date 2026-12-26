@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `inference.stream_completion` (Elasticsearch 8.16+) and `inference.chat_completion_streaming`, with the alias `chat_completion_unified` (8.18+), which yield server-sent events as `JSON::Any`, and the `Elasticsearch::Helpers::ServerSentEvents` parser. ([#198](https://github.com/paktek123/elasticsearch-crystal/issues/198))
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).

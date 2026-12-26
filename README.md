@@ -263,7 +263,21 @@ client.search({:index => "semantic_index", :body => {"query" => {"semantic" => {
 
 Available methods: `put`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental).
 `put` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
-Streaming endpoints (`stream_completion`, `chat_completion`) and provider-specific `put_<provider>` helpers are out of scope.
+Provider-specific `put_<provider>` helpers are out of scope.
+
+`stream_completion` (8.16+) and `chat_completion_streaming` (8.18+, also available as `chat_completion_unified`) yield each server-sent event as a `JSON::Any` while the answer is generated. An HTTP error, or an `error` event in the middle of the stream, raises `Elasticsearch::ApiError` or a subclass. `break` stops reading.
+
+```
+client.inference.stream_completion({:inference_id => "my-completion", :body => {"input" => "What is Crystal?"}}) do |event|
+  event["completion"].as_a.each { |part| print part["delta"].as_s }
+end
+
+body = {"messages" => [{"role" => "user", "content" => "What is Crystal?"}]}
+client.inference.chat_completion_streaming({:inference_id => "my-chat", :body => body}) do |event|
+  print event.dig?("choices", 0, "delta", "content").try(&.as_s?)
+end
+```
+
 ### Trained model deployments (ELSER)
 
 Deployments need a trial or platinum license (or higher) and a machine learning node.
