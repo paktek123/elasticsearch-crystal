@@ -32,6 +32,11 @@ module Elasticsearch
       #                     size: 10
       #                   }
       #
+      # @example Passing a request built with `Elasticsearch::DSL`
+      #
+      #     search = Elasticsearch::DSL::Search.new.query(Elasticsearch::DSL::Q.match("title", "test"))
+      #     client.search({:index => "myindex", :body => search})
+      #
       # @example Passing the search definition as a `String`, built with a JSON builder
       #
       #     require 'jbuilder'
@@ -187,7 +192,9 @@ module Elasticsearch
 
         method = "GET"
 
-        # Take the URL part and body out of the arguments so they are not sent as query parameters
+        # Take the URL part and body out of the arguments so they are not sent as query
+        # parameters, working on a copy so that the caller's Hash stays as it was
+        arguments = arguments.dup
         body = arguments.delete(:body)
         index = arguments.delete(:index)
         arguments.delete(:type)
