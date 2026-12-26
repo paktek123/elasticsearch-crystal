@@ -6,6 +6,8 @@
 
 Elasticsearch Library for Crystal Lang. Heavily inspired by Ruby Elasticsearch Library.
 
+API reference: https://paktek123.github.io/elasticsearch-crystal/
+
 ## Installation
 
 ```
