@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `security.grant_api_key` (Elasticsearch 7.9+) and `security.bulk_update_api_keys` (8.5+).
 - `slm.execute_retention`, `get_stats`, `get_status`, `start` and `stop`. ([#345](https://github.com/paktek123/elasticsearch-crystal/pull/345))
 - `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+). ([#346](https://github.com/paktek123/elasticsearch-crystal/pull/346))
+- `connector.update_api_key_id`, `update_configuration`, `update_filtering`, `update_index_name`, `update_name`, `update_native`, `update_pipeline`, `update_scheduling` and `update_service_type` (beta), and `update_active_filtering`, `update_error`, `update_features`, `update_filtering_validation` and `update_status` (experimental). Minimum versions range from Elasticsearch 8.12 to 8.15; see each method. ([#159](https://github.com/paktek123/elasticsearch-crystal/issues/159))
 - ML filter and maintenance APIs: `ml.put_filter`, `get_filters`, `update_filter`, `delete_filter`, `delete_expired_data`, `set_upgrade_mode` and `get_memory_stats` (Elasticsearch 8.19 and 9.x). (#284)
 
 ## [0.15.0] - 2026-12-26
