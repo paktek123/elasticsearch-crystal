@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `transform` namespace with `transform.put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`. (#221)
+- Typed responses for `msearch_as`, `scroll_as`, `field_caps_as` and `esql.query_as`. `Types::SearchResponse` gains `status`, set on `msearch` items. ([#344](https://github.com/paktek123/elasticsearch-crystal/pull/344))
 - `synonyms.get_synonym` accepts `search_after`, to page through a synonym set after a given rule ID (Elasticsearch 9.5+, not with `from`). (#303)
 - `watcher.ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`. Watcher needs a trial or paid license. (#232)
 - `ccr.put_auto_follow_pattern`, `get_auto_follow_pattern`, `delete_auto_follow_pattern`, `pause_auto_follow_pattern`, `resume_auto_follow_pattern` and `ccr.stats`. Need a trial or platinum license. (#231)
@@ -30,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+). ([#346](https://github.com/paktek123/elasticsearch-crystal/pull/346))
 - `:proxy` setting to send requests through an HTTP proxy, with optional basic authentication: a `CONNECT` tunnel for `https`, absolute-form requests for `http`. `pp` of a client now prints the same redacted form as `inspect`. ([#191](https://github.com/paktek123/elasticsearch-crystal/issues/191))
 - `connector.update_api_key_id`, `update_configuration`, `update_filtering`, `update_index_name`, `update_name`, `update_native`, `update_pipeline`, `update_scheduling` and `update_service_type` (beta), and `update_active_filtering`, `update_error`, `update_features`, `update_filtering_validation` and `update_status` (experimental). Minimum versions range from Elasticsearch 8.12 to 8.15; see each method. ([#159](https://github.com/paktek123/elasticsearch-crystal/issues/159))
+- Anomaly detection job APIs: `ml.put_job`, `get_jobs`, `get_job_stats`, `update_job` and `delete_job`, and `ml.info` (Elasticsearch 8.19 and 9.x). (#234)
 
 ### Changed
 - **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
