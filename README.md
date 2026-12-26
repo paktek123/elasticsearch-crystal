@@ -1770,6 +1770,8 @@ Contributions are welcome!
 
   `ES_SECURE_HOST` (default `localhost`) and `ES_SECURE_PORT` (default `9200`) select the cluster. Without `ES_CA_FILE`, certificate verification is skipped for a local host, and the specs are pending for any other host.
 
+- Run the API tests shared by the Elasticsearch clients ([elasticsearch-clients-tests](https://github.com/elastic/elasticsearch-clients-tests)) with `make yaml-tests ES_BRANCH=9.6`, using the branch that matches the cluster on port 9250 (e.g. `8.19`). It clones that branch into `tmp/` and, like `make run-test`, deletes data from the cluster. To enable another folder, add it to `ENABLED` in `test/yaml/core_spec.cr` and add any API it calls to the table in `test/yaml/dispatch.cr`; a file that cannot pass yet goes in `SKIP` with its reason and issue number.
+
 - Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 
 - Build the API docs locally with `crystal docs src/elasticsearch/api.cr && open docs/index.html`
