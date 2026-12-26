@@ -21,6 +21,16 @@ describe "Watcher: watches" do
         executed = client.watcher.execute_watch({:id => watch_id}).as(JSON::Any)
         executed["watch_record"]["watch_id"].as_s.should eq watch_id
 
+        deactivated = client.watcher.deactivate_watch({:watch_id => watch_id}).as(JSON::Any)
+        deactivated["status"]["state"]["active"].as_bool.should be_false
+        activated = client.watcher.activate_watch({:watch_id => watch_id}).as(JSON::Any)
+        activated["status"]["state"]["active"].as_bool.should be_true
+        acked = client.watcher.ack_watch({:watch_id => watch_id, :action_id => "log"}).as(JSON::Any)
+        acked["status"]["actions"].as_h.has_key?("log").should be_true
+
+        found = client.watcher.query_watches({:body => {"size" => 100}}).as(JSON::Any)
+        found["watches"].as_a.map(&.["_id"].as_s).should contain watch_id
+
         client.watcher.delete_watch({:id => watch_id}).as(JSON::Any)["found"].as_bool.should be_true
       ensure
         client.watcher.delete_watch({:id => watch_id, :ignore => 404})

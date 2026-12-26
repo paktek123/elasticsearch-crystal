@@ -144,4 +144,53 @@ describe "Connector" do
     expect_raises(ArgumentError, "connector_id") { connector.post({:connector_id => "c1"}) }
     client.recorder.requests.should be_empty
   end
+
+  {% for row in [
+                  {:update_api_key_id, "_api_key_id"},
+                  {:update_configuration, "_configuration"},
+                  {:update_error, "_error"},
+                  {:update_features, "_features"},
+                  {:update_filtering, "_filtering"},
+                  {:update_filtering_validation, "_filtering/_validation"},
+                  {:update_index_name, "_index_name"},
+                  {:update_name, "_name"},
+                  {:update_native, "_native"},
+                  {:update_pipeline, "_pipeline"},
+                  {:update_scheduling, "_scheduling"},
+                  {:update_service_type, "_service_type"},
+                  {:update_status, "_status"},
+                ] %}
+    it "sends {{row[0].id}} and validates its arguments" do
+      client = Elasticsearch::Test::FakeClient.new
+      connector = client.connector
+      body = {"field" => nil}
+
+      connector.{{row[0].id}}({:connector_id => "a/b", :body => body})
+      request = client.recorder.last
+      "#{request.method} #{request.path}".should eq "PUT _connector/a%2Fb/" + {{row[1]}}
+      request.params.should be_empty
+      request.body.should eq body.to_json
+
+      expect_raises(ArgumentError, "connector_id") { connector.{{row[0].id}}({:body => body}) }
+      expect_raises(ArgumentError, "connector_id") { connector.{{row[0].id}}({:connector_id => "..", :body => body}) }
+      expect_raises(ArgumentError, "body") { connector.{{row[0].id}}({:connector_id => "c1"}) }
+      expect_raises(ArgumentError, "body") { connector.{{row[0].id}}({:connector_id => "c1", :body => nil}) }
+      expect_raises(ArgumentError, "bogus") { connector.{{row[0].id}}({:connector_id => "c1", :body => body, :bogus => 1}) }
+      client.recorder.requests.size.should eq 1
+    end
+  {% end %}
+
+  it "sends update_active_filtering without a body" do
+    client = Elasticsearch::Test::FakeClient.new
+    connector = client.connector
+
+    connector.update_active_filtering({:connector_id => "a b"})
+    request = client.recorder.last
+    "#{request.method} #{request.path}".should eq "PUT _connector/a%20b/_filtering/_activate"
+    request.params.should be_empty
+    request.body.should be_nil
+
+    expect_raises(ArgumentError, "connector_id") { connector.update_active_filtering }
+    client.recorder.requests.size.should eq 1
+  end
 end

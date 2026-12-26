@@ -1,5 +1,5 @@
 # Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
-.PHONY: install format build unit-test unit-test-strict unit-test-mt api-coverage run-secure-test run-test
+.PHONY: install format build unit-test unit-test-strict unit-test-mt api-coverage run-secure-test run-test yaml-tests
 
 install:
 	shards install
@@ -41,3 +41,11 @@ run-test:
 	@status=0; for dir in actions async_search autoscaling cat cluster connector dsl dangling_indices encryption enrich eql esql features fleet graph helpers ilm indices ingest inference license logstash migration ml nodes prometheus query_rules rollup search_application shutdown searchable_snapshots simulate slm snapshot streams synonyms tasks text_structure transform sql watcher xpack; do \
 		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
 	done; exit $$status
+
+# Runs the enabled tests of elastic/elasticsearch-clients-tests (see test/yaml/core_spec.cr) against
+# the integration cluster, which they wipe. Set ES_BRANCH to the branch matching its version.
+ES_BRANCH ?= 9.6
+yaml-tests:
+	rm -rf tmp/elasticsearch-clients-tests
+	git clone --quiet --depth 1 --branch "$(ES_BRANCH)" https://github.com/elastic/elasticsearch-clients-tests tmp/elasticsearch-clients-tests
+	YAML_TESTS_DIR=tmp/elasticsearch-clients-tests/tests crystal spec test/yaml/core_spec.cr

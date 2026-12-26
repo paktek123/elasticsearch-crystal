@@ -300,7 +300,36 @@ describe "Elasticsearch transport retries" do
         end
       end
     end
+
+    it "resends once per call through a proxy too" do
+      [false, true].each do |streaming|
+        # a warm node stands in for the proxy
+        with_warm_node do |proxy|
+          client = Elasticsearch::Test::Client.new({:hosts => ["http://elasticsearch.test:9200"], :proxy => proxy.url})
+          proxy.warm(client)
+          proxy.drop = true
+          expect_raises(Elasticsearch::ConnectionError) do
+            streaming ? stream(client) : request(client, "GET")
+          end
+          proxy.hits.should eq(5)
+          client.close
+        end
+      end
+    end
   {% end %}
+
+  it "does not resend a request with retry: false through a proxy" do
+    with_warm_node do |proxy|
+      client = Elasticsearch::Test::Client.new({:hosts => ["http://elasticsearch.test:9200"], :proxy => proxy.url})
+      proxy.warm(client)
+      proxy.drop = true
+      expect_raises(Elasticsearch::ConnectionError) { client.perform_request("GET", "x", retry: false) }
+      proxy.hits.should eq(1)
+      expect_raises(Elasticsearch::ConnectionError) { client.perform_request("GET", "x", retry: false) { } }
+      proxy.hits.should eq(2)
+      client.close
+    end
+  end
 
   it "resends on a new connection when all warm ones were closed while idle" do
     [false, true].each do |streaming|

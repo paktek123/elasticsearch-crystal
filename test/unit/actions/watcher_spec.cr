@@ -108,4 +108,59 @@ describe "Watcher (fake transport)" do
     args.should eq({:id => "w1", :body => {"record_execution" => true}})
     id_only.should eq({:id => "w1"})
   end
+
+  it "ack_watch sends PUT with no, one or several action ids" do
+    client.watcher.ack_watch({:watch_id => "w1"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_watcher/watch/w1/_ack"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.watcher.ack_watch({:watch_id => "w1", :action_id => "log"})
+    client.recorder.last.path.should eq "_watcher/watch/w1/_ack/log"
+    client.watcher.ack_watch({:watch_id => "w1", :action_id => ["log", "a/b"]})
+    client.recorder.last.path.should eq "_watcher/watch/w1/_ack/log,a%2Fb"
+  end
+
+  it "activate_watch and deactivate_watch send PUT without params or body" do
+    client.watcher.activate_watch({:watch_id => "w1"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_watcher/watch/w1/_activate"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.watcher.deactivate_watch({:watch_id => "a/b"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_watcher/watch/a%2Fb/_deactivate"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+  end
+
+  it "query_watches sends POST with an optional body" do
+    client.watcher.query_watches
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_watcher/_query/watches"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.watcher.query_watches({:body => {"size" => 1}})
+    client.recorder.last.body.should eq %({"size":1})
+  end
+
+  it "raises on missing or blank watch and action ids without sending a request" do
+    expect_raises(ArgumentError) { client.watcher.ack_watch }
+    expect_raises(ArgumentError) { client.watcher.activate_watch }
+    expect_raises(ArgumentError) { client.watcher.deactivate_watch }
+    ["", "..", nil].each do |id|
+      expect_raises(ArgumentError) { client.watcher.ack_watch({:watch_id => id}) }
+      expect_raises(ArgumentError) { client.watcher.ack_watch({:watch_id => "w1", :action_id => id}) }
+      expect_raises(ArgumentError) { client.watcher.activate_watch({:watch_id => id}) }
+      expect_raises(ArgumentError) { client.watcher.deactivate_watch({:watch_id => id}) }
+    end
+    client.recorder.requests.empty?.should be_true
+  end
 end
