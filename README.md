@@ -859,6 +859,24 @@ client.snapshot.repository_analyze({:repository => "backups", :blob_count => 10,
 client.snapshot.repository_verify_integrity({:repository => "backups"})
 ```
 
+### Snapshot lifecycle management
+
+`client.slm` has `put_lifecycle`, `get_lifecycle`, `delete_lifecycle`, `execute_lifecycle`,
+`execute_retention`, `get_stats`, `get_status`, `start` and `stop`.
+
+```
+# the location must be under a directory listed in the cluster's path.repo setting
+client.snapshot.create_repository({:repository => "backups", :body => {"type" => "fs", "settings" => {"location" => "/tmp/backups"}}})
+client.slm.put_lifecycle({:policy_id => "nightly", :body => {
+  "schedule"   => "0 30 1 * * ?",
+  "name"       => "<nightly-{now/d}>",
+  "repository" => "backups",
+  "retention"  => {"expire_after" => "30d"},
+}})
+client.slm.execute_lifecycle({:policy_id => "nightly"}) # take a snapshot now
+client.slm.execute_retention                            # delete expired snapshots now
+```
+
 ### Searchable snapshots
 
 `client.searchable_snapshots` has `mount`, `stats`, `cache_stats` and `clear_cache`. They need an
