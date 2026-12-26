@@ -7,8 +7,8 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | Namespace | Implemented | Missing | Missing (stable) | Client-only (not in spec) | Endpoints with param differences |
 |---|---|---|---|---|---|
 | _internal | 0 | 0 | 0 | 0 | 0 |
-| _root | 47 | 0 | 0 | 0 | 26 |
-| async_search | 4 | 0 | 0 | 0 | 1 |
+| _root | 47 | 0 | 0 | 0 | 25 |
+| async_search | 4 | 0 | 0 | 0 | 0 |
 | autoscaling | 4 | 0 | 0 | 0 | 0 |
 | cat | 27 | 0 | 0 | 0 | 4 |
 | ccr | 13 | 0 | 0 | 0 | 0 |
@@ -23,14 +23,14 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | features | 2 | 0 | 0 | 0 | 0 |
 | fleet | 3 | 0 | 0 | 0 | 2 |
 | graph | 1 | 0 | 0 | 0 | 0 |
-| ilm | 11 | 0 | 0 | 0 | 1 |
+| ilm | 11 | 0 | 0 | 0 | 0 |
 | indices | 71 | 0 | 0 | 0 | 13 |
 | inference | 15 | 29 | 29 | 1 | 12 |
 | ingest | 6 | 6 | 6 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
 | logstash | 3 | 0 | 0 | 0 | 0 |
 | migration | 3 | 0 | 0 | 0 | 0 |
-| ml | 11 | 60 | 60 | 0 | 11 |
+| ml | 17 | 54 | 54 | 0 | 16 |
 | monitoring | 0 | 0 | 0 | 0 | 0 |
 | nodes | 7 | 0 | 0 | 0 | 0 |
 | profiling | 0 | 0 | 0 | 0 | 0 |
@@ -80,23 +80,16 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | mtermvectors |  |  | `_slice` |  |
 | open_point_in_time | `_slice` |  |  |  |
 | put_script | `context` |  |  |  |
-| reindex_rethrottle | `group_by` |  |  |  |
 | scroll | `scroll`, `scroll_id` |  |  | `scroll` |
 | search |  |  | `_slice` | `type` |
 | search_mvt |  |  | `field`, `x`, `y`, `zoom` |  |
-| search_template | `ignore_throttled` |  | `_slice` |  |
+| search_template |  |  | `_slice` |  |
 | terms_enum |  |  | `index` |  |
 | termvectors |  |  | `_slice` | `endpoint` |
 | update |  |  | `_slice` |  |
 | update_by_query |  |  | `_slice` | `type` |
 
 ## async_search
-
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| get | `return_intermediate_results` |  |  |  |
 
 ## autoscaling
 
@@ -188,12 +181,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## ilm
 
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| explain_lifecycle | `expand_wildcards` |  |  |  |
-
 ## indices
 
 ### Param differences
@@ -255,24 +242,29 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## ml
 
-### Missing from client (60)
+### Missing from client (54)
 
-`close_job`, `delete_calendar`, `delete_calendar_event`, `delete_calendar_job`, `delete_data_frame_analytics`, `delete_datafeed`, `delete_expired_data`, `delete_filter`, `delete_forecast`, `delete_job`, `delete_model_snapshot`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job` (deprecated), `forecast`, `get_buckets`, `get_calendar_events`, `get_calendars`, `get_categories`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `get_datafeed_stats`, `get_datafeeds`, `get_filters`, `get_influencers`, `get_job_stats`, `get_jobs`, `get_memory_stats`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `info`, `open_job`, `post_calendar_events`, `post_data` (deprecated), `preview_data_frame_analytics`, `preview_datafeed`, `put_calendar`, `put_calendar_job`, `put_data_frame_analytics`, `put_datafeed`, `put_filter`, `put_job`, `put_trained_model_definition_part`, `put_trained_model_vocabulary`, `reset_job`, `revert_model_snapshot`, `set_upgrade_mode`, `start_data_frame_analytics`, `start_datafeed`, `stop_data_frame_analytics`, `stop_datafeed`, `update_data_frame_analytics`, `update_datafeed`, `update_filter`, `update_job`, `update_model_snapshot`, `upgrade_job_snapshot`
+`close_job`, `delete_calendar`, `delete_calendar_event`, `delete_calendar_job`, `delete_data_frame_analytics`, `delete_datafeed`, `delete_expired_data`, `delete_filter`, `delete_forecast`, `delete_model_snapshot`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job` (deprecated), `forecast`, `get_buckets`, `get_calendar_events`, `get_calendars`, `get_categories`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `get_datafeed_stats`, `get_datafeeds`, `get_filters`, `get_influencers`, `get_memory_stats`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `open_job`, `post_calendar_events`, `post_data` (deprecated), `preview_data_frame_analytics`, `preview_datafeed`, `put_calendar`, `put_calendar_job`, `put_data_frame_analytics`, `put_datafeed`, `put_filter`, `put_trained_model_definition_part`, `put_trained_model_vocabulary`, `reset_job`, `revert_model_snapshot`, `set_upgrade_mode`, `start_data_frame_analytics`, `start_datafeed`, `stop_data_frame_analytics`, `stop_datafeed`, `update_data_frame_analytics`, `update_datafeed`, `update_filter`, `update_model_snapshot`, `upgrade_job_snapshot`
 
 ### Param differences
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
 | clear_trained_model_deployment_cache |  | `model_id` | `model_id` |  |
+| delete_job |  | `job_id` | `job_id` |  |
 | delete_trained_model |  | `model_id` | `model_id` |  |
 | delete_trained_model_alias |  | `model_alias`, `model_id` | `model_alias`, `model_id` |  |
+| get_job_stats |  | `job_id` | `job_id` |  |
+| get_jobs |  | `job_id` | `job_id` |  |
 | get_trained_models |  | `model_id` | `model_id` |  |
 | get_trained_models_stats |  | `model_id` | `model_id` |  |
 | infer_trained_model |  | `model_id` | `model_id` |  |
+| put_job |  | `job_id` | `job_id` |  |
 | put_trained_model |  | `model_id` | `model_id` |  |
 | put_trained_model_alias |  | `model_alias`, `model_id` | `model_alias`, `model_id` |  |
 | start_trained_model_deployment |  | `model_id` | `model_id` |  |
 | stop_trained_model_deployment |  | `model_id` | `model_id` |  |
+| update_job |  | `job_id` | `job_id` |  |
 | update_trained_model_deployment |  | `model_id` | `model_id` |  |
 
 ## monitoring

@@ -9,6 +9,8 @@ module Elasticsearch
       #
       # @option arguments [String] :task_id The task id to rethrottle (*Required*)
       # @option arguments [Number] :requests_per_second The throttle to set on this request in floating sub-requests per second. -1 means set no throttle. (*Required*)
+      # @option arguments [String] :group_by Group the tasks in the response by nodes, parents or none
+      #                                     (not supported on Elasticsearch Serverless)
       #
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-reindex.html
       #
@@ -20,7 +22,7 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'requests_per_second' missing")
         end
 
-        valid_params = [:requests_per_second]
+        valid_params = [:group_by, :requests_per_second]
 
         arguments = arguments.clone
 
