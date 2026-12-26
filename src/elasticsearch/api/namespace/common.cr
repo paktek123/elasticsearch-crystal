@@ -311,13 +311,17 @@ module Elasticsearch
         # Normalizes params to a URL-encoded query string. Booleans become
         # "true"/"false"; nil becomes an empty value.
         def self.build_query(params) : String
-          new_params = {} of String => String
-          request_timeout = nil.as(Float64?)
-          params.each do |k, v|
-            new_params[k.to_s] = v.to_s
+          HTTP::Params.build do |query|
+            params.each do |k, v|
+              key = k.to_s
+              # `match[]`-style params are repeated, once per value
+              if v.is_a?(Array) && key.ends_with?("[]")
+                v.each { |item| query.add(key, item.to_s) }
+              else
+                query.add(key, v.to_s)
+              end
+            end
           end
-
-          HTTP::Params.encode(new_params)
         end
 
         # Builds "path" or "path?query" (no trailing "?" when params are empty).
@@ -407,7 +411,7 @@ module Elasticsearch
 
         # Path segments of APIs whose bodies can carry credentials. Extend this list whenever
         # a credential-bearing API is added.
-        SENSITIVE_SEGMENTS = {"_security", "_inference", "_snapshot", "_reindex", "_watcher",
+        SENSITIVE_SEGMENTS = {"_security", "_inference", "_snapshot", "_reindex", "_watcher", "_logstash",
                               "_connector", "_logstash", "reload_secure_settings"}
 
         ACTIONS_DIR = "#{File.dirname(__DIR__)}/actions/"
@@ -478,7 +482,7 @@ module Elasticsearch
 
         # Builds what both forms of `perform_request` send.
         private def prepare_request(method, path, params, body, headers : Hash(String, String)?, opaque_id : String?, ndjson : Bool)
-          query_params = {} of String => String
+          query_params = {} of String => String | Array(String)
           ignore = [] of Int32
           request_timeout = nil.as(Float64?)
           params.each do |k, v|
@@ -501,7 +505,7 @@ module Elasticsearch
             next if k.to_s == "body"
             # Path-only arguments (index, type, id, ...) are never query params on POST or PUT
             next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
-            query_params[k.to_s] = v.to_s
+            query_params[k.to_s] = v.is_a?(Array) && k.to_s.ends_with?("[]") ? v.map(&.to_s) : v.to_s
           end
 
           opaque_id ||= @settings[:opaque_id]?.try(&.to_s)
@@ -509,8 +513,9 @@ module Elasticsearch
           # msearch passes its NDJSON as a String with `Content-Type: application/x-ndjson`,
           # so the header counts as well as the `ndjson` flag.
           ndjson_body = ndjson || (headers.try { |h| h["Content-Type"]? } == "application/x-ndjson")
-          if body.is_a?(String) && ndjson_body
-            # NDJSON bodies are already serialized; encoding them again would send a JSON string literal
+          form_body = headers.try { |h| h["Content-Type"]? } == "application/x-www-form-urlencoded"
+          if body.is_a?(String) && (ndjson_body || form_body)
+            # NDJSON and form bodies are already serialized; encoding them again would send a JSON string literal
             post_data = body
           elsif !body.nil?
             post_data = body.to_json
