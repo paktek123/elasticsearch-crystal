@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- SAML and OpenID Connect single sign-on APIs: `security.saml_prepare_authentication`, `saml_authenticate`, `saml_logout`, `saml_invalidate`, `saml_complete_logout`, `saml_service_provider_metadata`, `oidc_prepare_authentication`, `oidc_authenticate` and `oidc_logout`. ([#181](https://github.com/paktek123/elasticsearch-crystal/issues/181))
+- SAML and OpenID Connect single sign-on APIs: `security.saml_prepare_authentication`, `saml_authenticate`, `saml_logout`, `saml_invalidate`, `saml_complete_logout`, `saml_service_provider_metadata`, `oidc_prepare_authentication`, `oidc_authenticate` and `oidc_logout`. ([#337](https://github.com/paktek123/elasticsearch-crystal/pull/337))
 
 ## [0.15.0] - 2026-12-26
 
