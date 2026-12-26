@@ -95,6 +95,20 @@ module Elasticsearch
       end
     end
 
+    class FakeConnectorClient < Elasticsearch::API::Connector::ConnectorClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeDanglingIndicesClient < Elasticsearch::API::DanglingIndices::DanglingIndicesClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeEsqlClient < Elasticsearch::API::Esql::EsqlClient
       include FakeTransport
 
@@ -291,7 +305,21 @@ module Elasticsearch
       end
     end
 
+    class FakeLogstashClient < Elasticsearch::API::Logstash::LogstashClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeGraphClient < Elasticsearch::API::Graph::GraphClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
+    class FakeSslClient < Elasticsearch::API::Ssl::SslClient
       include FakeTransport
 
       def initialize(@settings, @recorder)
@@ -329,6 +357,14 @@ module Elasticsearch
 
       def cluster
         @fake_cluster ||= FakeClusterClient.new(@settings, recorder)
+      end
+
+      def connector
+        @fake_connector ||= FakeConnectorClient.new(@settings, recorder)
+      end
+
+      def dangling_indices
+        @fake_dangling_indices ||= FakeDanglingIndicesClient.new(@settings, recorder)
       end
 
       def encryption
@@ -383,6 +419,10 @@ module Elasticsearch
         @fake_sql ||= FakeSQLClient.new(@settings, recorder)
       end
 
+      def logstash
+        @fake_logstash ||= FakeLogstashClient.new(@settings, recorder)
+      end
+
       def migration
         @fake_migration ||= FakeMigrationClient.new(@settings, recorder)
       end
@@ -429,6 +469,10 @@ module Elasticsearch
 
       def streams
         @fake_streams ||= FakeStreamsClient.new(@settings, recorder)
+      end
+
+      def ssl
+        @fake_ssl ||= FakeSslClient.new(@settings, recorder)
       end
 
       def synonyms
