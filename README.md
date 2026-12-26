@@ -1058,6 +1058,7 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 | `:allow_insecure_auth` | Allow credentials over plain `http` (development only)         | `false`     |
 | `:client_cert` | Path to a PEM client certificate (followed by any intermediates) for mutual TLS |             |
 | `:client_key`  | Path to the unencrypted PEM private key of `:client_cert`             |             |
+| `:proxy`    | URL of an HTTP proxy, see [HTTP proxy](#http-proxy)                       |             |
 
 Credentials are refused with `http` (they would travel in cleartext) unless `:allow_insecure_auth => true` is set. `:ca_file` is trusted in addition to the system CA store, it does not replace it.
 
@@ -1365,6 +1366,23 @@ client = Elasticsearch::API::Client.new({
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
 - `client.close` closes all pooled connections; the client can not be used afterwards.
+
+### HTTP proxy
+
+Set `:proxy` to send all requests through an HTTP proxy:
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :url   => "https://es.example.com:9200",
+  :api_key => ENV["ES_API_KEY"],
+  :proxy => "http://user:password@proxy.example.com:3128", # credentials are optional
+})
+```
+
+- With `https` the client opens a `CONNECT` tunnel and does TLS with Elasticsearch inside it, so certificates are verified as without a proxy (`:ca_file`, `:ca_fingerprint`, `:client_cert` and `:verify` apply). With plain `http` the proxy sees the whole request, `Authorization` included.
+- The proxy URL must start with `http://` (the port defaults to 80); connecting to the proxy itself over TLS is not supported. Percent-encode special characters in the user and password. They are sent as `Proxy-Authorization: Basic`, unencrypted between the client and the proxy, and are redacted from `inspect` output.
+- A refused tunnel or a `407` answer raises `Elasticsearch::ConnectionError`.
+- The `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables are not read.
 
 ## Multiple nodes
 

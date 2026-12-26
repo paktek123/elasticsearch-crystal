@@ -130,6 +130,11 @@ module Elasticsearch
           inspect(io)
         end
 
+        # `pp` would otherwise print the instance variables, credentials included.
+        def pretty_print(pp) : Nil
+          pp.text(inspect)
+        end
+
         # Returns a lightweight child client of the same class that shares this client's
         # settings and applies the given options to every request, including those made
         # through its namespaces. Child headers are merged over this client's `:headers`
@@ -245,7 +250,8 @@ module Elasticsearch
                   (@settings[:pool_size]? || 10).to_s.to_i,
                   seconds(@settings[:connect_timeout]?),
                   seconds(@settings[:request_timeout]?),
-                  config.tls_context)
+                  config.tls_context,
+                  config.proxy)
               end
               Elasticsearch::Transport::NodePool.new(pools, config.dead_node_backoff_factor, config.max_dead_node_backoff)
             end

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `:proxy` setting to send requests through an HTTP proxy, with optional basic authentication: a `CONNECT` tunnel for `https`, absolute-form requests for `http`. `pp` of a client now prints the same redacted form as `inspect`. ([#191](https://github.com/paktek123/elasticsearch-crystal/issues/191))
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).

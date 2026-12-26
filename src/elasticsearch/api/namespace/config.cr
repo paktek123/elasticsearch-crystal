@@ -1,6 +1,7 @@
 require "base64"
 require "openssl"
 require "uri"
+require "../../transport/proxy"
 
 # Bindings used by `:ca_fingerprint`, declared only when the stdlib lacks them.
 lib LibCrypto
@@ -71,6 +72,8 @@ module Elasticsearch
       #   the hostname.
       # * `:client_cert`, `:client_key` - paths to a PEM client certificate (chain) and
       #   its unencrypted private key, for mutual TLS. Set both or neither; requires `https`.
+      # * `:proxy` - `http://[user:password@]host[:port]` of an HTTP proxy for every node:
+      #   `CONNECT` tunnel for `https`, absolute-form requests for `http`
       # * `:allow_insecure_auth` - allow credentials over plain `http` (default `false`)
       # * `:server_mode` - `:stack` (default) or `:serverless` for Elastic Cloud Serverless
       #
@@ -113,6 +116,7 @@ module Elasticsearch
         getter ca_file : String?
         getter client_cert : String?
         getter client_key : String?
+        getter proxy : Elasticsearch::Transport::Proxy?
         getter? verify : Bool
         getter? serverless : Bool
 
@@ -205,6 +209,7 @@ module Elasticsearch
           @ca_file = effective[:ca_file]?.try(&.to_s)
           @verify = bool_from(effective[:verify]?)
           @serverless = serverless_from(effective[:server_mode]?)
+          @proxy = effective[:proxy]?.try { |value| Elasticsearch::Transport::Proxy.parse(value) }
           @ca_fingerprint = fingerprint_from(effective[:ca_fingerprint]?)
           if @ca_fingerprint && @scheme != "https"
             raise ArgumentError.new("`:ca_fingerprint` requires the https scheme")
@@ -364,11 +369,17 @@ module Elasticsearch
           inspect_path(io, "client_cert", @client_cert)
           inspect_path(io, "client_key", @client_key)
           io << " verify=" << @verify
+          @proxy.try { |proxy| io << " proxy=" << proxy }
           io << ">"
         end
 
         def to_s(io : IO) : Nil
           inspect(io)
+        end
+
+        # `pp` would otherwise print the instance variables, credentials included.
+        def pretty_print(pp) : Nil
+          pp.text(inspect)
         end
 
         private def inspect_path(io : IO, name : String, path : String?) : Nil
