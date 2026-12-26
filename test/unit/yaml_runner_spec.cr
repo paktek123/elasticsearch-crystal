@@ -55,10 +55,31 @@ describe Elasticsearch::YamlRunner do
     error_of("is_false: id").should_not be_nil
   end
 
+  it "treats the strings false and 0 as false" do
+    strings = "do: { echo: { lower: 'false', mixed: 'False', zero: '0', other: 'true' } }"
+    error_of(strings, "is_false: lower", "is_false: mixed", "is_false: zero", "is_true: other").should be_nil
+    {"lower", "mixed", "zero"}.each do |key|
+      error_of(strings, "is_true: #{key}").not_nil!.should contain("is_true #{key}")
+    end
+    error_of(strings, "is_false: other").not_nil!.should contain("is_false other")
+  end
+
+  it "looks up paths starting with a variable in the stashed value" do
+    steps = {"set: { list.0: item, id: key }", "do: { echo: { nodes: { abc: { up: true } } } }"}
+    error_of(*steps, "match: { $item.a\\.b: x }", "match: { '${item}.a\\.b': x }", "match: { $key: abc }",
+      "is_true: $item.a\\.b", "is_false: $item.nope", "is_true: $body.nodes",
+      "match: { $body.nodes.$key.up: true }", "is_true: nodes.$key.up").should be_nil
+    error_of(*steps, "is_false: $item.a\\.b").not_nil!.should contain(%(value is "x"))
+    error_of(*steps, "is_true: $item.nope").not_nil!.should contain("missing")
+    error_of(*steps, "match: { $item.a\\.b: y }").not_nil!.should contain(%(expected "y", got "x"))
+    error_of(*steps, "is_false: $body.nodes.$key.up").should_not be_nil
+    error_of("is_false: $unset.x").not_nil!.should contain("$unset is not in the stash")
+  end
+
   it "stashes values and substitutes them in arguments, paths and expected values" do
     error_of("set: { n: num, id: key }",
       "do: { echo: { n: $num, path: 'a/${key}', abc: 1 } }",
-      "match: { n: 2 }", "match: { path: a/abc }", "match: { n: $num }", "match: { $key: 1 }").should be_nil
+      "match: { n: 2 }", "match: { path: a/abc }", "match: { n: $num }", "match: { $body.$key: 1 }").should be_nil
     error_of("set: { nope: v }").should_not be_nil
     error_of("match: { n: $unset }").not_nil!.should contain("$unset is not in the stash")
   end
@@ -82,6 +103,19 @@ describe Elasticsearch::YamlRunner do
     error_of("do: { echo: {}, warnings: [ x ] }").not_nil!.should contain("exactly one API")
     run(%("t": [])).results.first.error.not_nil!.should contain("no steps")
     expect_raises(Elasticsearch::YamlRunner::Failure, "no tests found") { run("setup: []") }
+  end
+
+  it "names the file when it cannot be loaded" do
+    expect_raises(Elasticsearch::YamlRunner::Failure, /runner.*\.yml: .*line/) { run("\"t\": [") }
+  end
+
+  it "rejects sections that are not a list of steps" do
+    message = %(must be a list of steps, got "foo")
+    report = run("setup: foo\nteardown: foo\n\"t\":\n  - do: { echo: {} }\n")
+    error = report.results.first.error.not_nil!
+    error.should contain("setup: #{message}")
+    error.should contain("teardown: #{message}")
+    run(%("t": foo)).results.first.error.not_nil!.should contain("test: #{message}")
   end
 
   it "skips files that do not apply to the stack" do

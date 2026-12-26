@@ -33,9 +33,8 @@ module Elasticsearch::YamlRunner
     def run(path : String) : Report
       setup = teardown = JSON::Any.new([] of JSON::Any)
       tests = [] of {String, JSON::Any}
-      YAML.parse_all(File.read(path)).each do |document|
-        next if document.raw.nil?
-        convert(document).as_h.each do |name, value|
+      load(path).each do |document|
+        document.as_h.each do |name, value|
           case name
           when "requires"
             if reason = skip_reason(value)
@@ -55,13 +54,19 @@ module Elasticsearch::YamlRunner
         errors = [] of String
         attempt(errors, "setup") { run_steps(setup) }
         attempt(errors, "test") do
-          raise Failure.new("no steps") if steps.as_a.empty?
+          raise Failure.new("no steps") if step_list(steps).empty?
           run_steps(steps)
         end if errors.empty?
         attempt(errors, "teardown") { run_steps(teardown) }
         Result.new(name, errors.empty? ? nil : "#{path}: #{name.inspect}: #{errors.join("; ")}")
       end
       Report.new(nil, results)
+    end
+
+    private def load(path : String) : Array(JSON::Any)
+      YAML.parse_all(File.read(path)).reject(&.raw.nil?).map { |document| convert(document) }
+    rescue ex : YAML::ParseException | Failure
+      raise Failure.new("#{path}: #{ex.message}")
     end
 
     private def attempt(errors : Array(String), section : String, &)
@@ -76,7 +81,7 @@ module Elasticsearch::YamlRunner
     end
 
     private def run_steps(steps : JSON::Any)
-      steps.as_a.each do |step|
+      step_list(steps).each do |step|
         fail("a step must have exactly one key: #{step.to_json}") unless step.as_h.size == 1
         kind, value = step.as_h.first
         case kind
@@ -89,6 +94,10 @@ module Elasticsearch::YamlRunner
         else                 fail("unknown step #{kind.inspect}")
         end
       end
+    end
+
+    private def step_list(steps : JSON::Any) : Array(JSON::Any)
+      steps.as_a? || fail("must be a list of steps, got #{steps.to_json}")
     end
 
     private def run_do(step : Hash(String, JSON::Any))
@@ -144,10 +153,17 @@ module Elasticsearch::YamlRunner
     end
 
     # The value at a dotted path (`\.` is a literal dot), or nil when there is none.
-    # An empty path, like `$body`, is the whole response.
+    # An empty path is the whole response. A path starting with `$name` is looked
+    # up in that stashed value (`$body` is the response) instead of the response.
     private def lookup(path : String) : JSON::Any?
-      return @response if path.empty? || path == "$body"
-      path.split(/(?<!\\)\./).reduce(@response.as(JSON::Any?)) do |node, segment|
+      return @response if path.empty?
+      segments = path.split(/(?<!\\)\./)
+      root = @response
+      if name = variable(segments.first)
+        root = stashed(name)
+        segments.shift
+      end
+      segments.reduce(root.as(JSON::Any?)) do |node, segment|
         key = interpolate(segment.gsub("\\.", "."))
         case raw = node.try(&.raw)
         when Hash  then raw[key]?
@@ -162,7 +178,9 @@ module Elasticsearch::YamlRunner
 
     private def truthy?(value : JSON::Any?) : Bool
       raw = value.try(&.raw)
-      !(raw.nil? || raw == false || raw == 0 || raw == "")
+      # Elasticsearch returns some booleans and numbers, such as index settings, as strings
+      return !{"", "0", "false"}.includes?(raw.downcase) if raw.is_a?(String)
+      !(raw.nil? || raw == false || raw == 0)
     end
 
     private def describe(value : JSON::Any?) : String
@@ -176,13 +194,18 @@ module Elasticsearch::YamlRunner
       when Array then JSON::Any.new(raw.map { |item| substitute(item) })
       when Hash  then JSON::Any.new(raw.to_h { |key, item| {interpolate(key), substitute(item)} })
       when String
-        if whole = raw.match(/\A\$(?:\{(\w+)\}|(\w+))\z/)
-          stashed(whole[1]? || whole[2])
+        if name = variable(raw)
+          stashed(name)
         else
           JSON::Any.new(interpolate(raw))
         end
       else value
       end
+    end
+
+    # The name when the whole text is `$name` or `${name}`.
+    private def variable(text : String) : String?
+      text.match(/\A\$(?:\{(\w+)\}|(\w+))\z/).try { |found| found[1]? || found[2] }
     end
 
     private def interpolate(text : String) : String
