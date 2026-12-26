@@ -207,6 +207,13 @@ module Elasticsearch
       end
     end
 
+    class FakeRollupClient < Elasticsearch::API::Rollup::RollupClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeSecurityClient < Elasticsearch::API::Security::SecurityClient
       include FakeTransport
 
@@ -427,6 +434,10 @@ module Elasticsearch
 
       def query_rules
         @fake_query_rules ||= FakeQueryRulesClient.new(@settings, recorder)
+      end
+
+      def rollup
+        @fake_rollup ||= FakeRollupClient.new(@settings, recorder)
       end
 
       def security

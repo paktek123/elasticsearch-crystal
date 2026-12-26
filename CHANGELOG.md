@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `rollup` namespace with `rollup.put_job`, `get_jobs`, `delete_job`, `start_job`, `stop_job`, `get_rollup_caps`, `get_rollup_index_caps` and `rollup_search`, to inspect, stop and delete existing rollup jobs. Rollups are deprecated since Elasticsearch 8.11 in favor of downsampling, and 8.15+ refuses to create rollup jobs on clusters without existing rollup usage. ([#176](https://github.com/paktek123/elasticsearch-crystal/issues/176))
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
