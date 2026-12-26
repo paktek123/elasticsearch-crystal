@@ -4,6 +4,7 @@ module Elasticsearch
       module Actions
         # Check which of the user profiles have all the privileges (Elasticsearch 8.3+).
         # *body* is required, with `uids` and `privileges`.
+        # Needs a Standard or higher license before Elasticsearch 9.4.
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/security-api-has-privileges-user-profile.html
         #

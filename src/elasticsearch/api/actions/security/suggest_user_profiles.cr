@@ -4,6 +4,7 @@ module Elasticsearch
       module Actions
         # Suggest user profiles matching the optional *body* (`name`, `size`, `data`, `hint`)
         # (Elasticsearch 8.2+). Pass *data* (a String or an Array) here or in *body*, not both.
+        # Needs a Standard or higher license before Elasticsearch 9.4.
         #
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/security-api-suggest-user-profile.html
         #

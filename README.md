@@ -360,7 +360,7 @@ client.security.delete_user({:username => "jdoe"})
 
 ### Security user profiles
 
-Elasticsearch 8.2+ and 9.x. Elastic designed these APIs for Kibana and its own solutions, and may change or remove them.
+Elasticsearch 8.2+ and 9.x. Elastic designed these APIs for Kibana and its own solutions, and may change or remove them. Before Elasticsearch 9.4, `suggest_user_profiles` and `has_privileges_user_profile` need a Standard or higher (or trial) license.
 
 ```
 # :password is the password of the user being activated, so use https
