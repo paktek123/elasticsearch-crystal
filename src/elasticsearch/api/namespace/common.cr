@@ -102,7 +102,7 @@ module Elasticsearch
 
       alias JsonResponse = Response
 
-      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Array(String) | Elasticsearch::Instrumentation)
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Array(String) | Array(Int32) | Elasticsearch::Instrumentation)
 
       class Client
         @product_verified = false
@@ -340,11 +340,15 @@ module Elasticsearch
 
         # `endpoint` is the API name reported to logs and `:instrumentation`. It defaults
         # to the name of the calling action, taken from `caller_path`.
+        #
+        # A failed request is retried on the next node, see the `:max_retries`,
+        # `:retry_on_status` and `:retry_on_timeout` settings. Logs, hooks and the
+        # raised error are those of the last attempt.
         def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil, caller_path : String = __FILE__)
           target, request_headers, wire_body, request_timeout, ignore, send_body = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
 
           instrument(endpoint || endpoint_name(caller_path), method.to_s, target, send_body) do |event|
-            response = exchange(method.to_s, target, request_headers, wire_body, request_timeout)
+            response = exchange_with_retries(method.to_s, target, request_headers, wire_body, request_timeout, ignore)
             event.status = response.status_code
             trace_body("response", event.path, response.body)
 
@@ -367,6 +371,7 @@ module Elasticsearch
         #
         # 4xx/5xx responses are read and raised as by the non-block form, without calling
         # the block; a status listed in `:ignore` does not call it either and returns nil.
+        # Retries work as in the non-block form, but only before the block is called.
         # Failures while reading `body_io` raise `ConnectionTimeout` or `ConnectionError`;
         # other exceptions from the block are not rewritten.
         #
@@ -376,31 +381,48 @@ module Elasticsearch
           target, request_headers, wire_body, request_timeout, ignore, send_body = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
 
           instrument(endpoint || endpoint_name(caller_path), method.to_s, target, send_body) do |event|
-            from_block = false
-            begin
-              exchange_stream(method.to_s, target, request_headers, wire_body, request_timeout) do |response|
-                event.status = response.status_code
-                verify_product(response)
-                log_warnings(Response.parse_warnings(response.headers.get?("Warning")))
+            delivery = Elasticsearch::Transport::Delivery.new
+            retries = 0
+            yielded = false
+            loop do
+              from_block = false
+              retrying = false
+              begin
+                result = exchange_stream(method.to_s, target, request_headers, wire_body, request_timeout, delivery) do |response|
+                  if retries < config.max_retries && retry_status?(method.to_s, response.status_code, ignore)
+                    retrying = true
+                    skip_body(response)
+                    next nil
+                  end
 
-                if response.status_code >= 400
-                  error = HTTP::Client::Response.new(response.status, response.body_io?.try(&.gets_to_end), response.headers)
-                  trace_body("response", event.path, error.body?)
-                  raise_on_error(Client.parse_response(error, method), ignore)
-                  nil
-                else
-                  begin
-                    yield response
-                  rescue ex
-                    from_block = true
-                    raise ex
+                  event.status = response.status_code
+                  verify_product(response)
+                  log_warnings(Response.parse_warnings(response.headers.get?("Warning")))
+
+                  if response.status_code >= 400
+                    error = HTTP::Client::Response.new(response.status, response.body_io?.try(&.gets_to_end), response.headers)
+                    trace_body("response", event.path, error.body?)
+                    raise_on_error(Client.parse_response(error, method), ignore)
+                    nil
+                  else
+                    yielded = true
+                    begin
+                      yield response
+                    rescue ex
+                      from_block = true
+                      raise ex
+                    end
                   end
                 end
+                break result unless retrying
+              rescue e : IO::Error | OpenSSL::SSL::Error
+                # The caller's own exceptions pass through untouched
+                raise e if from_block
+                unless !yielded && retries < config.max_retries && retry_error?(method.to_s, e, delivery)
+                  raise transport_error(e)
+                end
               end
-            rescue e : IO::Error | OpenSSL::SSL::Error
-              # The caller's own exceptions pass through untouched
-              raise e if from_block
-              raise transport_error(e)
+              retries += 1
             end
           end
         end
@@ -643,13 +665,46 @@ module Elasticsearch
         # Methods that are safe to replay after a broken pooled connection.
         IDEMPOTENT_METHODS = ["GET", "HEAD", "PUT", "DELETE"]
 
+        # `exchange`, repeated on the next node while the failure is one to retry and
+        # `:max_retries` is not used up.
+        private def exchange_with_retries(method : String, target : String, headers, body, request_timeout : Float64?, ignore : Array(Int32)) : HTTP::Client::Response
+          delivery = Elasticsearch::Transport::Delivery.new
+          retries = 0
+          loop do
+            begin
+              response = exchange(method, target, headers, body, request_timeout, delivery)
+              return response unless retries < config.max_retries && retry_status?(method, response.status_code, ignore)
+            rescue ex : IO::Error | OpenSSL::SSL::Error
+              raise ex unless retries < config.max_retries && retry_error?(method, ex, delivery)
+            end
+            retries += 1
+          end
+        end
+
+        private def retry_status?(method : String, status : Int32, ignore : Array(Int32)) : Bool
+          IDEMPOTENT_METHODS.includes?(method) && config.retry_on_status.includes?(status) && !ignore.includes?(status)
+        end
+
+        # A POST is only sent again when it never left: no connection could be opened.
+        private def retry_error?(method : String, error : Exception, delivery) : Bool
+          return false if error.is_a?(IO::TimeoutError) && !config.retry_on_timeout?
+          IDEMPOTENT_METHODS.includes?(method) || delivery.unsent?
+        end
+
+        # Reads away the body of a response that is retried, so that its connection can
+        # be reused. When that fails the connection is discarded and the retry goes on.
+        private def skip_body(response : HTTP::Client::Response) : Nil
+          response.body_io?.try &.skip_to_end
+        rescue Elasticsearch::ConnectionError
+        end
+
         # Runs one request on the next node, which is marked dead when it fails with
         # a connection error or a timeout, and live when it answers.
-        private def exchange(method : String, target : String, headers, body, request_timeout : Float64?) : HTTP::Client::Response
+        private def exchange(method : String, target : String, headers, body, request_timeout : Float64?, delivery) : HTTP::Client::Response
           nodes = node_pool
           node = nodes.next_node
           response = begin
-            exchange_on(node.pool, method, target, headers, body, request_timeout)
+            exchange_on(node.pool, method, target, headers, body, request_timeout, delivery)
           rescue ex : IO::Error | OpenSSL::SSL::Error
             nodes.mark_dead(node)
             raise ex
@@ -660,19 +715,23 @@ module Elasticsearch
 
         # Runs one request on a pooled connection. A reused connection that turns
         # out to be broken (e.g. closed by the server while idle) is discarded and
-        # an idempotent request is retried once on a fresh connection. Timeouts
-        # are raised as `IO::TimeoutError` without a retry. The lease is always
+        # an idempotent request is resent on a fresh connection, at most once per call
+        # and not counted in `:max_retries`. Timeouts are raised as `IO::TimeoutError`
+        # without this resend. The lease is always
         # released: checked in after success, discarded on any exception.
         #
         # A per-request `:request_timeout` runs on its own connection instead: the
         # socket only picks its timeouts up when it is opened, so the override would
         # not apply to a reused pooled connection, and a pooled one must not keep it.
         # That connection is opened with the timeout and always closed afterwards.
-        private def exchange_on(connections, method : String, target : String, headers, body, request_timeout : Float64?) : HTTP::Client::Response
+        private def exchange_on(connections, method : String, target : String, headers, body, request_timeout : Float64?, delivery) : HTTP::Client::Response
           if request_timeout
             client = connections.new_client(request_timeout)
             begin
               return client.exec(method, target, headers, body)
+            rescue ex
+              delivery.unsent = client.unsent?
+              raise ex
             ensure
               client.close
             end
@@ -680,11 +739,12 @@ module Elasticsearch
 
           lease = connections.checkout
           begin
-            response = attempt(connections, lease, method, target, headers, body)
+            response = attempt(connections, lease, method, target, headers, body, delivery)
           rescue ex : IO::Error
-            raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh || !IDEMPOTENT_METHODS.includes?(method)
+            raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh || delivery.replayed? || !IDEMPOTENT_METHODS.includes?(method)
+            delivery.replayed = true
             lease = connections.checkout
-            response = attempt(connections, lease, method, target, headers, body)
+            response = attempt(connections, lease, method, target, headers, body, delivery)
           end
           connections.checkin(lease)
           response
@@ -692,22 +752,24 @@ module Elasticsearch
 
         # Performs the request on the lease; on any exception the lease is
         # discarded (never leaked) and the exception re-raised.
-        private def attempt(connections, lease, method, target, headers, body)
+        private def attempt(connections, lease, method, target, headers, body, delivery)
+          lease.client.start_request
           lease.client.exec(method, target, headers, body)
         rescue ex
+          delivery.unsent = lease.client.unsent?
           connections.discard(lease)
           raise ex
         end
 
         # Streaming counterpart of `exchange`. The node is judged on whether it answered
         # and whether reading the body failed, never on errors of the caller's block.
-        private def exchange_stream(method : String, target : String, headers, body, request_timeout : Float64?, &)
+        private def exchange_stream(method : String, target : String, headers, body, request_timeout : Float64?, delivery, &)
           nodes = node_pool
           node = nodes.next_node
           answered = false
           stream = nil.as(Elasticsearch::Transport::StreamBody?)
           begin
-            stream_on(node.pool, method, target, headers, body, request_timeout) do |response, response_stream|
+            stream_on(node.pool, method, target, headers, body, request_timeout, delivery) do |response, response_stream|
               answered = true
               stream = response_stream
               yield response
@@ -724,7 +786,7 @@ module Elasticsearch
 
         # The request behind `exchange_stream`, with the same timeout and retry rules
         # as `exchange_on`. A request is never retried once the response has been yielded.
-        private def stream_on(connections, method : String, target : String, headers, body, request_timeout : Float64?, &)
+        private def stream_on(connections, method : String, target : String, headers, body, request_timeout : Float64?, delivery, &)
           if request_timeout
             client = connections.new_client(request_timeout)
             begin
@@ -736,18 +798,21 @@ module Elasticsearch
                   stream.try &.close
                 end
               end
+            rescue ex
+              delivery.unsent = client.unsent?
+              raise ex
             ensure
               client.close
             end
           end
 
-          retried = false
           loop do
             lease = connections.checkout
             started = false
             stream = nil
             failure = nil
             begin
+              lease.client.start_request
               result = lease.client.exec(method, target, headers, body) do |response|
                 started = true
                 stream = response.body_io?.try { |io| Elasticsearch::Transport::StreamBody.new(io) }
@@ -763,8 +828,12 @@ module Elasticsearch
               failure.try { |e| raise e }
               return result
             rescue ex : IO::Error
-              raise ex if started || retried || lease.fresh || ex.is_a?(IO::TimeoutError) || !IDEMPOTENT_METHODS.includes?(method)
-              retried = true
+              delivery.unsent = lease.client.unsent?
+              raise ex if started || delivery.replayed? || lease.fresh || ex.is_a?(IO::TimeoutError) || !IDEMPOTENT_METHODS.includes?(method)
+              delivery.replayed = true
+            rescue ex : OpenSSL::SSL::Error
+              delivery.unsent = lease.client.unsent?
+              raise ex
             ensure
               # Also runs on `break` or `return` from the caller's block. Unread bytes
               # would corrupt the next response, so such a connection is not reused.

@@ -1140,9 +1140,9 @@ client = Elasticsearch::API::Client.new({
 ```
 
 - Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
-- A timeout raises `IO::TimeoutError` (it is not retried).
+- A timeout raises `Elasticsearch::ConnectionTimeout`. It is not retried unless `:retry_on_timeout` is set, see [Retries](#retries).
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
-- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are retried once on a new connection. POST is not retried by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
+- A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. POST is not resent by the pool, but Crystal's `HTTP::Client` itself retries once on a stale connection.
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
 ## Multiple nodes
@@ -1162,8 +1162,28 @@ client = Elasticsearch::API::Client.new({
 - Requests rotate round-robin over the live nodes, starting at a random one. `:pool_size` is per node.
 - A node that fails with a connection error or a timeout (including a per-request `:request_timeout`) is skipped for `factor * 2 ** (failures - 1)` seconds, at most the maximum, then tried again. A response resets its failure count. An HTTP error status does not mark a node dead.
 - When every node is dead, the one due back soonest is used.
-- The failed request itself is not retried on another node; its error is raised.
+- A failed request is retried on the next node, see [Retries](#retries).
 - Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
+
+## Retries
+
+A failed request is retried on the next node, immediately and up to 3 times by default. With one node, it is retried on that node.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts            => ["http://es1:9200", "http://es2:9200"],
+  :max_retries      => 3,                    # default; 0 disables retries
+  :retry_on_status  => [429, 502, 503, 504], # default
+  :retry_on_timeout => false,                # default
+})
+```
+
+- GET, HEAD, PUT and DELETE are retried after a connection error or a status in `:retry_on_status`.
+- POST is retried only when the connection could not be opened, so the request was never sent. It is not retried on an error status, nor after a connection lost while waiting for the answer. This is stricter than `elastic-transport-python`, which retries every method. (Separately, Crystal's `HTTP::Client` may resend any request once on a stale connection, see [Connection settings](#connection-settings).)
+- Timeouts, including connect timeouts, are retried only with `:retry_on_timeout => true`. POST is then retried after a connect timeout, never after a read or write timeout. Each attempt has its own timeouts, so a call can take several times as long.
+- A status listed in `:ignore` is not retried. The block form of `perform_request` never retries once it has called the block.
+- When the retries run out, the error of the last attempt is raised (`ConnectionError`, `ConnectionTimeout` or an `ApiError` subclass). Logs and `:instrumentation` hooks report one request, with the final outcome.
+- Invalid values raise `ArgumentError`.
 
 ## Compression
 

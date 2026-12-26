@@ -69,7 +69,7 @@ describe "Elasticsearch transport with :hosts" do
   it "skips a dead node, tries it again after the backoff and doubles the backoff" do
     hits = [] of String
     with_node("a", hits) do |a|
-      client = client_for([a, down_url])
+      client = client_for([a, down_url], {:max_retries => "0"})
       clock = FakeClock.new(client)
       live, down = client.node_pool.nodes
 
@@ -109,7 +109,7 @@ describe "Elasticsearch transport with :hosts" do
   end
 
   it "uses the node due back soonest when all are dead" do
-    client = client_for([down_url, down_url])
+    client = client_for([down_url, down_url], {:max_retries => "0"})
     FakeClock.new(client)
     first, second = client.node_pool.nodes
     2.times { expect_raises(Elasticsearch::ConnectionError) { get(client) } }
