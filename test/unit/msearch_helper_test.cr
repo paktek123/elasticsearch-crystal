@@ -9,6 +9,10 @@ private class MSearchStub < Elasticsearch::API::Client
   # Error statuses for whole requests, one consumed per call.
   property request_statuses = [] of Int32
   property gate : Channel(Nil)? = nil
+  # Any request holding one of these searches is rejected as a whole with this status.
+  property poison = {} of Int64 => Int32
+  # A body to answer the next request with, in place of the echo.
+  property next_body : (JSON::Any | String)? = nil
 
   def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil)
     @paths << path.to_s
@@ -16,6 +20,16 @@ private class MSearchStub < Elasticsearch::API::Client
     @gate.try(&.receive?)
     if code = @request_statuses.shift?
       raise Elasticsearch::ApiError.new(code, "", "rejected")
+    end
+    body.to_s.lines.each_slice(2) do |pair|
+      n = JSON.parse(pair[1])["n"].as_i64
+      if code = @poison[n]?
+        raise Elasticsearch::ApiError.new(code, "", "rejected", "search #{n}")
+      end
+    end
+    if other = @next_body
+      @next_body = nil
+      return Elasticsearch::API::Common::Response.new(200, other, HTTP::Headers.new)
     end
     items = body.to_s.lines.each_slice(2).map do |pair|
       n = JSON.parse(pair[1])["n"].as_i64
@@ -154,6 +168,66 @@ describe Elasticsearch::Helpers::MSearch do
     collect(start(msearch, 1..2), 2).values.each { |a| a.as(Elasticsearch::ApiError).status.should eq 500 }
     client.bodies.size.should eq 1
     n_of(collect(start(msearch, 3..4), 2)[3]).should eq 3
+    msearch.close
+  end
+
+  {400, 413}.each do |status|
+    it "resends each search on its own when a batch is rejected with #{status}" do
+      client = stub
+      client.poison[2_i64] = status
+      msearch = TestMSearch.new(client, operations: 3, flush_interval: 1.hour)
+      answers = collect(start(msearch, 1..3), 3)
+      n_of(answers[1]).should eq 1
+      n_of(answers[3]).should eq 3
+      error = answers[2].as(Elasticsearch::ApiError)
+      {error.status, error.reason}.should eq({status, "search 2"})
+      client.bodies.map(&.lines.size).should eq [6, 2, 2, 2]
+      msearch.close
+    end
+  end
+
+  {401, 403}.each do |status|
+    it "does not resend a batch rejected with #{status}" do
+      client = stub
+      client.request_statuses = [status]
+      msearch = TestMSearch.new(client, operations: 2, flush_interval: 1.hour, max_retries: 3)
+      collect(start(msearch, 1..2), 2).values.each { |a| a.as(Elasticsearch::ApiError).status.should eq status }
+      client.bodies.size.should eq 1
+      msearch.close
+    end
+  end
+
+  it "retries resent searches rejected with 429" do
+    client = stub
+    # the batch is rejected, then the first resent search is throttled
+    client.request_statuses = [400, 429]
+    msearch = TestMSearch.new(client, operations: 2, flush_interval: 1.hour, max_retries: 1)
+    answers = collect(start(msearch, 1..2), 2)
+    n_of(answers[1]).should eq 1
+    n_of(answers[2]).should eq 2
+    client.bodies.map(&.lines.size).should eq [4, 2, 2, 2]
+    msearch.sleeps.size.should eq 1
+    msearch.close
+  end
+
+  it "answers every caller of a resent batch on close" do
+    client = stub
+    client.poison[1_i64] = 400
+    msearch = TestMSearch.new(client, operations: 100, flush_interval: 1.hour)
+    results = start(msearch, 1..2)
+    wait_until { msearch.queued == 2 }
+    msearch.close
+    answers = collect(results, 2)
+    answers[1].as(Elasticsearch::ApiError).status.should eq 400
+    n_of(answers[2]).should eq 2
+  end
+
+  it "raises an Elasticsearch::Error for a response that is not JSON" do
+    client = stub
+    client.next_body = "<html>proxy</html>"
+    msearch = TestMSearch.new(client, operations: 1)
+    collect(start(msearch, 1..1), 1)[1].should be_a Elasticsearch::Error
+    n_of(collect(start(msearch, 2..2), 1)[2]).should eq 2
     msearch.close
   end
 

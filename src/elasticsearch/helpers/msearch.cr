@@ -55,8 +55,12 @@ module Elasticsearch
       #
       # `header` and `body` are anything that serializes to a JSON object, or a
       # String of JSON. Raises `MSearchItemError` if this search failed, the error
-      # of the request if the whole batch failed, and `MSearchClosedError` after
-      # `close`.
+      # of the request if the whole request failed, and `MSearchClosedError` after
+      # `close`. If a request holding several searches is rejected with a 4xx other
+      # than 401, 403 or 429, each search is sent again on its own.
+      #
+      # String input is parsed again, so an integer above Int64 in it raises
+      # `JSON::ParseException`; pass such a value as a `UInt64` in a Hash instead.
       def search(header, body) : JSON::Any
         pending = Pending.new(ndjson_line(header), ndjson_line(body))
         @mutex.synchronize do
@@ -158,7 +162,8 @@ module Elasticsearch
       end
 
       # Sends one `_msearch` request and answers every search except those rejected
-      # with 429, which are returned with their errors.
+      # with 429, which are returned with their errors. A rejected request may be the
+      # fault of just one of its searches, so they are then sent one by one.
       private def send_batch(batch : Array(Pending)) : Array({Pending, Exception})
         rejected = [] of {Pending, Exception}
         args = {:body => batch.flat_map { |pending| [pending.header, pending.body] }}
@@ -167,14 +172,20 @@ module Elasticsearch
         end
 
         begin
-          response = @client.msearch(args).as(JSON::Any)
+          response = @client.msearch(args)
         rescue ex : Elasticsearch::ApiError
-          raise ex unless ex.status == 429
-          batch.each { |pending| rejected << {pending, ex.as(Exception)} }
-          return rejected
+          if ex.status == 429
+            batch.each { |pending| rejected << {pending, ex.as(Exception)} }
+            return rejected
+          end
+          raise ex unless batch.size > 1 && resend_individually?(ex.status)
+          return send_individually(batch)
         end
 
-        items = response["responses"].as_a
+        items = response.as?(JSON::Any).try(&.as_h?).try(&.["responses"]?).try(&.as_a?)
+        unless items
+          raise Elasticsearch::Error.new("msearch returned a response without a JSON \"responses\" array")
+        end
         unless items.size == batch.size
           raise Elasticsearch::Error.new("msearch returned #{items.size} responses for #{batch.size} searches")
         end
@@ -194,6 +205,23 @@ module Elasticsearch
           else
             pending.answer(failure)
           end
+        end
+        rejected
+      end
+
+      # 401 and 403 are about the client's credentials, so they apply to every search.
+      private def resend_individually?(status : Int32) : Bool
+        400 <= status < 500 && status != 401 && status != 403
+      end
+
+      # Sends each search in a request of its own, so that a failure reaches only its
+      # caller. Returns those rejected with 429, like `send_batch`.
+      private def send_individually(batch : Array(Pending)) : Array({Pending, Exception})
+        rejected = [] of {Pending, Exception}
+        batch.each do |pending|
+          rejected.concat(send_batch([pending]))
+        rescue ex
+          pending.answer(ex)
         end
         rejected
       end

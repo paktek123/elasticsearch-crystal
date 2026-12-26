@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- `Elasticsearch::Helpers::MSearch` batches searches from concurrent fibers into `_msearch` requests and returns each caller its own response or error, with optional retry of 429 rejections (Elasticsearch 7.17, 8.x and 9.x). (#130)
+- `Elasticsearch::Helpers::MSearch` batches searches from concurrent fibers into `_msearch` requests and returns each caller its own response or error, with optional retry of 429 rejections (Elasticsearch 7.17, 8.x and 9.x). When a request holding several searches is rejected with a 4xx other than 401, 403 or 429, each search is sent again on its own. (#130)
 - `esql.put_dataset`, `get_dataset`, `delete_dataset`, `put_data_source`, `get_data_source` and `delete_data_source` for querying external data with ES|QL (Elasticsearch 9.5+, experimental). Data source request and response bodies are redacted from `trace` logs. (#143)
 - `Helpers::BulkIndexer` accepts `concurrency` (default 1) to have up to that many `_bulk` requests in flight in `run` and `consume`. Above 1, chunks may be applied out of order. (#304)
 - `fleet` namespace with `fleet.global_checkpoints` (Elasticsearch 7.13+), and `fleet.search` and `fleet.msearch` (7.16+, experimental). (#139)
