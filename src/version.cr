@@ -1,1 +1,1 @@
-VERSION = "0.15.0"
+require "./elasticsearch/api/version"

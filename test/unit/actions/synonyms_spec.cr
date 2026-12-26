@@ -25,6 +25,16 @@ describe "Synonyms: synonym sets" do
     request.body.should be_nil
   end
 
+  it "sends search_after in the query string" do
+    client = Elasticsearch::Test::FakeClient.new
+    client.synonyms.get_synonym({:id => "my-set", :search_after => "rule 1", :size => 20})
+
+    request = client.recorder.last
+    request.path.should eq("_synonyms/my-set")
+    request.params.should eq({"search_after" => "rule 1", "size" => "20"})
+    request.body.should be_nil
+  end
+
   it "sends DELETE _synonyms/{id}" do
     client = Elasticsearch::Test::FakeClient.new
     client.synonyms.delete_synonym({:id => "my-set"})
