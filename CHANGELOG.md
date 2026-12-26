@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Helpers::BulkIndexer` accepts `concurrency` (default 1) to have up to that many `_bulk` requests in flight in `run` and `consume`. Above 1, chunks may be applied out of order. (#304)
 - `fleet` namespace with `fleet.global_checkpoints` (Elasticsearch 7.13+), and `fleet.search` and `fleet.msearch` (7.16+, experimental). (#139)
 - `prometheus` namespace with `prometheus.query`, `query_range`, `series`, `labels` and `label_values` (Elasticsearch 9.4+), and `metadata` and `status_buildinfo` (9.5+), all technical preview. `query`, `query_range`, `series` and `labels` send a form-encoded POST when given a `:body` (9.5+, authenticated TLS only). Array values of parameters ending in `[]`, such as `match[]`, are sent as repeated parameters. (#138)
 - User profile APIs: `security.activate_user_profile`, `get_user_profile`, `update_user_profile_data`, `suggest_user_profiles`, `enable_user_profile` and `disable_user_profile` (Elasticsearch 8.2+ and 9.x), and `has_privileges_user_profile` (8.3+). `suggest_user_profiles` and `has_privileges_user_profile` need a Standard or higher license before 9.4. (#129)
