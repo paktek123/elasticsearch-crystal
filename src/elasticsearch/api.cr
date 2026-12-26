@@ -6,6 +6,7 @@ require "./api/utils"
 require "./esql"
 require "./helpers/bulk"
 require "./helpers/esql"
+require "./helpers/msearch"
 require "./helpers/reindex"
 require "./helpers/search"
 
