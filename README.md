@@ -303,7 +303,20 @@ api_key = ENV["ES_API_KEY"] # placeholder, never hardcode a real key
 
 Also available: `query_api_keys` and `update_api_key` (`:id`, optional `:body`). `create_api_key` accepts `:refresh`; `update_api_key` takes no query parameters. `invalidate_api_key` does not raise on failure: check `invalidated_api_keys` and `error_count` in the response.
 
-Connect over `https` when using these APIs, as `create_api_key` returns secrets (`api_key` and `encoded`); see [Connecting to a secured cluster](#connecting-to-a-secured-cluster).
+`grant_api_key` (`:body`, optional `:refresh`) creates a key on behalf of another user from that user's credentials, and `bulk_update_api_keys` (`:body`, Elasticsearch 8.5+) applies one update to several keys:
+
+```crystal
+granted = client.security.grant_api_key({:body => {
+  "grant_type" => "password",
+  "username"   => "jdoe",
+  "password"   => ENV["ES_USER_PASSWORD"],
+  "api_key"    => {"name" => "jdoe-key"},
+}}).as(JSON::Any)
+
+client.security.bulk_update_api_keys({:body => {"ids" => [granted["id"].as_s], "metadata" => {"team" => "search"}}})
+```
+
+Connect over `https` when using these APIs, as `create_api_key` and `grant_api_key` return secrets (`api_key` and `encoded`); see [Connecting to a secured cluster](#connecting-to-a-secured-cluster).
 
 ### Service account tokens
 

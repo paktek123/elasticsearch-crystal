@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `security.grant_api_key` (Elasticsearch 7.9+) and `security.bulk_update_api_keys` (8.5+).
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
