@@ -40,8 +40,8 @@ describe "Transport headers" do
         client = HeadersTestHelper.client(port, extra)
         client.perform_request(method, "idx", {} of String => String, {"a" => "b"}, {"X-Both" => "request"}, "job-1")
         h = HeadersTestHelper::LAST.first
-        h["User-Agent"].should eq "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
-        h["x-elastic-client-meta"].should eq "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+        h["User-Agent"].should eq "elasticsearch-crystal/#{Elasticsearch::API::VERSION} (Crystal #{Crystal::VERSION})"
+        h["x-elastic-client-meta"].should eq "es=#{Elasticsearch::API::VERSION},cr=#{Crystal::VERSION},t=#{Elasticsearch::API::VERSION}"
         h["X-Opaque-Id"].should eq "app-job-1"
         h["X-Client"].should eq "c"
         h["X-Both"].should eq "request"

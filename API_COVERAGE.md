@@ -11,7 +11,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | async_search | 4 | 0 | 0 | 0 | 1 |
 | autoscaling | 4 | 0 | 0 | 0 | 0 |
 | cat | 27 | 0 | 0 | 0 | 4 |
-| ccr | 7 | 6 | 6 | 0 | 0 |
+| ccr | 13 | 0 | 0 | 0 | 0 |
 | cluster | 16 | 0 | 0 | 0 | 0 |
 | connector | 30 | 0 | 0 | 0 | 25 |
 | dangling_indices | 3 | 0 | 0 | 0 | 0 |
@@ -48,11 +48,11 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | sql | 6 | 0 | 0 | 0 | 1 |
 | ssl | 1 | 0 | 0 | 0 | 0 |
 | streams | 3 | 0 | 0 | 0 | 0 |
-| synonyms | 7 | 0 | 0 | 0 | 1 |
+| synonyms | 7 | 0 | 0 | 0 | 0 |
 | tasks | 3 | 0 | 0 | 0 | 0 |
 | text_structure | 4 | 0 | 0 | 0 | 0 |
 | transform | 0 | 13 | 13 | 0 | 0 |
-| watcher | 4 | 9 | 9 | 0 | 0 |
+| watcher | 8 | 5 | 5 | 0 | 0 |
 | xpack | 2 | 0 | 0 | 0 | 0 |
 
 ## _internal
@@ -112,10 +112,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | recovery | `index` |  |  |  |
 
 ## ccr
-
-### Missing from client (6)
-
-`delete_auto_follow_pattern`, `get_auto_follow_pattern`, `pause_auto_follow_pattern`, `put_auto_follow_pattern`, `resume_auto_follow_pattern`, `stats`
 
 ## cluster
 
@@ -363,12 +359,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## synonyms
 
-### Param differences
-
-| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
-|---|---|---|---|---|
-| get_synonym | `search_after` |  |  |  |
-
 ## tasks
 
 ## text_structure
@@ -381,9 +371,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## watcher
 
-### Missing from client (9)
+### Missing from client (5)
 
-`ack_watch`, `activate_watch`, `deactivate_watch`, `get_settings`, `query_watches`, `start`, `stats`, `stop`, `update_settings`
+`get_settings`, `start`, `stats`, `stop`, `update_settings`
 
 ## xpack
 
