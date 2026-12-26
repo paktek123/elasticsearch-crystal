@@ -25,7 +25,7 @@ describe "Rollup (fake transport)" do
     client.rollup.get_rollup_caps({:id => "logs-*"})
     requests = client.recorder.requests
     requests.map(&.method).uniq.should eq ["GET"]
-    requests.map(&.path).should eq ["_rollup/job", "_rollup/job/j1", "_rollup/data", "_rollup/data/logs-%2A"]
+    requests.map(&.path).should eq ["_rollup/job/_all", "_rollup/job/j1", "_rollup/data/_all", "_rollup/data/logs-%2A"]
     requests.all? { |r| r.params.empty? && r.body.nil? }.should be_true
   end
 

@@ -12,11 +12,10 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/rollup-get-rollup-caps.html
         #
         def get_rollup_caps(arguments = {} of Symbol => String)
-          id = arguments[:id]?
-          id = Utils.__path_segment(id, "id") unless id.nil?
           valid_params = [] of Symbol
           method = "GET"
-          path = Utils.__pathify "_rollup/data", id.to_s
+          # Elasticsearch has no route without an id, so `_all` stands in for an omitted one.
+          path = Utils.__pathify "_rollup/data", Utils.__path_segment(arguments[:id]? || "_all", "id")
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 
