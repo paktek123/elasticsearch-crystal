@@ -83,7 +83,7 @@ describe "Request construction (fake transport)" do
       r.body.should eq %({"title":"Test"})
     end
 
-    pending "uses POST on <index>/<type> when no :id is given (auto-generated id)" do
+    it "uses POST on <index>/<type> when no :id is given (auto-generated id)" do
       client.index({:index => "myindex", :type => "mytype", :body => {"title" => "Test"}})
       client.recorder.last.method.should eq "POST"
       client.recorder.last.path.should eq "myindex/mytype"
@@ -106,11 +106,11 @@ describe "Request construction (fake transport)" do
   end
 
   describe "get" do
-    it "uses GET on <index>/_all/<id> with no body" do
+    it "uses GET on <index>/_doc/<id> with no body" do
       client.get({:index => "myindex", :id => "1"})
       r = client.recorder.last
       r.method.should eq "GET"
-      r.path.should eq "myindex/_all/1"
+      r.path.should eq "myindex/_doc/1"
       r.body.should be_nil
     end
 
@@ -296,17 +296,17 @@ describe "Request construction (fake transport)" do
   describe "path escaping (#30)" do
     it "leaves URL-safe index and id values untouched" do
       client.get({:index => "my-index_1", :id => "doc-1"})
-      client.recorder.last.path.should eq "my-index_1/_all/doc-1"
+      client.recorder.last.path.should eq "my-index_1/_doc/doc-1"
     end
 
     it "percent-encodes a space in an index name (get)" do
       client.get({:index => "my index", :id => "1"})
-      client.recorder.last.path.should eq "my%20index/_all/1"
+      client.recorder.last.path.should eq "my%20index/_doc/1"
     end
 
     it "percent-encodes a slash in a document id (get)" do
       client.get({:index => "myindex", :id => "a/b"})
-      client.recorder.last.path.should eq "myindex/_all/a%2Fb"
+      client.recorder.last.path.should eq "myindex/_doc/a%2Fb"
     end
 
     it "percent-encodes index and id on delete" do

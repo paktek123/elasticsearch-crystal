@@ -26,6 +26,9 @@ module Elasticsearch
           explain["indices"]["test_ilm_index_1"]["managed"].as_bool.should be_true
           explain["indices"]["test_ilm_index_1"]["policy"].as_s.should eq "test_ilm_policy_1"
 
+          expanded = subject.ilm.explain_lifecycle({:index => "test_ilm_index_*", :expand_wildcards => "open"}).as(JSON::Any)
+          expanded["indices"].as_h.has_key?("test_ilm_index_1").should be_true
+
           subject.ilm.remove_policy({:index => "test_ilm_index_1"}).as(JSON::Any)["has_failures"].as_bool.should be_false
 
           subject.ilm.delete_lifecycle({:policy => "test_ilm_policy_1"}).as(JSON::Any)["acknowledged"].as_bool.should be_true

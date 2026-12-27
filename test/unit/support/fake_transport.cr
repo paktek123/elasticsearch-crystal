@@ -63,7 +63,7 @@ module Elasticsearch
     module FakeTransport
       getter recorder : Recorder = Recorder.new
 
-      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil, retry : Bool = true)
+      def perform_request(method, path, params = {} of String => String, body = {} of String => String | Nil, headers : Hash(String, String)? = nil, opaque_id : String? = nil, *, ndjson : Bool = false, endpoint : String? = nil, caller_path : String = __FILE__, retry : Bool = true)
         recorder.record(method, path, params, body, headers, ndjson, retry)
       end
     end
@@ -313,6 +313,13 @@ module Elasticsearch
       end
     end
 
+    class FakeTransformClient < Elasticsearch::API::Transform::TransformClient
+      include FakeTransport
+
+      def initialize(@settings, @recorder)
+      end
+    end
+
     class FakeWatcherClient < Elasticsearch::API::Watcher::WatcherClient
       include FakeTransport
 
@@ -519,6 +526,10 @@ module Elasticsearch
 
       def text_structure
         @fake_text_structure ||= FakeTextStructureClient.new(@settings, recorder)
+      end
+
+      def transform
+        @fake_transform ||= FakeTransformClient.new(@settings, recorder)
       end
 
       def watcher

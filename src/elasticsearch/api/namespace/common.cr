@@ -130,6 +130,11 @@ module Elasticsearch
           inspect(io)
         end
 
+        # `pp` would otherwise print the instance variables, credentials included.
+        def pretty_print(pp) : Nil
+          pp.text(inspect)
+        end
+
         # Returns a lightweight child client of the same class that shares this client's
         # settings and applies the given options to every request, including those made
         # through its namespaces. Child headers are merged over this client's `:headers`
@@ -245,7 +250,8 @@ module Elasticsearch
                   (@settings[:pool_size]? || 10).to_s.to_i,
                   seconds(@settings[:connect_timeout]?),
                   seconds(@settings[:request_timeout]?),
-                  config.tls_context)
+                  config.tls_context,
+                  config.proxy)
               end
               Elasticsearch::Transport::NodePool.new(pools, config.dead_node_backoff_factor, config.max_dead_node_backoff)
             end
@@ -272,7 +278,7 @@ module Elasticsearch
           serverless = config.serverless?
           compat_version = @settings[:compatibility_version]? unless serverless
           if serverless
-            result["elastic-api-version"] = ::SERVERLESS_API_VERSION
+            result["elastic-api-version"] = Elasticsearch::API::SERVERLESS_API_VERSION
             result["Accept"] = "application/json"
           end
           if compat_version
@@ -282,9 +288,9 @@ module Elasticsearch
           else
             result["Content-Type"] = ndjson ? "application/x-ndjson" : "application/json"
           end
-          result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
+          result["User-Agent"] = "elasticsearch-crystal/#{Elasticsearch::API::VERSION} (Crystal #{Crystal::VERSION})"
           if @settings[:enable_meta_header]? != false
-            result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+            result["x-elastic-client-meta"] = "es=#{Elasticsearch::API::VERSION},cr=#{Crystal::VERSION},t=#{Elasticsearch::API::VERSION}"
           end
 
           if authorization = @authorization
@@ -717,7 +723,12 @@ module Elasticsearch
         # again when it never left: no connection could be opened.
         private def retry_error?(error : Exception, delivery) : Bool
           return false if error.is_a?(IO::TimeoutError) && !config.retry_on_timeout?
+          return false if proxy_authentication_failure?(error)
           delivery.replayable? || delivery.unsent?
+        end
+
+        private def proxy_authentication_failure?(error : Exception) : Bool
+          error.is_a?(Elasticsearch::Transport::ProxyError) && error.authentication_required?
         end
 
         # Reads away the body of a response that is retried, so that its connection can
@@ -771,7 +782,7 @@ module Elasticsearch
           begin
             response = attempt(connections, lease, method, target, headers, body, delivery)
           rescue ex : IO::Error
-            raise ex if ex.is_a?(IO::TimeoutError) || lease.fresh || delivery.replayed? || !delivery.replayable?
+            raise ex if ex.is_a?(IO::TimeoutError) || proxy_authentication_failure?(ex) || lease.fresh || delivery.replayed? || !delivery.replayable?
             delivery.replayed = true
             lease = connections.checkout
             # Other idle sockets may be just as stale, so reconnect
@@ -865,7 +876,8 @@ module Elasticsearch
               return result
             rescue ex : IO::Error
               delivery.unsent = lease.client.unsent?
-              raise ex if started || delivery.replayed? || lease.fresh || ex.is_a?(IO::TimeoutError) || !delivery.replayable?
+              raise ex if started || delivery.replayed? || lease.fresh || !delivery.replayable?
+              raise ex if ex.is_a?(IO::TimeoutError) || proxy_authentication_failure?(ex)
               delivery.replayed = resending = true
             rescue ex : OpenSSL::SSL::Error
               delivery.unsent = lease.client.unsent?
