@@ -10,6 +10,7 @@ require "./helpers/esql"
 require "./helpers/msearch"
 require "./helpers/reindex"
 require "./helpers/search"
+require "./helpers/server_sent_events"
 require "./helpers/vector_store"
 
 require "./api/actions/**"

@@ -25,12 +25,12 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | graph | 1 | 0 | 0 | 0 | 0 |
 | ilm | 11 | 0 | 0 | 0 | 0 |
 | indices | 71 | 0 | 0 | 0 | 13 |
-| inference | 41 | 3 | 3 | 1 | 1 |
-| ingest | 6 | 6 | 6 | 0 | 0 |
+| inference | 43 | 1 | 1 | 1 | 1 |
+| ingest | 12 | 0 | 0 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
 | logstash | 3 | 0 | 0 | 0 | 0 |
 | migration | 3 | 0 | 0 | 0 | 0 |
-| ml | 39 | 32 | 32 | 0 | 0 |
+| ml | 71 | 0 | 0 | 0 | 0 |
 | monitoring | 0 | 0 | 0 | 0 | 0 |
 | nodes | 7 | 0 | 0 | 0 | 0 |
 | profiling | 0 | 0 | 0 | 0 | 0 |
@@ -40,7 +40,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | rollup | 8 | 0 | 0 | 0 | 0 |
 | search_application | 6 | 4 | 0 | 0 | 0 |
 | searchable_snapshots | 4 | 0 | 0 | 0 | 0 |
-| security | 61 | 7 | 7 | 0 | 0 |
+| security | 68 | 0 | 0 | 0 | 0 |
 | shutdown | 3 | 0 | 0 | 0 | 0 |
 | simulate | 1 | 0 | 0 | 0 | 0 |
 | slm | 9 | 0 | 0 | 0 | 0 |
@@ -51,7 +51,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | synonyms | 7 | 0 | 0 | 0 | 0 |
 | tasks | 3 | 0 | 0 | 0 | 0 |
 | text_structure | 4 | 0 | 0 | 0 | 0 |
-| transform | 5 | 8 | 8 | 0 | 0 |
+| transform | 13 | 0 | 0 | 0 | 0 |
 | watcher | 13 | 0 | 0 | 0 | 1 |
 | xpack | 2 | 0 | 0 | 0 | 0 |
 
@@ -166,9 +166,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## inference
 
-### Missing from client (3)
+### Missing from client (1)
 
-`chat_completion_unified`, `non_streaming_chat_completion`, `stream_completion`
+`non_streaming_chat_completion`
 
 ### In client but not in spec (1)
 
@@ -182,10 +182,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## ingest
 
-### Missing from client (6)
-
-`delete_geoip_database`, `delete_ip_location_database`, `get_geoip_database`, `get_ip_location_database`, `put_geoip_database`, `put_ip_location_database`
-
 ## license
 
 ## logstash
@@ -193,10 +189,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 ## migration
 
 ## ml
-
-### Missing from client (32)
-
-`close_job`, `delete_datafeed`, `delete_forecast`, `delete_model_snapshot`, `estimate_model_memory`, `evaluate_data_frame`, `explain_data_frame_analytics`, `flush_job` (deprecated), `forecast`, `get_buckets`, `get_categories`, `get_datafeed_stats`, `get_datafeeds`, `get_influencers`, `get_model_snapshot_upgrade_stats`, `get_model_snapshots`, `get_overall_buckets`, `get_records`, `open_job`, `post_data` (deprecated), `preview_data_frame_analytics`, `preview_datafeed`, `put_datafeed`, `reset_job`, `revert_model_snapshot`, `start_data_frame_analytics`, `start_datafeed`, `stop_data_frame_analytics`, `stop_datafeed`, `update_datafeed`, `update_model_snapshot`, `upgrade_job_snapshot`
 
 ## monitoring
 
@@ -226,10 +218,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## security
 
-### Missing from client (7)
-
-`clear_api_key_cache`, `clear_cached_privileges`, `clear_cached_realms`, `clear_cached_roles`, `delete_privileges`, `get_privileges`, `put_privileges`
-
 ## shutdown
 
 ## simulate
@@ -257,10 +245,6 @@ Path-param detection for the client is heuristic (arguments read by each action)
 ## text_structure
 
 ## transform
-
-### Missing from client (8)
-
-`get_node_stats`, `get_transform_stats`, `reset_transform`, `schedule_now_transform`, `set_upgrade_mode`, `start_transform`, `stop_transform`, `upgrade_transforms`
 
 ## watcher
 

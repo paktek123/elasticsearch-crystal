@@ -7,7 +7,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+
+- Datafeed APIs: `ml.put_datafeed`, `get_datafeeds`, `get_datafeed_stats`, `update_datafeed`, `delete_datafeed`, `start_datafeed`, `stop_datafeed` and `preview_datafeed` (Elasticsearch 8.19 and 9.x). (#105)
+- Anomaly detection result APIs: `ml.get_buckets`, `get_records`, `get_influencers`, `get_overall_buckets` and `get_categories` (Elasticsearch 8.19 and 9.x). (#306)
+- Model snapshot APIs: `ml.get_model_snapshots`, `update_model_snapshot`, `revert_model_snapshot`, `delete_model_snapshot`, `upgrade_job_snapshot` and `get_model_snapshot_upgrade_stats` (Elasticsearch 8.19 and 9.x). (#307)
+- `transform.get_node_stats` (Elasticsearch 8.15+), `upgrade_transforms` and `set_upgrade_mode` (8.18+). (#356)
 - `transform.start_transform`, `stop_transform`, `reset_transform`, `schedule_now_transform` and `get_transform_stats`. (#222)
+
+### Fixed
+
+- `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
+
+## [0.16.0] - 2026-12-27
+
+**Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
+
+**This release has breaking changes** (see "Changed"). While the client is at 0.x they are released as a minor version bump.
+
+### Added
+- Data frame analytics operations: `ml.start_data_frame_analytics`, `stop_data_frame_analytics`, `preview_data_frame_analytics`, `explain_data_frame_analytics` and `evaluate_data_frame` (Elasticsearch 8.19 and 9.x). (#282)
+- Anomaly detection job operations: `ml.open_job`, `close_job`, `reset_job`, `flush_job` (deprecated in 9.x), `post_data` (deprecated), `forecast`, `delete_forecast` and `estimate_model_memory` (Elasticsearch 8.19 and 9.x). (#235)
+- Node sniffing, off by default: settings `:sniff_on_start`, `:sniff_on_node_failure`, `:sniff_interval`, `:sniff_timeout` and `:min_delay_between_sniffing` (Elasticsearch 7.x, 8.x and 9.x). Cannot be combined with `:cloud_id` or `:server_mode => :serverless`; leave it off behind proxies and load balancers. (#46)
 - `watcher.start`, `stop`, `stats`, `get_settings` and `update_settings`. Watcher needs a trial or paid license. (#233)
 - `transform` namespace with `transform.put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`. (#221)
 - `async_search.get` accepts `return_intermediate_results` (Elasticsearch 9.4+), `reindex_rethrottle` accepts `group_by`, `ilm.explain_lifecycle` accepts `expand_wildcards` and `search_template` accepts `ignore_throttled` (deprecated since 7.16). (#280)
@@ -17,7 +37,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `watcher.ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`. Watcher needs a trial or paid license. (#232)
 - `ccr.put_auto_follow_pattern`, `get_auto_follow_pattern`, `delete_auto_follow_pattern`, `pause_auto_follow_pattern`, `resume_auto_follow_pattern` and `ccr.stats`. Need a trial or platinum license. (#231)
 - `Elasticsearch::Helpers::MSearch` batches searches from concurrent fibers into `_msearch` requests and returns each caller its own response or error, with optional retry of 429 rejections (Elasticsearch 7.17, 8.x and 9.x). When a request holding several searches is rejected with a 4xx other than 401, 403 or 429, each search is sent again on its own. (#130)
-- Failed requests are now retried on the next node, **by default up to 3 times** (Elasticsearch 7.x, 8.x and 9.x): GET, HEAD, PUT and DELETE after a connection error or a 429, 502, 503 or 504; POST only when the connection could not be opened. `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token` are treated like POST, and `perform_request` accepts `retry: false` for the same. Settings `:max_retries` (0 restores the previous behaviour), `:retry_on_status` and `:retry_on_timeout` (default `false`). (#278)
 - More `Elasticsearch::DSL::Q` query helpers: `constant_score`, `dis_max`, `boosting`, `function_score`, `script_score`, `nested`, `has_child`, `has_parent`, `match_phrase_prefix`, `match_bool_prefix`, `query_string`, `simple_query_string`, `fuzzy`, `regexp`, `knn` (Elasticsearch 8.12+), `semantic` and `sparse_vector` (8.15+), `geo_distance`, `geo_bounding_box`, and `raw` for any other query type. (#319)
 - More `Elasticsearch::DSL::A` aggregation helpers: `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`, `top_hits`; `histogram`, `range`, `date_range`, `missing`, `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `significant_terms`; the pipeline aggregations `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `derivative`, `cumulative_sum`, `bucket_script`, `bucket_selector`, `bucket_sort`; and `raw` for any other type. (#320)
 - `DSL::Search` options: `highlight`, `post_filter`, `collapse`, `rescore`, `search_after`, `track_total_hits`, `min_score`, `fields`, `script_fields`, `runtime_mappings`, `suggest`, `retriever` (Elasticsearch 8.14+) and `extra` for any other top-level body field. (#321)
@@ -42,6 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Anomaly detection job APIs: `ml.put_job`, `get_jobs`, `get_job_stats`, `update_job` and `delete_job`, and `ml.info` (Elasticsearch 8.19 and 9.x). (#234)
 
 ### Changed
+- **Behaviour change:** failed requests are now retried on the next node, **by default up to 3 times** (Elasticsearch 7.x, 8.x and 9.x): GET, HEAD, PUT and DELETE after a connection error or a 429, 502, 503 or 504; POST only when the connection could not be opened. `watcher.execute_watch`, `slm.execute_lifecycle`, `enrich.execute_policy` and `security.create_service_token` are treated like POST, and `perform_request` accepts `retry: false` for the same. Settings `:max_retries` (0 restores the previous behaviour), `:retry_on_status` and `:retry_on_timeout` (default `false`). Requests that previously failed at once now take longer to raise, and a `DELETE` whose first response was lost can raise `NotFoundError`. Those four actions now pass `retry:` to `perform_request`, so an override of `perform_request` must accept that argument (or `**options`) to work with them. ([#313](https://github.com/paktek123/elasticsearch-crystal/pull/313))
 - `index`, `get`, `exists` and `delete` no longer need `:type`; they use `_doc` (Elasticsearch 8.19 and 9.x). `get` without `:type` now requests `/{index}/_doc/{id}` instead of `/{index}/_all/{id}`, and `get` and `exists` no longer add `:type` to the arguments you pass. `index` without `:id` sends `POST /{index}/_doc`, and without `:body` raises `ArgumentError`. Calls that pass `:type` send the same request as before. ([#373](https://github.com/paktek123/elasticsearch-crystal/issues/373))
 - **Behaviour change:** `create` no longer overwrites an existing document: it sends `PUT /{index}/_create/{id}` and raises `Elasticsearch::ConflictError` when the ID exists (Elasticsearch 8.19 and 9.x). Without `:id` it sends `POST /{index}/_doc`. `:type` is ignored, `:op_type` may only be `"create"`, and a missing `:index` or `:body` raises `ArgumentError`. Use `index` to overwrite. ([#374](https://github.com/paktek123/elasticsearch-crystal/issues/374))
 - **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
@@ -277,5 +297,6 @@ First release since 0.14 (2019).
   - `types`: `stats`
   - `lowercase_expanded_terms`: `validate_query`
 
-[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.14...v0.15.0

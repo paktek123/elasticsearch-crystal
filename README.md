@@ -14,7 +14,7 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 dependencies:
   elasticsearch-crystal:
     github: paktek123/elasticsearch-crystal
-    version: ~> 0.15
+    version: ~> 0.16
 ```
 
 ## Compatibility
@@ -284,11 +284,23 @@ The services are `ai21`, `alibabacloud`, `amazonbedrock`, `amazonsagemaker`, `an
 Available methods: `put`, `put_<service>`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental), `chat_completion` (9.6+), and `decision` and `document_extraction` (9.6+, experimental).
 `chat_completion` is the non-streaming API, named `non_streaming_chat_completion` in the 9.6 specification and elasticsearch-py 9.6.0.
 `put`, `put_<service>` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
-Streaming endpoints (`stream_completion`, streaming chat completion) are out of scope.
 
 ```
 # Elasticsearch 9.6+, against a `chat_completion` endpoint you have created
 client.inference.chat_completion({:inference_id => "my-chat", :body => {"messages" => [{"role" => "user", "content" => "hello"}]}})
+```
+
+`stream_completion` (8.16+) and `chat_completion_streaming` (8.18+, also available as `chat_completion_unified`) yield each server-sent event as a `JSON::Any` while the answer is generated. An HTTP error, or an `error` event in the middle of the stream, raises `Elasticsearch::ApiError` or a subclass. For chat completion errors, `reason` is the error `message`; `error.body` has the provider-specific details (`code`, `type`, `param`). `break` stops reading.
+
+```
+client.inference.stream_completion({:inference_id => "my-completion", :body => {"input" => "What is Crystal?"}}) do |event|
+  event["completion"].as_a.each { |part| print part["delta"].as_s }
+end
+
+body = {"messages" => [{"role" => "user", "content" => "What is Crystal?"}]}
+client.inference.chat_completion_streaming({:inference_id => "my-chat", :body => body}) do |event|
+  print event.dig?("choices", 0, "delta", "content").try(&.as_s?)
+end
 ```
 
 ### Trained model upload
@@ -319,6 +331,53 @@ client.ml.update_trained_model_deployment({:model_id => "my-elser", :body => {"n
 client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
 ```
+
+### Anomaly detection jobs
+
+Anomaly detection needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+client.ml.put_job({:job_id => "requests", :body => {
+  "analysis_config"  => {"bucket_span" => "15m", "detectors" => [{"function" => "count"}]},
+  "data_description" => {"time_field" => "timestamp"},
+}})
+client.ml.open_job({:job_id => "requests"})
+# deprecated in favour of datafeeds; documents are sent as NDJSON
+client.ml.post_data({:job_id => "requests", :body => [{"timestamp" => 1_700_000_000_000_i64}]})
+client.ml.close_job({:job_id => "requests"})
+
+# a datafeed reads the documents from an index instead
+client.ml.put_datafeed({:datafeed_id => "requests-feed", :body => {"job_id" => "requests", "indices" => ["requests"]}})
+client.ml.preview_datafeed({:datafeed_id => "requests-feed"})
+client.ml.open_job({:job_id => "requests"})
+client.ml.start_datafeed({:datafeed_id => "requests-feed", :start => "0"})
+client.ml.stop_datafeed({:datafeed_id => "requests-feed"})
+client.ml.close_job({:job_id => "requests"})
+```
+
+Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`. Datafeeds: `ml.get_datafeeds`, `get_datafeed_stats`, `update_datafeed` and `delete_datafeed`.
+
+Read the results with `ml.get_buckets`, `get_records`, `get_influencers`, `get_overall_buckets` and `get_categories`:
+
+```
+client.ml.get_records({:job_id => "requests", :record_score => 75, :sort => "record_score", :desc => true})
+```
+
+Model snapshots: `ml.get_model_snapshots`, `update_model_snapshot`, `revert_model_snapshot`, `delete_model_snapshot`, `upgrade_job_snapshot` and `get_model_snapshot_upgrade_stats`.
+
+### Data frame analytics
+
+Data frame analytics needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+job = {"source" => {"index" => "requests"}, "dest" => {"index" => "requests-outliers"},
+       "analysis" => {"outlier_detection" => {} of String => String}}
+client.ml.explain_data_frame_analytics({:body => job})
+client.ml.put_data_frame_analytics({:id => "outliers", :body => job})
+client.ml.start_data_frame_analytics({:id => "outliers"})
+```
+
+Also: `ml.preview_data_frame_analytics`, `stop_data_frame_analytics` and `evaluate_data_frame`.
 
 ### ML calendars, filters and maintenance
 
@@ -442,6 +501,22 @@ client.security.get_stats # per-node statistics, Elasticsearch 9.2+
 ```
 
 Elasticsearch rejects settings for a security index that does not exist yet.
+
+### Security application privileges and caches
+
+```
+client.security.put_privileges({:body => {"myapp" => {"read" => {"actions" => ["data:read/*"]}}}})
+client.security.get_privileges({:application => "myapp", :name => "read"}) # omit :name, or both, to list more
+client.security.delete_privileges({:application => "myapp", :name => "read"})
+
+# Evict cached entries, e.g. after changing realms or roles. "*" clears everything
+client.security.clear_cached_privileges({:application => "myapp"})
+client.security.clear_cached_realms({:realms => "*", :usernames => ["jdoe"]}) # omit :usernames for all users
+client.security.clear_cached_roles({:name => "logs-reader"})
+client.security.clear_api_key_cache({:ids => "*"})
+```
+
+`:name`, `:realms`, `:ids` and the `:application` of `clear_cached_privileges` also accept an Array. The `:application` of `get_privileges` and `delete_privileges` is a single name (`get_privileges` supports `*` and a trailing wildcard). `put_privileges` and `delete_privileges` accept `:refresh`.
 
 ### Security native users
 
@@ -713,9 +788,10 @@ store.delete(ids)
 Strategies:
 
 - `DenseVectorStrategy.new(similarity: "cosine", num_candidates: nil, hybrid: false, rank_constant: nil, rank_window_size: nil)`: approximate kNN. `hybrid: true` adds a BM25 match and fuses both with the `rrf` retriever (Elasticsearch 8.16+). RRF needs a paid or trial license; on a basic license the search raises `Elasticsearch::ApiError`.
+- `DenseVectorScriptScoreStrategy.new(similarity: "cosine")`: exact kNN with a `script_score` query on an unindexed `dense_vector` field, with the same similarities as above. Choose it over `DenseVectorStrategy` for small or heavily filtered data sets: it has full recall, but scores every document that passes the filter, so it slows down as that number grows. The vector field name must not contain quotes or backslashes. With `dot_product`, use unit-length vectors: large products all score about 1 and lose their order.
 - `BM25Strategy.new(k1: nil, b: nil)`: full-text search, no embedding service needed. Leave `k1` and `b` nil where custom similarities are not allowed.
 
-Sparse vector (ELSER) and script-score strategies are not included.
+A sparse vector (ELSER) strategy is not included.
 
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
 
@@ -1041,6 +1117,9 @@ client.transform.stop_transform({:transform_id => "orders-by-customer", :wait_fo
 client.transform.delete_transform({:transform_id => "orders-by-customer"})
 ```
 
+For cluster administration, `client.transform` also has `get_node_stats`, `upgrade_transforms` and `set_upgrade_mode`.
+`set_upgrade_mode({:enabled => true})` pauses all transform tasks on the cluster until called with `:enabled => false`.
+
 ### Encryption (experimental, destructive)
 
 Elasticsearch 9.5+ only. `client.encryption.reset` destroys the project encryption key and generates a new one.
@@ -1063,6 +1142,20 @@ client.simulate.ingest({:pipeline => "my-pipeline", :body => {
   "docs"                   => [{"_index" => "my_index", "_source" => {"a" => "b"}}],
   "pipeline_substitutions" => {"my-pipeline" => {"processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}},
 }})
+```
+
+The database configurations used by the `geoip` and `ip_location` processors (`geoip`: Elasticsearch 8.15+; `ip_location`: 8.16+; and 9.x) are
+managed with `client.ingest.put_geoip_database`, `get_geoip_database`, `delete_geoip_database`,
+`put_ip_location_database`, `get_ip_location_database` and `delete_ip_location_database`. `:id` is required except
+on `get`; `get` and `delete` also take several ids. The downloads need a MaxMind or IPinfo account.
+
+```crystal
+client.ingest.put_geoip_database({:id => "my-city-db", :body => {
+  "name"    => "GeoLite2-City",
+  "maxmind" => {"account_id" => ENV["MAXMIND_ACCOUNT_ID"]},
+}})
+client.ingest.get_geoip_database
+client.ingest.delete_geoip_database({:id => "my-city-db"})
 ```
 
 ### Search applications
@@ -1521,16 +1614,43 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand` and `lookup_join` (with `on:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x.
+Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
 Elasticsearch::ESQL.row(message: "a \"quoted\" value").dissect("message", "%{first} %{rest}")
+Elasticsearch::ESQL.ts("metrics-*").stats("SUM(RATE(requests))", by: "TBUCKET(1 hour)")
+Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["name", "os"]).sample(0.1)
 ```
 
-**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect` and `grok` are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats` and `by:` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok` and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
+
+#### Functions
+
+`Elasticsearch::ESQL::Functions` returns common functions as expression strings, with field names backticked when needed and values quoted and escaped, so user input can be passed as a value:
+
+```crystal
+F = Elasticsearch::ESQL::Functions
+
+Elasticsearch::ESQL.from("books")
+  .where(F.match("title", user_input, {fuzziness: "AUTO"}))
+  .stats(total: F.count, price: F.avg("price"), by: Elasticsearch::ESQL.identifier("author"))
+```
+
+| Methods | Elasticsearch |
+| --- | --- |
+| `count`, `count_distinct`, `sum`, `avg`, `min`, `max`, `median`, `percentile` | 8.11+ |
+| `values` | 8.14+ (preview before 9.4) |
+| `match`, `qstr` | 8.17+ or 9.0+ (preview before 9.1) |
+| `kql` | 8.18+ or 9.0+ (preview before 9.1) |
+| `match_phrase` | 8.19+ or 9.1+ |
+| `multi_match` | 9.1 to 9.3 only (preview, removed in 9.4) |
+| `knn` | 9.2+ (preview before 9.4) |
+| `score` | 9.3+ (preview) |
+
+Options are a Hash or NamedTuple (`match` 8.18+, `qstr` 8.19+, `kql` 9.3+). `qstr` and `kql` take a query in their own syntax: quoting keeps it inside the string, but its operators still apply, so prefer `match` for user input. `score` inserts its expression as it is. There is no `term`: no released Elasticsearch has `TERM`.
 
 ### Views and running queries
 
@@ -1733,6 +1853,28 @@ client = Elasticsearch::API::Client.new({
 - When every node is dead, the one due back soonest is used.
 - A failed request is retried on the next node, see [Retries](#retries).
 - Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
+
+## Sniffing
+
+The client can ask the cluster for its nodes (`GET /_nodes/_all/http`) and use those instead of the configured ones. It is off by default.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts                      => ["http://es1:9200"], # seed nodes; :host/:port works too
+  :sniff_on_start             => true, # before the first request, which waits for it
+  :sniff_on_node_failure      => true, # in the background after a connection error or timeout
+  :sniff_interval             => 60,   # seconds, in the background (default: off)
+  :sniff_timeout              => 1,    # seconds per node asked (default 1)
+  :min_delay_between_sniffing => 10,   # seconds (default 10)
+})
+```
+
+- **Leave sniffing off behind proxies or load balancers:** the addresses the nodes publish are usually not reachable from the client. With `:cloud_id` or `:server_mode => :serverless` it raises `ArgumentError`.
+- **Your credentials are sent to every address the cluster publishes**, so only sniff a cluster you trust. Over plain `http` they travel in cleartext to each of them.
+- Sniffed nodes use the same scheme, credentials, headers and TLS settings as the configured ones. A node publishing `hostname/ip:port` is reached by its hostname, so certificates are verified against it. Dedicated master nodes are skipped.
+- The user needs the `monitor` cluster privilege. A failed or empty sniff keeps the current nodes; a failure also logs a warning. When no current node answers, the configured (seed) nodes are asked, and a seed that answers stays in use alongside the reported nodes. With `:proxy`, sniffs and sniffed nodes go through it.
+- The client, each namespace (`client.indices`, ...) and each `with_options` child sniffs for itself, starting with its first request. `close` stops the interval fiber; close `with_options` children too when `:sniff_interval` is set.
+- Fractions of a second are given as a String, such as `"0.5"`.
 
 ## Retries
 

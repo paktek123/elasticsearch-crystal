@@ -164,4 +164,31 @@ describe "Transform (fake transport)" do
     end
     client.recorder.requests.empty?.should be_true
   end
+
+  it "get_node_stats sends GET without params" do
+    client.transform.get_node_stats
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_transform/_node_stats"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+  end
+
+  it "upgrade_transforms sends POST, keeping dry_run false" do
+    client.transform.upgrade_transforms({:dry_run => false, :timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_transform/_upgrade"
+    r.params.should eq({"dry_run" => "false", "timeout" => "5s"})
+    r.body.should be_nil
+  end
+
+  it "set_upgrade_mode sends POST, keeping enabled false" do
+    client.transform.set_upgrade_mode({:enabled => false, :timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_transform/set_upgrade_mode"
+    r.params.should eq({"enabled" => "false", "timeout" => "5s"})
+    r.body.should be_nil
+  end
 end
