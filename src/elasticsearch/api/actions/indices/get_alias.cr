@@ -42,7 +42,7 @@ module Elasticsearch
           ]
 
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index]? || ""), "_alias", Utils.__escape(arguments[:name]? || "")
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index]?, "index")), "_alias", Utils.__escape(arguments[:name]? || "")
 
           params = Utils.__validate_and_extract_params arguments, valid_params, [:name]
           body = nil

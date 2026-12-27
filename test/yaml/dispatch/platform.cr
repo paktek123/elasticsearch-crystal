@@ -13,6 +13,7 @@ module Elasticsearch::YamlRunner
       "indices.create_from"                    => Handler.new { |client, args| response(client.indices.create_from(platform_arguments(args))) },
       "indices.delete_data_stream"             => Handler.new { |client, args| response(client.indices.delete_data_stream(platform_arguments(args))) },
       "indices.delete_index_template"          => Handler.new { |client, args| response(client.indices.delete_index_template(platform_arguments(args))) },
+      "indices.get_field_mapping"              => Handler.new { |client, args| response(client.indices.get_field_mapping(platform_arguments(args))) },
       "indices.get_mapping"                    => Handler.new { |client, args| response(client.indices.get_mapping(platform_arguments(args))) },
       "indices.get_migrate_reindex_status"     => Handler.new { |client, args| response(client.indices.get_migrate_reindex_status(platform_arguments(args))) },
       "indices.get_settings"                   => Handler.new { |client, args| response(client.indices.get_settings(platform_arguments(args))) },
