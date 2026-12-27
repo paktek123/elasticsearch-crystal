@@ -7,7 +7,7 @@ module Elasticsearch
         # @option arguments [String, Array] :datafeed_id Datafeed IDs, wildcards or `_all` (*Required*)
         # @option arguments [Hash] :body The settings, such as `force` (optional)
         # @option arguments [Boolean] :allow_no_match Do not fail when a wildcard matches nothing
-        # @option arguments [Boolean] :close_job Also close the anomaly detection job (Elasticsearch 9.1+)
+        # @option arguments [Boolean] :close_job Also close the anomaly detection job (Elasticsearch 9.3+)
         # @option arguments [Boolean] :force Stop the datafeed forcefully
         # @option arguments [Time] :timeout Time to wait for the datafeed to stop
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-ml-datafeed
