@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `async_search.get` accepts `return_intermediate_results` (Elasticsearch 9.4+), `reindex_rethrottle` accepts `group_by`, `ilm.explain_lifecycle` accepts `expand_wildcards` and `search_template` accepts `ignore_throttled` (deprecated since 7.16). (#280)
 - Typed responses for `search_template_as`, `msearch_template_as`, `reindex_as` and `async_search.submit_as`, `get_as` and `status_as`. `Types::ByQueryResponse` gains `created`. ([#380](https://github.com/paktek123/elasticsearch-crystal/issues/380))
 - Typed responses for `msearch_as`, `scroll_as`, `field_caps_as` and `esql.query_as`. `Types::SearchResponse` gains `status`, set on `msearch` items. ([#344](https://github.com/paktek123/elasticsearch-crystal/pull/344))
 - `synonyms.get_synonym` accepts `search_after`, to page through a synonym set after a given rule ID (Elasticsearch 9.5+, not with `from`). (#303)
