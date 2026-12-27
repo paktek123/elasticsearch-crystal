@@ -553,6 +553,55 @@ describe Elasticsearch::Helpers::VectorStore do
     end
   end
 
+  describe "#delete with a filter" do
+    deleted = %({"timed_out":false,"total":3,"deleted":3,"failures":[]})
+
+    it "deletes by query with one clause, refreshing the index" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(deleted))
+
+      bm25_store(client).delete(filter: {"term" => {"metadata.source.keyword" => "a.pdf"}}).should eq 3
+      request = client.script.requests.first
+      {request.method, request.path, request.params}.should eq({"POST", "docs/_delete_by_query", {"refresh" => "true"}})
+      body_of(request).should eq json(%({"query":{"bool":{"filter":[{"term":{"metadata.source.keyword":"a.pdf"}}]}}}))
+    end
+
+    it "requires all clauses of an array and can skip the refresh" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(deleted))
+      clauses = [{"term" => {"metadata.n" => 1}}, {"exists" => {"field" => "metadata.m"}}]
+
+      bm25_store(client).delete(filter: clauses, refresh: false)
+      request = client.script.requests.first
+      request.params.has_key?("refresh").should be_false
+      body_of(request)["query"]["bool"]["filter"].should eq JSON.parse(clauses.to_json)
+    end
+
+    it "rejects a missing or empty filter without a request" do
+      client = ScriptedClient.new
+      store = bm25_store(client)
+
+      [nil, {} of String => String, [] of String, [{} of String => String], "a.pdf"].each do |filter|
+        expect_raises(ArgumentError, "filter") { store.delete(filter: filter) }
+      end
+      client.script.requests.should be_empty
+    end
+
+    it "raises on failures or a timeout in the response" do
+      {
+        %({"timed_out":false,"deleted":1,"failures":[{"id":"2","status":429}]}) => "1 failures",
+        %({"timed_out":true,"deleted":1,"failures":[]})                         => "timed out",
+      }.each do |response, message|
+        client = ScriptedClient.new
+        client.script.replies.push(reply(response))
+
+        expect_raises(Elasticsearch::Error, message) do
+          bm25_store(client).delete(filter: {"term" => {"metadata.n" => 1}})
+        end
+      end
+    end
+  end
+
   describe Elasticsearch::Helpers::SparseVectorStrategy do
     it "checks the model, creates the pipeline and then the index" do
       client = ScriptedClient.new
