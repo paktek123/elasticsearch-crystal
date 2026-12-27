@@ -4,7 +4,9 @@ require "../spec_helper"
 require "./dispatch"
 
 # Folders and files under `tests/` that are run. Add new ones here.
-ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delete", "count", "search"]
+ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delete", "count", "search",
+           "bulk", "create", "update", "mget.yml", "get_source", "exists_source", "explain", "termvectors",
+           "mtermvectors", "delete_by_query", "update_by_query", "reindex"]
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
 SKIP = {} of String => String
