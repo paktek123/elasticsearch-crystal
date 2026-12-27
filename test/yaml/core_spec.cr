@@ -39,10 +39,12 @@ ENABLED = ["ping", "info_stack.yml",
            "indices",
            "dangling_indices", "features", "graph", "license", "migration",
            "search_application", "searchable_snapshots", "simulate", "snapshot", "ssl.yml", "streams",
-           "text_structure", "transform", "xpack_info.yml"]
+           "text_structure", "transform", "xpack_info.yml",
+           "entsearch", "watcher"]
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
 SKIP = {
+  "entsearch/40_connector_secret.yml"                    => "internal secret APIs the client does not have, #60",
   "indices/20_data_lifecycle.yml"                        => "expects a cluster without built-in data streams (9.6), #450",
   "indices/stats.yml"                                    => "expects an index left by other tests, #450",
   "indices/get_field_mapping.yml"                        => "indices.get_field_mapping fails on these arguments, #401",
