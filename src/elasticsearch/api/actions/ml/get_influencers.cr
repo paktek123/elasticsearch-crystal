@@ -7,7 +7,7 @@ module Elasticsearch
         # Sends POST when a body is given, GET otherwise.
         #
         # @option arguments [String] :job_id The job ID (*Required*)
-        # @option arguments [Hash] :body The same settings as a request body, with paging under `page` (optional)
+        # @option arguments [Hash] :body Paging only, as `page` with `from` and `size` (optional); other settings are query parameters
         # @option arguments [Boolean] :desc Sort in descending order
         # @option arguments [String] :end End of the time range
         # @option arguments [Boolean] :exclude_interim Omit interim results

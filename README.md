@@ -339,7 +339,8 @@ Anomaly detection needs a trial or paid (platinum or higher) license and a machi
 ```
 client.ml.put_job({:job_id => "requests", :body => {
   "analysis_config"  => {"bucket_span" => "15m", "detectors" => [{"function" => "count"}]},
-  "data_description" => {"time_field" => "timestamp"},
+  # timestamps are milliseconds since the epoch (the default format)
+  "data_description" => {"time_field" => "timestamp", "time_format" => "epoch_ms"},
 }})
 client.ml.open_job({:job_id => "requests"})
 # deprecated in favour of datafeeds; documents are sent as NDJSON
