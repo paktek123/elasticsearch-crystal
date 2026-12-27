@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `with_options(api_key: ...)` no longer raises `ArgumentError` when the client's credentials are in `:url`. ([#350](https://github.com/paktek123/elasticsearch-crystal/issues/350))
 ### Added
 - `:token_provider` setting: an `Elasticsearch::TokenProvider` asked for a bearer token on each request, for short-lived OAuth or JWT tokens (Elasticsearch 8.19+ and 9.x). (#326)
 ## [0.16.1] - 2026-12-27
