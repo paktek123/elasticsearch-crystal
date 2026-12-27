@@ -16,6 +16,12 @@ module WithOptionsSpec
     end
   end
 
+  class StaticToken < Elasticsearch::TokenProvider
+    def token : String
+      "old"
+    end
+  end
+
   def self.with_server(delay : Time::Span = 0.seconds, host : String = "127.0.0.1", status : Int32 = 200, &)
     seen = Seen.new
     server = HTTP::Server.new do |context|
@@ -292,6 +298,104 @@ describe "Client#with_options" do
       expect_raises(ArgumentError, /retry_on_timeout/) { client.with_options(retry_on_timeout: "yes") }
       expect_raises(ArgumentError, /retry_backoff_base/) { client.with_options(retry_backoff_base: -1) }
       expect_raises(ArgumentError, /retry_backoff_cap/) { client.with_options(retry_backoff_base: 2, retry_backoff_cap: 1) }
+    end
+  end
+
+  describe "bearer_token and user/password" do
+    basic = "Basic #{Base64.strict_encode("new-user:new-pass")}"
+    forms = {
+      "bearer_token"  => {->(c : Elasticsearch::API::Client) { c.with_options(bearer_token: "new-token") }, "Bearer new-token"},
+      "user/password" => {->(c : Elasticsearch::API::Client) { c.with_options(user: "new-user", password: "new-pass") }, basic},
+    }
+    parents = {
+      "api_key"              => {:api_key => "old"},
+      "api_key_id"           => {:api_key_id => "id", :api_key => "old"},
+      "bearer_token"         => {:bearer_token => "old"},
+      "token_provider"       => {:token_provider => WithOptionsSpec::StaticToken.new},
+      "user and password"    => {:user => "old", :password => "old"},
+      "Authorization header" => {:headers => {"authorization" => "Basic old"}},
+    }
+
+    forms.each do |form, (build, expected)|
+      parents.each do |kind, credentials|
+        it "#{form} replaces the parent's #{kind}, for namespaces too" do
+          WithOptionsSpec.with_server do |port, seen|
+            settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Elasticsearch::TokenProvider){
+              :host => "127.0.0.1", :port => port, :scheme => "http", :allow_insecure_auth => true,
+            }
+            credentials.each { |k, v| settings[k] = v }
+            client = Elasticsearch::API::Client.new(settings)
+            client.cat.health
+            before = seen.headers.last.get("Authorization")
+
+            child = build.call(client)
+            child.cat.health
+            child.indices.exists({:index => "x"})
+            seen.headers.last(2).each { |h| h.get("Authorization").should eq [expected] }
+
+            client.cat.health
+            seen.headers.last.get("Authorization").should eq before
+          end
+        end
+      end
+
+      it "#{form} replaces credentials in :url" do
+        WithOptionsSpec.with_server do |port, seen|
+          client = Elasticsearch::API::Client.new({:url => "http://old:old@127.0.0.1:#{port}", :allow_insecure_auth => true})
+          child = build.call(client)
+          child.cat.health
+          seen.headers.last.get("Authorization").should eq [expected]
+          child.inspect.should_not contain("old:old")
+        end
+      end
+
+      it "#{form} is refused over plain http unless :allow_insecure_auth is set" do
+        client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1})
+        expect_raises(ArgumentError, /allow_insecure_auth/) { build.call(client) }
+      end
+
+      it "#{form} keeps the parent's https scheme" do
+        client = Elasticsearch::API::Client.new({:url => "https://es.example"})
+        build.call(client).@config.base_url.should eq "https://es.example:9200"
+      end
+    end
+
+    it "replaces the credentials of a previous child" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1, :scheme => "https"})
+      child = client.with_options(user: "u", password: "p").with_options(bearer_token: "t")
+      child.@config.user.should be_nil
+      child.@config.authorization_header.should eq "Bearer t"
+      child.with_options(api_key: "k").@config.authorization_header.should eq "ApiKey k"
+    end
+
+    it "redacts the new credentials in inspect, to_s, pp and settings" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1, :scheme => "https"})
+      {client.with_options(bearer_token: "s3cret"), client.with_options(user: "u", password: "s3cret")}.each do |child|
+        output = String.build { |io| PrettyPrint.format(child, io, 80); io << child.inspect << child.to_s << child.settings << child.indices.inspect << child.config.inspect }
+        output.should_not contain("s3cret")
+        output.should_not contain(Base64.strict_encode("u:s3cret"))
+      end
+    end
+
+    it "raises for more than one kind of credential or half of user/password, without the values" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1, :scheme => "https"})
+      header = {"Authorization" => "Basic s3cret"}
+      calls = [
+        -> { client.with_options(api_key: "s3cret", bearer_token: "s3cret") },
+        -> { client.with_options(api_key: "s3cret", user: "u", password: "s3cret") },
+        -> { client.with_options(bearer_token: "s3cret", user: "u", password: "s3cret") },
+        -> { client.with_options(bearer_token: "s3cret", headers: header) },
+        -> { client.with_options(user: "u", password: "s3cret", headers: header) },
+        -> { client.with_options(user: "s3cret") },
+        -> { client.with_options(password: "s3cret") },
+        -> { client.with_options(bearer_token: "s3cret\n") },
+        -> { client.with_options(bearer_token: "") },
+        -> { client.with_options(user: "", password: "s3cret") },
+      ]
+      calls.each do |call|
+        error = expect_raises(ArgumentError) { call.call }
+        error.message.to_s.should_not contain("s3cret")
+      end
     end
   end
 end

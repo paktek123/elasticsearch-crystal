@@ -146,11 +146,13 @@ module Elasticsearch
         #     child.indices.create({:index => "test_index"})
         #
         # `request_timeout` (seconds or a `Time::Span`, rounded up to whole seconds) applies to
-        # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request. `api_key` is
-        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials, including
-        # `:token_provider`. Over
-        # plain `http`, `api_key` and an `Authorization` entry in `headers` are refused unless the
-        # client was built with `:allow_insecure_auth => true`.
+        # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request.
+        #
+        # `api_key` (`Authorization: ApiKey ...`), `bearer_token` (`Bearer ...`) or `user` with
+        # `password` (basic auth) replaces any client-level credentials, including
+        # `:token_provider`. Only one kind, or an `Authorization` entry in `headers`, can be given
+        # in a call. Over plain `http` all of them are refused unless the client was built with
+        # `:allow_insecure_auth => true`.
         #
         # `ignore` lists statuses that are not raised, for every request; an `:ignore` argument
         # on a call replaces it. `max_retries`, `retry_on_status`, `retry_on_timeout`,
@@ -158,7 +160,9 @@ module Elasticsearch
         # validated the same way. Options left out are inherited.
         def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil,
                          ignore : (Int32 | Array(Int32))? = nil, max_retries : (Int32 | String)? = nil, retry_on_status : Array(Int32)? = nil,
-                         retry_on_timeout : (Bool | String)? = nil, retry_backoff_base : (Number | String)? = nil, retry_backoff_cap : (Number | String)? = nil)
+                         retry_on_timeout : (Bool | String)? = nil, retry_backoff_base : (Number | String)? = nil, retry_backoff_cap : (Number | String)? = nil,
+                         bearer_token : String? = nil, user : String? = nil, password : String? = nil)
+          new_credentials = credential_settings(api_key, bearer_token, user, password)
           child_settings = Settings.new
           @settings.each { |k, v| child_settings[k] = v }
 
@@ -173,8 +177,8 @@ module Elasticsearch
             if authorization_header?(headers) && !@config.https? && !@config.allow_insecure_auth?
               raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
             end
-            if api_key && authorization_header?(headers)
-              raise ArgumentError.new("Pass either api_key or an Authorization header, not both")
+            if new_credentials && authorization_header?(headers)
+              raise ArgumentError.new("Pass either api_key, bearer_token, user and password, or an Authorization header, not both")
             end
             headers.each do |name, value|
               inherited.reject! { |k, _| k.downcase == name.downcase }
@@ -182,26 +186,8 @@ module Elasticsearch
             end
           end
 
-          if api_key
-            # api_key replaces every client-level credential, including an Authorization
-            # header inherited through :headers.
-            inherited.reject! { |k, _| k.downcase == "authorization" }
-            # Replaces any client-level credentials; the https/allow_insecure_auth
-            # policy is enforced when the child is built.
-            # Keep the parent's effective scheme: adding a credential must not silently switch to https.
-            child_settings[:scheme] = @config.scheme unless child_settings[:scheme]? || child_settings[:cloud_id]?
-            child_settings.delete(:api_key_id)
-            child_settings.delete(:bearer_token)
-            child_settings.delete(:token_provider)
-            child_settings.delete(:user)
-            child_settings.delete(:password)
-            # Credentials in :url would be read again when the child is built.
-            if url = child_settings[:url]?
-              uri = URI.parse(url.to_s)
-              uri.user = uri.password = nil
-              child_settings[:url] = uri.to_s
-            end
-            child_settings[:api_key] = api_key
+          if new_credentials
+            replace_credentials(child_settings, inherited, new_credentials)
           end
 
           # Never share the parent's headers Hash with the child.
@@ -240,6 +226,48 @@ module Elasticsearch
           # with `close` like any client. It never shares the parent's pool.
           @node_pool = nil
           reset_namespaces
+        end
+
+        # The settings for the credentials given to `with_options`, nil when there are none.
+        # Errors never include a value.
+        private def credential_settings(api_key : String?, bearer_token : String?, user : String?, password : String?) : Settings?
+          if user.nil? != password.nil?
+            raise ArgumentError.new("Pass both user and password, or neither")
+          end
+          if {api_key, bearer_token, user}.count { |value| !value.nil? } > 1
+            raise ArgumentError.new("Pass only one of api_key, bearer_token, or user and password")
+          end
+          # Checked here because the stdlib error would quote the offending character.
+          if {api_key, bearer_token}.any? { |value| value && value.each_char.any?(&.control?) }
+            raise ArgumentError.new("api_key and bearer_token must not contain control characters")
+          end
+
+          credentials = Settings.new
+          credentials[:api_key] = api_key if api_key
+          credentials[:bearer_token] = bearer_token if bearer_token
+          if user && password
+            raise ArgumentError.new("user must not be empty") if user.empty?
+            credentials[:user] = user
+            credentials[:password] = password
+          end
+          credentials unless credentials.empty?
+        end
+
+        # Removes every client-level credential from the child's settings and headers,
+        # then adds the new ones. The https/allow_insecure_auth policy is enforced when
+        # the child is built.
+        private def replace_credentials(settings : Settings, headers : Hash(String, String), credentials : Settings) : Nil
+          headers.reject! { |name, _| name.downcase == "authorization" }
+          # Keep the parent's effective scheme: adding a credential must not silently switch to https.
+          settings[:scheme] = @config.scheme unless settings[:scheme]? || settings[:cloud_id]?
+          {:api_key, :api_key_id, :bearer_token, :token_provider, :user, :password}.each { |key| settings.delete(key) }
+          # Credentials in :url would be read again when the child is built.
+          if url = settings[:url]?
+            uri = URI.parse(url.to_s)
+            uri.user = uri.password = nil
+            settings[:url] = uri.to_s
+          end
+          credentials.each { |key, value| settings[key] = value }
         end
 
         private def authorization_header?(headers : Hash(String, String)) : Bool

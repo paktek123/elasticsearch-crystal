@@ -1481,7 +1481,7 @@ end
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :token_provider => provider})
 ```
 
-A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)` replaces it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token. A sniff whose token cannot be had keeps the current nodes.
+A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)`, `with_options(bearer_token: ...)` and `with_options(user: ..., password: ...)` replace it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token. A sniff whose token cannot be had keeps the current nodes.
 
 ## Error handling
 
@@ -2136,7 +2136,15 @@ child.with_options(headers: {"X-Team" => "ops"}) # further children merge over t
 client.cat.health                                # unchanged: no extra headers or timeout
 ```
 
-`api_key: "..."` sends `Authorization: ApiKey ...` and replaces any client-level credentials. Over plain `http`, both `api_key:` and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`.
+A child can use other credentials, for example to act for one of several users:
+
+```
+client.with_options(api_key: "...")                    # Authorization: ApiKey ...
+client.with_options(bearer_token: "...")               # Authorization: Bearer ...
+client.with_options(user: "alice", password: "...")    # basic auth
+```
+
+Each replaces every client-level credential: `:api_key`, `:api_key_id`, `:bearer_token`, `:token_provider`, `:user`, `:password`, credentials in `:url` and an `Authorization` entry in `:headers`. Passing more than one kind (an `Authorization` entry in `headers:` included), or only one of `user:` and `password:`, raises `ArgumentError`. Over plain `http`, all of these and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`.
 
 A child can also ignore statuses and change the retry settings:
 
