@@ -65,6 +65,8 @@ module Elasticsearch
       # * `:retry_on_status` - `Array(Int32)` of 4xx/5xx statuses to retry (default
       #   429, 502, 503, 504)
       # * `:retry_on_timeout` - also retry after a timeout (default `false`)
+      # * `:retry_backoff_base`, `:retry_backoff_cap` - seconds (default 0); when both
+      #   are above 0, retry `n` waits a random `0..min(cap, base * 2 ** (n - 1))`
       # * `:sniff_on_start`, `:sniff_on_node_failure` - replace the nodes with those the
       #   cluster reports, before the first request / after a node failed (default `false`)
       # * `:sniff_interval` - seconds between background sniffs (default none)
@@ -128,6 +130,8 @@ module Elasticsearch
         getter max_retries : Int32
         getter retry_on_status : Array(Int32)
         getter? retry_on_timeout : Bool
+        getter retry_backoff_base : Float64
+        getter retry_backoff_cap : Float64
         getter? sniff_on_start : Bool
         getter? sniff_on_node_failure : Bool
         getter sniff_interval : Float64?
@@ -229,6 +233,11 @@ module Elasticsearch
           @max_retries = max_retries_from(effective[:max_retries]?)
           @retry_on_status = retry_on_status_from(effective[:retry_on_status]?)
           @retry_on_timeout = flag_from(effective, :retry_on_timeout)
+          @retry_backoff_base = retry_backoff_from(effective, :retry_backoff_base)
+          @retry_backoff_cap = retry_backoff_from(effective, :retry_backoff_cap)
+          if 0 < @retry_backoff_cap < @retry_backoff_base
+            raise ArgumentError.new(":retry_backoff_cap must not be below :retry_backoff_base")
+          end
           @sniff_on_start = flag_from(effective, :sniff_on_start)
           @sniff_on_node_failure = flag_from(effective, :sniff_on_node_failure)
           @sniff_interval = positive_from(effective, :sniff_interval)
@@ -268,6 +277,15 @@ module Elasticsearch
           if @scheme == "https" && !@verify
             Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
           end
+        end
+
+        # Time to wait before retry number `retry` (1 for the first): random, between
+        # 0 and `min(cap, base * 2 ** (retry - 1))` seconds ("full jitter"). Nil
+        # unless both `:retry_backoff_base` and `:retry_backoff_cap` are above 0.
+        def retry_delay(retry : Int32, random : Random? = nil) : Time::Span?
+          return unless @retry_backoff_base > 0 && @retry_backoff_cap > 0
+          limit = Math.min(@retry_backoff_cap, @retry_backoff_base * 2.0 ** (retry - 1))
+          (random ? random.rand(0.0..limit) : rand(0.0..limit)).seconds
         end
 
         def https? : Bool
@@ -475,6 +493,17 @@ module Elasticsearch
           seconds = value.to_s.to_f?
           unless seconds && seconds.finite? && seconds >= 0
             raise ArgumentError.new("#{key.inspect} must be a number of seconds, 0 or more")
+          end
+          seconds
+        end
+
+        # Unlike `backoff_from`, `false` is rejected rather than taken as unset.
+        private def retry_backoff_from(settings : Settings, key : Symbol) : Float64
+          value = settings[key]?
+          return 0.0 if value.nil?
+          seconds = value.to_s.to_f?
+          unless seconds && seconds.finite? && seconds >= 0
+            raise ArgumentError.new("#{key.inspect} must be a number of seconds, 0 or more, got #{value.inspect}")
           end
           seconds
         end

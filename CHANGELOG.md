@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `indices.stats` accepts `:metric` (a String, comma-separated String or Array) and sends it in the path; it raised `ArgumentError` before (Elasticsearch 8.19 and 9.x). ([#423](https://github.com/paktek123/elasticsearch-crystal/issues/423))
 
 ### Added
+- `:retry_backoff_base` and `:retry_backoff_cap` settings: an optional random, exponentially growing delay between retries, off by default (Elasticsearch 7.x, 8.x and 9.x). ([#349](https://github.com/paktek123/elasticsearch-crystal/issues/349))
 - `Elasticsearch::Helpers::ESQL.to_records_as` and `esql.query_records_as` map ES|QL rows to `JSON::Serializable` types (Elasticsearch 8.11+ and 9.x). ([#392](https://github.com/paktek123/elasticsearch-crystal/issues/392))
 - Vector store helper: `SparseVectorStrategy` (ELSER, Elasticsearch 8.15+) and the `ElasticsearchEmbeddings` embedding service, both using a model deployed in the cluster (needs a machine learning license), and a `VectorStrategy#before_index_creation` hook. (#325)
 - `Elasticsearch::Helpers::ESQL.async_query` runs an async ES|QL query to completion: it polls until the query finishes, with an optional overall `timeout`, and deletes the stored query (Elasticsearch 8.13+). ([#391](https://github.com/paktek123/elasticsearch-crystal/issues/391))
