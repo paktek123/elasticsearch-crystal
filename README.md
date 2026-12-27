@@ -2005,12 +2005,16 @@ client = Elasticsearch::API::Client.new({
 When a reverse proxy publishes the cluster under a path, include it in `:url`:
 
 ```crystal
-client = Elasticsearch::API::Client.new({:url => "https://proxy.example.com/es"})
+client = Elasticsearch::API::Client.new({:url => "https://proxy.example.com:443/es"})
 client.search # sent to /es/_search
 ```
 
 - The path is put before every request path, streaming requests included; leading and trailing slashes do not matter. `RequestEvent#path` includes it.
 - Percent-encode special characters. A query or fragment in `:url` raises `ArgumentError`.
+- Give the port even when it is 443: without one the client uses 9200.
+- Percent-encode `@` and `/` in a password (`%40`, `%2F`), and `@` in the path.
+- A request path with a `.` or `..` segment, percent-encoded or not, raises `ArgumentError`.
+- It cannot be combined with `:cloud_id`.
 - It cannot be combined with [sniffing](#sniffing), as the addresses nodes publish carry no path, and `:hosts` entries cannot have one.
 
 ### HTTP proxy

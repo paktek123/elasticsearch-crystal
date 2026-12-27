@@ -53,8 +53,9 @@ module Elasticsearch
       # Supported settings:
       #
       # * `:url`      - full URL, e.g. `https://user:pass@host:9200`. A path, as in
-      #   `https://host/es`, is put before every request path; a query or fragment
-      #   is rejected, and a path cannot be combined with sniffing
+      #   `https://host:443/es`, is put before every request path; a query or fragment
+      #   is rejected, a path cannot be combined with sniffing or `:cloud_id`, and
+      #   request paths with a `.` or `..` segment are then refused
       # * `:scheme`   - `"http"` (default) or `"https"`
       # * `:host`     - defaults to `"localhost"`
       # * `:port`     - defaults to `9200`
@@ -198,6 +199,9 @@ module Elasticsearch
               raw_user, sep, raw_pass = info.partition(':')
               url_user = URI.decode(raw_user)
               url_password = URI.decode(raw_pass) unless sep.empty?
+              if !path_prefix.empty? && raw_pass.includes?('@')
+                raise ArgumentError.new(":url password must be percent-encoded when the URL has a path")
+              end
             end
           end
 
@@ -257,6 +261,9 @@ module Elasticsearch
           @serverless = serverless_from(effective[:server_mode]?)
           if (@sniff_on_start || @sniff_on_node_failure || @sniff_interval) && (@serverless || effective.has_key?(:cloud_id))
             raise ArgumentError.new("Sniffing cannot be used with `:cloud_id` or `:server_mode => :serverless`")
+          end
+          if !@path_prefix.empty? && effective.has_key?(:cloud_id)
+            raise ArgumentError.new("A path in `:url` cannot be used with `:cloud_id`")
           end
           if !@path_prefix.empty? && (@sniff_on_start || @sniff_on_node_failure || @sniff_interval)
             raise ArgumentError.new("Sniffing cannot be used with a path in `:url`, as published node addresses carry none")
@@ -470,6 +477,10 @@ module Elasticsearch
           path = uri.path.strip('/')
           if path.each_char.any? { |char| char.whitespace? || char.control? }
             raise ArgumentError.new(":url path must be percent-encoded")
+          end
+          # An unencoded "@" or "/" in the password leaves an "@" in the path or host
+          if path.includes?('@') || (!path.empty? && uri.host.to_s.includes?('@'))
+            raise ArgumentError.new(":url must percent-encode \"@\" and \"/\" in the password, and \"@\" in the path")
           end
           path.empty? ? "" : "/#{path}"
         end

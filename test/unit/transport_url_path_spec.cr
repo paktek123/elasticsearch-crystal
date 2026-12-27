@@ -112,6 +112,53 @@ describe "Elasticsearch::API::Client with a path in :url" do
     end
   end
 
+  it "rejects an unencoded @ or / in the password of a URL with a path" do
+    {"http://user:p@secret@example.com:9200/es",
+     "http://user:12/secret@example.com:9200",
+     "http://user:12/secret@example.com:9200/es",
+     "http://user:/secret@example.com:9200/es"}.each do |url|
+      error = expect_raises(ArgumentError) do
+        Elasticsearch::API::Client.new({:url => url, :allow_insecure_auth => true})
+      end
+      error.message.to_s.should_not contain("secret")
+      error.message.to_s.should_not contain("example.com")
+
+      error = expect_raises(ArgumentError) { Elasticsearch::API::Client.new({:hosts => [url]}) }
+      error.message.to_s.should_not contain("secret")
+    end
+  end
+
+  it "accepts a percent-encoded @ and / in the password and @ in the path" do
+    client = Elasticsearch::API::Client.new({:url => "https://user:a%40b%2Fc@example.com:443/es%40x"})
+    client.config.path_prefix.should eq("/es%40x")
+  end
+
+  it "rejects a path together with :cloud_id" do
+    cloud_id = "name:#{Base64.strict_encode("example.com$abc$def")}"
+    expect_raises(ArgumentError, ":cloud_id") do
+      Elasticsearch::API::Client.new({:url => "https://x.example.com/es", :cloud_id => cloud_id, :api_key => "key"})
+    end
+  end
+
+  it "refuses request paths with a . or .. segment" do
+    UrlPathSpec.with_server do |port, targets|
+      client = Elasticsearch::API::Client.new({:url => "http://127.0.0.1:#{port}/es"})
+      {".", "..", "../_search", "a/../b", "a/./b", "/a/..", "%2e%2e/x", "a/%2E/b",
+       ".%2e/x", "a%2F..%2Fb", "a%5C..", "a\\..\\b"}.each do |path|
+        expect_raises(ArgumentError, "segment") { client.perform_request("GET", path) }
+        expect_raises(ArgumentError, "segment") do
+          client.perform_request("GET", path) { |response| response.body_io.gets_to_end }
+        end
+      end
+      targets.should be_empty
+
+      client.perform_request("GET", ".kibana/_doc/a..b")
+      client.perform_request("GET", "_search", {"q" => ".."})
+      targets.should eq(["/es/.kibana/_doc/a..b", "/es/_search?q=.."])
+      client.close
+    end
+  end
+
   it "still rejects :hosts entries with a path" do
     expect_raises(ArgumentError, ":hosts entry 0") do
       Elasticsearch::API::Client.new({:hosts => ["http://localhost:9200/es"]})
