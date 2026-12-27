@@ -238,7 +238,7 @@ module Elasticsearch
                    elsif cloud_id = effective[:cloud_id]?
                      [Elasticsearch::API::Auth.parse_cloud_id(cloud_id.to_s)]
                    else
-                     [{effective[:host].to_s, port_from(effective[:port]?) || 9200}]
+                     [{host_from(effective[:host]), port_from(effective[:port]?) || 9200}]
                    end
           @host, @port = @nodes.first
           @path_prefix = path_prefix
@@ -298,6 +298,8 @@ module Elasticsearch
           if @scheme == "https" && !@verify
             Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
           end
+
+          effective[:headers]?.as?(Hash(String, String)).try { |headers| check_authorization_scheme(headers) }
         end
 
         # Time to wait before retry number `retry` (1 for the first): random, between
@@ -316,6 +318,15 @@ module Elasticsearch
         # Opt-in flag for credentials over plain http (see Auth.insecure_allowed?).
         def allow_insecure_auth? : Bool
           Elasticsearch::API::Auth.insecure_allowed?(@effective)
+        end
+
+        # Raises `ArgumentError` for an `Authorization` entry over plain http, as for the
+        # other auth settings, unless `:allow_insecure_auth` is set.
+        def check_authorization_scheme(headers : Hash(String, String)) : Nil
+          return if https? || allow_insecure_auth?
+          if headers.any? { |name, _| name.downcase == "authorization" }
+            raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
+          end
         end
 
         # Base URL without credentials, e.g. `https://localhost:9200`
@@ -585,6 +596,15 @@ module Elasticsearch
             raise ArgumentError.new("#{key.inspect} must be a number of seconds, more than 0")
           end
           seconds
+        end
+
+        # A host name or address only; user and password have their own settings.
+        private def host_from(value) : String
+          host = value.to_s
+          if host.includes?('@')
+            raise ArgumentError.new("The host must not contain \"@\"; percent-encode it in the password of :url, or use :user and :password")
+          end
+          host
         end
 
         private def port_from(value) : Int32?

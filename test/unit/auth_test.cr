@@ -86,6 +86,15 @@ describe Elasticsearch::API::Auth do
       client.inspect.should contain("Authorization")
     end
 
+    it "prints :url, :proxy and :hosts from the host on" do
+      {"https://user:fa@ke@es.local:9200", "https://user:12/ke@es.local:9200", "https://user:fa%40ke@es.local:9200"}.each do |url|
+        Elasticsearch::API::Auth.redact({:url => url})[:url].should eq "https://[REDACTED]@es.local:9200"
+        Elasticsearch::API::Auth.redact({:proxy => url})[:proxy].should eq "https://[REDACTED]@es.local:9200"
+        Elasticsearch::API::Auth.redact({:hosts => [url, "https://b:9200"]})[:hosts].should eq %(["https://[REDACTED]@es.local:9200", "https://b:9200"])
+      end
+      Elasticsearch::API::Auth.redact({:url => "https://es.local:9200"})[:url].should eq "https://es.local:9200"
+    end
+
     it "is enforced when constructing a client" do
       expect_raises(ArgumentError) do
         Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :api_key => "k", :bearer_token => "t"} of Symbol => String | Int32)
@@ -108,6 +117,13 @@ describe Elasticsearch::API::Auth do
 
     it "rejects input without a colon" do
       expect_raises(ArgumentError, /expected "name:base64_data"/) { Elasticsearch::API::Auth.parse_cloud_id("nocolon") }
+    end
+
+    it "describes what is wrong with an invalid value" do
+      {"fakename", "fakename:!!!", "fakename:YmFy", "fakename:" + Base64.strict_encode("host:99999$es")}.each do |value|
+        error = expect_raises(ArgumentError, /Invalid :cloud_id/) { Elasticsearch::API::Auth.parse_cloud_id(value) }
+        error.message.to_s.should_not contain("fakename")
+      end
     end
 
     it "rejects invalid base64" do
