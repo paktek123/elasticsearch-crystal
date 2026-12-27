@@ -58,6 +58,8 @@ module Elasticsearch
       end
 
       private def __index_response(arguments) : Common::Response
+        Utils.__check_path_arguments(arguments, :index)
+        Utils.__check_path_arguments(arguments, :id) if arguments[:id]?
         if !arguments.has_key?(:index) || !arguments[:body]?
           raise ArgumentError.new("Required argument 'index' or 'body' missing")
         end

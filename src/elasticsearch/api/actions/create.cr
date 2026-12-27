@@ -22,6 +22,8 @@ module Elasticsearch
       # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-create
       #
       def create(arguments = {} of Symbol => String)
+        Utils.__check_path_arguments(arguments, :index)
+        Utils.__check_path_arguments(arguments, :id) if arguments[:id]?
         if !arguments[:index]? || !arguments[:body]?
           raise ArgumentError.new("Required argument 'index' or 'body' missing")
         end

@@ -18,6 +18,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-aliases/
         #
         def delete_alias(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :index, :name)
           arguments = arguments.dup
 
           if !arguments.has_key?(:index) || !arguments.has_key?(:name)

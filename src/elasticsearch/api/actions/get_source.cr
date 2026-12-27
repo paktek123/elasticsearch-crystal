@@ -28,6 +28,7 @@ module Elasticsearch
       # @since 0.90.1
       #
       def get_source(arguments = {} of Symbol => String)
+        Utils.__check_path_arguments(arguments, :id, :index)
         if !arguments.has_key?(:id) || !arguments.has_key?(:index) || !arguments.has_key?(:id)
           raise ArgumentError.new("Required argument 'id' or 'index' or 'id' missing")
         end

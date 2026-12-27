@@ -58,6 +58,7 @@ module Elasticsearch
       # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/docs-termvectors.html
       #
       def termvectors(arguments = {} of Symbol => String)
+        Utils.__check_path_arguments(arguments, :index)
         arguments = arguments.dup
         if !arguments.has_key?(:index)
           raise ArgumentError.new("Required argument 'index' missing")

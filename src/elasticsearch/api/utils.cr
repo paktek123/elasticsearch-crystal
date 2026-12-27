@@ -12,9 +12,14 @@ module Elasticsearch
       #     __escape('foo/bar') # => 'foo%2Fbar'
       #     __escape('bar^bam') # => 'bar%5Ebam'
       #
+      # Raises ArgumentError for `.` and `..`, which are not valid names or ids.
+      #
       # @api private
       def __escape(string)
         return string if string == '*'
+        if string.to_s == "." || string.to_s == ".."
+          raise ArgumentError.new("Invalid value: '.' and '..' are not allowed")
+        end
         URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
@@ -145,6 +150,23 @@ module Elasticsearch
           raise ArgumentError.new("Invalid id: '.' and '..' are not allowed")
         end
         URI.encode_www_form(string.to_s, space_to_plus: false)
+      end
+
+      # Raises ArgumentError when one of the named arguments is given but is nil, blank,
+      # an empty Array or an Array with a blank name. Arguments that are left out are not checked.
+      #
+      # @api private
+      def __check_path_arguments(arguments, *names : Symbol) : Nil
+        names.each do |name|
+          next unless arguments.has_key?(name)
+          value = arguments[name]
+          blank = if value.is_a?(Array)
+                    value.empty? || value.any?(&.to_s.split(',').all?(&.blank?))
+                  else
+                    value.to_s.split(',').all?(&.blank?)
+                  end
+          raise ArgumentError.new("Argument '#{name}' must not be nil or blank") if blank
+        end
       end
 
       # Path of a document API: `<index>/<endpoint>[/<id>]`, each segment escaped.

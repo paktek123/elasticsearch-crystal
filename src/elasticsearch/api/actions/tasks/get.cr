@@ -12,6 +12,7 @@ module Elasticsearch
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/tasks.html
         #
         def get(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :task_id)
           valid_params = [:wait_for_completion, :timeout, :follow_relocations]
 
           arguments = arguments.clone
