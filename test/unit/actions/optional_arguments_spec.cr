@@ -49,6 +49,15 @@ describe "Optional arguments (fake transport)" do
     last.call.should eq({"GET", "_cat/snapshots/backups", nil})
   end
 
+  it "cat.snapshots sends the same request when a hash is reused" do
+    args = {:repository => "backups", :h => "id"}
+    2.times do
+      client.cat.snapshots(args)
+      last.call.should eq({"GET", "_cat/snapshots/backups", nil})
+    end
+    args.should eq({:repository => "backups", :h => "id"})
+  end
+
   it "scroll takes the ID from a Hash or String :body" do
     client.scroll({:body => {"scroll_id" => "abc"}})
     last.call.should eq({"POST", "_search/scroll", %({"scroll_id":"abc"})})

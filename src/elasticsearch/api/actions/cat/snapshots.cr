@@ -36,6 +36,7 @@ module Elasticsearch
             :time,
           ]
 
+          arguments = arguments.dup
           repository = arguments.delete(:repository) || ""
 
           method = "GET"
