@@ -51,7 +51,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | synonyms | 7 | 0 | 0 | 0 | 0 |
 | tasks | 3 | 0 | 0 | 0 | 0 |
 | text_structure | 4 | 0 | 0 | 0 | 0 |
-| transform | 0 | 13 | 13 | 0 | 0 |
+| transform | 5 | 8 | 8 | 0 | 0 |
 | watcher | 8 | 5 | 5 | 0 | 0 |
 | xpack | 2 | 0 | 0 | 0 | 0 |
 
@@ -258,9 +258,9 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## transform
 
-### Missing from client (13)
+### Missing from client (8)
 
-`delete_transform`, `get_node_stats`, `get_transform`, `get_transform_stats`, `preview_transform`, `put_transform`, `reset_transform`, `schedule_now_transform`, `set_upgrade_mode`, `start_transform`, `stop_transform`, `update_transform`, `upgrade_transforms`
+`get_node_stats`, `get_transform_stats`, `reset_transform`, `schedule_now_transform`, `set_upgrade_mode`, `start_transform`, `stop_transform`, `upgrade_transforms`
 
 ## watcher
 
