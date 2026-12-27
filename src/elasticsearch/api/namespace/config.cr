@@ -238,7 +238,7 @@ module Elasticsearch
                    elsif cloud_id = effective[:cloud_id]?
                      [Elasticsearch::API::Auth.parse_cloud_id(cloud_id.to_s)]
                    else
-                     [{effective[:host].to_s, port_from(effective[:port]?) || 9200}]
+                     [{host_from(effective[:host]), port_from(effective[:port]?) || 9200}]
                    end
           @host, @port = @nodes.first
           @path_prefix = path_prefix
@@ -596,6 +596,15 @@ module Elasticsearch
             raise ArgumentError.new("#{key.inspect} must be a number of seconds, more than 0")
           end
           seconds
+        end
+
+        # A host name or address only; user and password have their own settings.
+        private def host_from(value) : String
+          host = value.to_s
+          if host.includes?('@')
+            raise ArgumentError.new("The host must not contain \"@\"; percent-encode it in the password of :url, or use :user and :password")
+          end
+          host
         end
 
         private def port_from(value) : Int32?
