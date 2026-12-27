@@ -246,7 +246,7 @@ module Elasticsearch
 
       # `FUSE [method] [SCORE BY column] [GROUP BY column] [KEY BY column, ...] [WITH {...}]`
       # merges the rows of `fork` branches and scores them again (9.2+ preview, 9.5+ GA).
-      # *method* is `rrf` (the server default) or `linear`. The source needs
+      # Needs a paid or trial license. *method* is `rrf` (the server default) or `linear`. The source needs
       # `metadata: ["_id", "_index", "_score"]` unless other columns are given.
       def fuse(method : String | Symbol | Nil = nil, *, score_by : Name? = nil, group_by : Name? = nil,
                key_by : Name | Enumerable | Nil = nil, with options : Hash | NamedTuple | Nil = nil) : Query

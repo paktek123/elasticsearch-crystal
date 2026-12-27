@@ -97,9 +97,13 @@ describe "ES|QL query builder" do
             esql.branch.where(functions.match("title", "crystal")).sort("_score DESC").limit(10),
             esql.branch.where(functions.match("body", "crystal")).sort("_score DESC").limit(10))
           .fuse(:rrf, with: {rank_constant: 20}).sort("_score DESC").keep("title").limit(5)
-        response = client.esql.query({:query => query}).as(JSON::Any)
-
-        response["values"].as_a.map { |row| row[0].as_s }.sort.should eq ["crystal", "ruby"]
+        # FUSE needs a paid or trial license; CI runs on a basic one.
+        begin
+          response = client.esql.query({:query => query}).as(JSON::Any)
+          response["values"].as_a.map { |row| row[0].as_s }.sort.should eq ["crystal", "ruby"]
+        rescue ex : Elasticsearch::ApiError
+          ex.message.to_s.downcase.should contain("license")
+        end
         client.indices.delete({:index => "esql_fork_test"})
       end
     else

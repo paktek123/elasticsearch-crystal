@@ -1591,7 +1591,7 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`), and `fork`, `fuse`, `rerank`, `completion` and `mmr` (below). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
+Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`), and `fork`, `fuse`, `rerank`, `completion` and `mmr` (below). `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
@@ -1606,7 +1606,7 @@ Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an e
 
 #### Hybrid search and AI commands
 
-`ESQL.branch` starts a branch of processing commands for `fork`, and `fuse` merges the branches' rows and scores them again:
+`ESQL.branch` starts a branch of processing commands for `fork`, and `fuse` merges the branches' rows and scores them again. `FUSE` needs a paid or trial license; on a basic license the query raises `Elasticsearch::ApiError`:
 
 ```crystal
 esql = Elasticsearch::ESQL
