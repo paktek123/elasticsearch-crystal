@@ -151,7 +151,14 @@ module Elasticsearch
         # `:token_provider`. Over
         # plain `http`, `api_key` and an `Authorization` entry in `headers` are refused unless the
         # client was built with `:allow_insecure_auth => true`.
-        def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil)
+        #
+        # `ignore` lists statuses that are not raised, for every request; an `:ignore` argument
+        # on a call replaces it. `max_retries`, `retry_on_status`, `retry_on_timeout`,
+        # `retry_backoff_base` and `retry_backoff_cap` are the client settings of the same names,
+        # validated the same way. Options left out are inherited.
+        def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil,
+                         ignore : (Int32 | Array(Int32))? = nil, max_retries : (Int32 | String)? = nil, retry_on_status : Array(Int32)? = nil,
+                         retry_on_timeout : (Bool | String)? = nil, retry_backoff_base : (Number | String)? = nil, retry_backoff_cap : (Number | String)? = nil)
           child_settings = Settings.new
           @settings.each { |k, v| child_settings[k] = v }
 
@@ -205,6 +212,20 @@ module Elasticsearch
           when Number     then child_settings[:request_timeout] = Math.max(1, request_timeout.ceil.to_i)
           end
           child_settings[:opaque_id] = opaque_id if opaque_id
+
+          # `0` and `false` are values that override the parent's, only nil is left out
+          child_settings[:max_retries] = max_retries unless max_retries.nil?
+          child_settings[:retry_on_status] = retry_on_status.dup if retry_on_status
+          child_settings[:retry_on_timeout] = retry_on_timeout unless retry_on_timeout.nil?
+          {retry_backoff_base: retry_backoff_base, retry_backoff_cap: retry_backoff_cap}.each do |key, value|
+            case value
+            when String then child_settings[key] = value
+            when Number then child_settings[key] = value.to_f64
+            end
+          end
+
+          # Kept in the settings so that namespace clients, built from them, get it too
+          child_settings[:default_ignore] = parse_ignore(ignore) unless ignore.nil?
 
           child = self.dup
           child.apply_child_settings(child_settings)
@@ -578,7 +599,8 @@ module Elasticsearch
         # Builds what both forms of `perform_request` send.
         private def prepare_request(method, path, params, body, headers : Hash(String, String)?, opaque_id : String?, ndjson : Bool)
           query_params = {} of String => String | Array(String)
-          ignore = [] of Int32
+          # set by `with_options(ignore:)`; an `:ignore` argument below replaces it
+          ignore = @settings[:default_ignore]?.as?(Array(Int32)) || [] of Int32
           request_timeout = nil.as(Float64?)
           params.each do |k, v|
             # :request_timeout is a client side option, never a query parameter
