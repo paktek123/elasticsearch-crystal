@@ -1,7 +1,8 @@
 require "json"
+require "./esql/functions"
 
 module Elasticsearch
-  # Builds ES|QL queries in code (commands only; write functions as expression strings).
+  # Builds ES|QL queries in code (for functions, see `ESQL::Functions`).
   #
   # ```
   # query = Elasticsearch::ESQL.from("employees").where("salary > ?").sort("emp_no DESC").limit(3)
@@ -12,7 +13,7 @@ module Elasticsearch
   # `row`, `dissect`, `grok` and `user_agent` options are quoted. **Expression strings**
   # (`where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`,
   # `registered_domain` and `user_agent`) are inserted as they are: never interpolate user
-  # input into them, use `?` placeholders and the request's `params` instead.
+  # input into them, use `?` placeholders and the request's `params`, or `ESQL::Functions`, instead.
   #
   # Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an
   # expression. To group by a column the user chose, pass `by: ESQL.identifier(name)`.

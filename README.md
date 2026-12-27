@@ -332,6 +332,37 @@ client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
 ```
 
+### Anomaly detection jobs
+
+Anomaly detection needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+client.ml.put_job({:job_id => "requests", :body => {
+  "analysis_config"  => {"bucket_span" => "15m", "detectors" => [{"function" => "count"}]},
+  "data_description" => {"time_field" => "timestamp"},
+}})
+client.ml.open_job({:job_id => "requests"})
+# deprecated in favour of datafeeds; documents are sent as NDJSON
+client.ml.post_data({:job_id => "requests", :body => [{"timestamp" => 1_700_000_000_000_i64}]})
+client.ml.close_job({:job_id => "requests"})
+```
+
+Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`.
+
+### Data frame analytics
+
+Data frame analytics needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+job = {"source" => {"index" => "requests"}, "dest" => {"index" => "requests-outliers"},
+       "analysis" => {"outlier_detection" => {} of String => String}}
+client.ml.explain_data_frame_analytics({:body => job})
+client.ml.put_data_frame_analytics({:id => "outliers", :body => job})
+client.ml.start_data_frame_analytics({:id => "outliers"})
+```
+
+Also: `ml.preview_data_frame_analytics`, `stop_data_frame_analytics` and `evaluate_data_frame`.
+
 ### ML calendars, filters and maintenance
 
 These need a trial or paid (platinum or higher) license.
@@ -1587,6 +1618,31 @@ Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["nam
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
 
+#### Functions
+
+`Elasticsearch::ESQL::Functions` returns common functions as expression strings, with field names backticked when needed and values quoted and escaped, so user input can be passed as a value:
+
+```crystal
+F = Elasticsearch::ESQL::Functions
+
+Elasticsearch::ESQL.from("books")
+  .where(F.match("title", user_input, {fuzziness: "AUTO"}))
+  .stats(total: F.count, price: F.avg("price"), by: Elasticsearch::ESQL.identifier("author"))
+```
+
+| Methods | Elasticsearch |
+| --- | --- |
+| `count`, `count_distinct`, `sum`, `avg`, `min`, `max`, `median`, `percentile` | 8.11+ |
+| `values` | 8.14+ (preview before 9.4) |
+| `match`, `qstr` | 8.17+ or 9.0+ (preview before 9.1) |
+| `kql` | 8.18+ or 9.0+ (preview before 9.1) |
+| `match_phrase` | 8.19+ or 9.1+ |
+| `multi_match` | 9.1 to 9.3 only (preview, removed in 9.4) |
+| `knn` | 9.2+ (preview before 9.4) |
+| `score` | 9.3+ (preview) |
+
+Options are a Hash or NamedTuple (`match` 8.18+, `qstr` 8.19+, `kql` 9.3+). `qstr` and `kql` take a query in their own syntax: quoting keeps it inside the string, but its operators still apply, so prefer `match` for user input. `score` inserts its expression as it is. There is no `term`: no released Elasticsearch has `TERM`.
+
 ### Views and running queries
 
 Views need Elasticsearch 9.4+:
@@ -1788,6 +1844,28 @@ client = Elasticsearch::API::Client.new({
 - When every node is dead, the one due back soonest is used.
 - A failed request is retried on the next node, see [Retries](#retries).
 - Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
+
+## Sniffing
+
+The client can ask the cluster for its nodes (`GET /_nodes/_all/http`) and use those instead of the configured ones. It is off by default.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts                      => ["http://es1:9200"], # seed nodes; :host/:port works too
+  :sniff_on_start             => true, # before the first request, which waits for it
+  :sniff_on_node_failure      => true, # in the background after a connection error or timeout
+  :sniff_interval             => 60,   # seconds, in the background (default: off)
+  :sniff_timeout              => 1,    # seconds per node asked (default 1)
+  :min_delay_between_sniffing => 10,   # seconds (default 10)
+})
+```
+
+- **Leave sniffing off behind proxies or load balancers:** the addresses the nodes publish are usually not reachable from the client. With `:cloud_id` or `:server_mode => :serverless` it raises `ArgumentError`.
+- **Your credentials are sent to every address the cluster publishes**, so only sniff a cluster you trust. Over plain `http` they travel in cleartext to each of them.
+- Sniffed nodes use the same scheme, credentials, headers and TLS settings as the configured ones. A node publishing `hostname/ip:port` is reached by its hostname, so certificates are verified against it. Dedicated master nodes are skipped.
+- The user needs the `monitor` cluster privilege. A failed or empty sniff keeps the current nodes; a failure also logs a warning. When no current node answers, the configured (seed) nodes are asked, and a seed that answers stays in use alongside the reported nodes. With `:proxy`, sniffs and sniffed nodes go through it.
+- The client, each namespace (`client.indices`, ...) and each `with_options` child sniffs for itself, starting with its first request. `close` stops the interval fiber; close `with_options` children too when `:sniff_interval` is set.
+- Fractions of a second are given as a String, such as `"0.5"`.
 
 ## Retries
 
