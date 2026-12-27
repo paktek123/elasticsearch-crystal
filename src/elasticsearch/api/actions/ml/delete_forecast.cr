@@ -12,7 +12,7 @@ module Elasticsearch
         #
         def delete_forecast(arguments = {} of Symbol => String)
           job_id = Utils.__path_segment(arguments[:job_id]?, "job_id")
-          forecast_id = arguments[:forecast_id]?.try { |id| Utils.__name_list(id, "forecast_id") } || ""
+          forecast_id = arguments.has_key?(:forecast_id) ? Utils.__name_list(arguments[:forecast_id]?, "forecast_id") : ""
           valid_params = [:allow_no_forecasts, :timeout, :job_id, :forecast_id]
           method = "DELETE"
           path = Utils.__pathify "_ml/anomaly_detectors", job_id, "_forecast", forecast_id

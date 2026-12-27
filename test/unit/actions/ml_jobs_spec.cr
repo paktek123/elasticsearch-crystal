@@ -155,6 +155,7 @@ describe "ML anomaly detection job request construction (fake transport)" do
     expect_raises(ArgumentError) { client.ml.forecast }
     expect_raises(ArgumentError) { client.ml.delete_forecast }
     expect_raises(ArgumentError) { client.ml.delete_forecast({:job_id => "j1", :forecast_id => ""}) }
+    expect_raises(ArgumentError) { client.ml.delete_forecast({:job_id => "j1", :forecast_id => nil}) }
     expect_raises(ArgumentError) { client.ml.estimate_model_memory }
     client.recorder.requests.should be_empty
   end
