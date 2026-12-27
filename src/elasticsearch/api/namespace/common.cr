@@ -4,6 +4,7 @@ require "json"
 require "../../errors"
 require "../../instrumentation"
 require "../../transport/node_pool"
+require "../../transport/sniffer"
 require "../../transport/stream_body"
 require "../auth"
 require "../version"
@@ -107,6 +108,7 @@ module Elasticsearch
       class Client
         @product_verified = false
         @pool_lock = Mutex.new
+        @node_pool : Elasticsearch::Transport::NodePool?
         @settings : Settings
         @config : Config
 
@@ -241,23 +243,47 @@ module Elasticsearch
         # `:pool_size`, `:connect_timeout` and `:request_timeout` settings. Built under
         # a lock so that parallel first requests all get the same pools.
         def node_pool : Elasticsearch::Transport::NodePool
-          @pool_lock.synchronize do
+          sniffer = nil
+          nodes = @pool_lock.synchronize do
             @node_pool ||= begin
               # hosts, ports and TLS come from `config`, so Cloud ID and https clients
               # connect (and send their credentials) exactly as the unpooled transport did.
-              pools = config.nodes.map do |(host, port)|
-                Elasticsearch::Transport::Pool.new(
-                  host,
-                  port,
-                  (@settings[:pool_size]? || 10).to_s.to_i,
-                  seconds(@settings[:connect_timeout]?),
-                  seconds(@settings[:request_timeout]?),
-                  config.tls_context,
-                  config.proxy)
-              end
-              Elasticsearch::Transport::NodePool.new(pools, config.dead_node_backoff_factor, config.max_dead_node_backoff)
+              pools = config.nodes.map { |(host, port)| build_pool(host, port) }
+              built = Elasticsearch::Transport::NodePool.new(pools, config.dead_node_backoff_factor, config.max_dead_node_backoff)
+              sniffer = build_sniffer(built)
+              built
             end
           end
+          # Outside the lock: a sniff on start must not block `close` or other fibers
+          sniffer.try &.start
+          nodes
+        end
+
+        private def build_pool(host : String, port : Int32) : Elasticsearch::Transport::Pool
+          Elasticsearch::Transport::Pool.new(
+            host,
+            port,
+            (@settings[:pool_size]? || 10).to_s.to_i,
+            seconds(@settings[:connect_timeout]?),
+            seconds(@settings[:request_timeout]?),
+            config.tls_context,
+            config.proxy)
+        end
+
+        # Nil unless one of the sniffing settings is on.
+        private def build_sniffer(nodes : Elasticsearch::Transport::NodePool) : Elasticsearch::Transport::Sniffer?
+          return unless config.sniff_on_start? || config.sniff_on_node_failure? || config.sniff_interval
+          base = build_headers(has_body: false)
+          # Called for each sniff request, so that a token is never reused once expired
+          headers = -> do
+            request_headers = base.dup
+            apply_authorization(request_headers)
+            request_headers
+          end
+          Elasticsearch::Transport::Sniffer.new(
+            nodes, config.nodes, headers, ->(host : String, port : Int32) { build_pool(host, port) },
+            config.sniff_timeout, config.min_delay_between_sniffing, config.sniff_on_start?,
+            config.sniff_on_node_failure?, config.sniff_interval)
         end
 
         private def seconds(value) : Float64?
@@ -280,7 +306,7 @@ module Elasticsearch
           serverless = config.serverless?
           compat_version = @settings[:compatibility_version]? unless serverless
           if serverless
-            result["elastic-api-version"] = ::SERVERLESS_API_VERSION
+            result["elastic-api-version"] = Elasticsearch::API::SERVERLESS_API_VERSION
             result["Accept"] = "application/json"
           end
           if compat_version
@@ -290,9 +316,9 @@ module Elasticsearch
           else
             result["Content-Type"] = ndjson ? "application/x-ndjson" : "application/json"
           end
-          result["User-Agent"] = "elasticsearch-crystal/#{::VERSION} (Crystal #{Crystal::VERSION})"
+          result["User-Agent"] = "elasticsearch-crystal/#{Elasticsearch::API::VERSION} (Crystal #{Crystal::VERSION})"
           if @settings[:enable_meta_header]? != false
-            result["x-elastic-client-meta"] = "es=#{::VERSION},cr=#{Crystal::VERSION},t=#{::VERSION}"
+            result["x-elastic-client-meta"] = "es=#{Elasticsearch::API::VERSION},cr=#{Crystal::VERSION},t=#{Elasticsearch::API::VERSION}"
           end
 
           if authorization = @authorization
@@ -343,11 +369,27 @@ module Elasticsearch
         def self.parse_response(result : HTTP::Client::Response, method = "GET")
           content_type = result.headers["Content-Type"]?
           body = result.body.to_s
+          # The streaming APIs answer a failed request with an SSE-framed `error` event
+          if result.status_code >= 400 && content_type.try(&.includes?("text/event-stream"))
+            if error = sse_error(body)
+              return Response.new result.status_code, error, result.headers
+            end
+          end
           if content_type && (content_type.includes?("application/json") || content_type.includes?("+json")) && method != "HEAD" && !body.strip.empty?
             Response.new result.status_code, JSON.parse(body), result.headers
           else
             Response.new result.status_code, body, result.headers
           end
+        end
+
+        # The payload of the `error` event in an SSE body, or nil if there is none.
+        private def self.sse_error(body : String) : JSON::Any?
+          Elasticsearch::Helpers::ServerSentEvents.each(IO::Memory.new(body)) do |event, type|
+            return event if type == "error"
+          end
+          nil
+        rescue JSON::ParseException
+          nil
         end
 
         # `endpoint` is the API name reported to logs and `:instrumentation`. It defaults
@@ -513,6 +555,17 @@ module Elasticsearch
           end
         end
 
+        # The configured credentials, basic auth included, win over any `Authorization`
+        # header set so far. A `:token_provider` is asked on every call, so call this
+        # once per request, before anything is sent: its errors are raised here.
+        private def apply_authorization(headers : HTTP::Headers) : Nil
+          if provider = @settings[:token_provider]?.as?(Elasticsearch::TokenProvider)
+            headers["Authorization"] = Elasticsearch::API::Auth.bearer_header(provider)
+          elsif auth = config.authorization_header
+            headers["Authorization"] = auth
+          end
+        end
+
         # Builds what both forms of `perform_request` send.
         private def prepare_request(method, path, params, body, headers : Hash(String, String)?, opaque_id : String?, ndjson : Bool)
           query_params = {} of String => String | Array(String)
@@ -567,12 +620,7 @@ module Elasticsearch
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
           target = "/#{Client.build_url(path, query_params)}"
 
-          # The provider is asked here, before anything is sent, so its errors stop the request.
-          if provider = @settings[:token_provider]?.as?(Elasticsearch::TokenProvider)
-            request_headers["Authorization"] = Elasticsearch::API::Auth.bearer_header(provider)
-          elsif auth = config.authorization_header
-            request_headers["Authorization"] = auth
-          end
+          apply_authorization(request_headers)
 
           wire_body = send_body
           # A caller that set Content-Encoding has encoded the body already
@@ -639,7 +687,8 @@ module Elasticsearch
           if body.is_a?(JSON::Any) && (error = body["error"]?)
             if error.as_h?
               error_type = error["type"]?.try &.as_s?
-              reason = error["reason"]?.try &.as_s?
+              # OpenAI-style errors of the inference APIs have `message` instead
+              reason = error["reason"]?.try(&.as_s?) || error["message"]?.try(&.as_s?)
             else
               reason = error.as_s?
             end

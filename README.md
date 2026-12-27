@@ -14,7 +14,7 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 dependencies:
   elasticsearch-crystal:
     github: paktek123/elasticsearch-crystal
-    version: ~> 0.15
+    version: ~> 0.16
 ```
 
 ## Compatibility
@@ -32,6 +32,13 @@ client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 # create an index
 client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
 client.cat.indices
+
+# documents: without :id the server generates one; :type is not needed (default "_doc")
+client.index({:index => "test_index", :body => {"title" => "foo"}})
+client.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
+client.get({:index => "test_index", :id => "1"})
+client.exists({:index => "test_index", :id => "1"})
+client.delete({:index => "test_index", :id => "1"})
 
 # reindex from one index to another (wait_for_completion=false returns a task id)
 client.reindex({:wait_for_completion => "false", :body => {"source" => {"index" => "src"}, "dest" => {"index" => "dst"}}})
@@ -277,11 +284,35 @@ The services are `ai21`, `alibabacloud`, `amazonbedrock`, `amazonsagemaker`, `an
 Available methods: `put`, `put_<service>`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental), `chat_completion` (9.6+), and `decision` and `document_extraction` (9.6+, experimental).
 `chat_completion` is the non-streaming API, named `non_streaming_chat_completion` in the 9.6 specification and elasticsearch-py 9.6.0.
 `put`, `put_<service>` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
-Streaming endpoints (`stream_completion`, streaming chat completion) are out of scope.
 
 ```
 # Elasticsearch 9.6+, against a `chat_completion` endpoint you have created
 client.inference.chat_completion({:inference_id => "my-chat", :body => {"messages" => [{"role" => "user", "content" => "hello"}]}})
+```
+
+`stream_completion` (8.16+) and `chat_completion_streaming` (8.18+, also available as `chat_completion_unified`) yield each server-sent event as a `JSON::Any` while the answer is generated. An HTTP error, or an `error` event in the middle of the stream, raises `Elasticsearch::ApiError` or a subclass. For chat completion errors, `reason` is the error `message`; `error.body` has the provider-specific details (`code`, `type`, `param`). `break` stops reading.
+
+```
+client.inference.stream_completion({:inference_id => "my-completion", :body => {"input" => "What is Crystal?"}}) do |event|
+  event["completion"].as_a.each { |part| print part["delta"].as_s }
+end
+
+body = {"messages" => [{"role" => "user", "content" => "What is Crystal?"}]}
+client.inference.chat_completion_streaming({:inference_id => "my-chat", :body => body}) do |event|
+  print event.dig?("choices", 0, "delta", "content").try(&.as_s?)
+end
+```
+
+### Trained model upload
+
+To load a PyTorch model (as [eland](https://github.com/elastic/eland) does), create its configuration with `ml.put_trained_model`, then upload the vocabulary and the definition with `ml.put_trained_model_vocabulary` and `ml.put_trained_model_definition_part`. Needs a trial or platinum license (or higher).
+
+```
+client.ml.put_trained_model_vocabulary({:model_id => "my-model", :body => {"vocabulary" => vocabulary}})
+# parts are numbered from 0; `definition` is the base64 encoded part
+client.ml.put_trained_model_definition_part({:model_id => "my-model", :part => 0, :body => {
+  "definition" => definition, "total_definition_length" => total_length, "total_parts" => 1,
+}})
 ```
 
 ### Trained model deployments (ELSER)
@@ -299,6 +330,19 @@ client.ml.infer_trained_model({:model_id => "my-elser", :body => {"docs" => [{"t
 client.ml.update_trained_model_deployment({:model_id => "my-elser", :body => {"number_of_allocations" => 2}})
 client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
+```
+
+### ML calendars, filters and maintenance
+
+These need a trial or paid (platinum or higher) license.
+
+- Calendars: `ml.put_calendar`, `get_calendars`, `delete_calendar`, `put_calendar_job`, `delete_calendar_job`, `post_calendar_events`, `get_calendar_events`, `delete_calendar_event`
+- Filters: `ml.put_filter`, `get_filters`, `update_filter`, `delete_filter`
+- Maintenance: `ml.delete_expired_data`, `set_upgrade_mode`, `get_memory_stats` (Elasticsearch 8.2+)
+
+```
+client.ml.put_filter({:filter_id => "safe_domains", :body => {"items" => ["example.com"]}})
+client.ml.get_memory_stats
 ```
 
 ### Security API keys
@@ -410,6 +454,22 @@ client.security.get_stats # per-node statistics, Elasticsearch 9.2+
 ```
 
 Elasticsearch rejects settings for a security index that does not exist yet.
+
+### Security application privileges and caches
+
+```
+client.security.put_privileges({:body => {"myapp" => {"read" => {"actions" => ["data:read/*"]}}}})
+client.security.get_privileges({:application => "myapp", :name => "read"}) # omit :name, or both, to list more
+client.security.delete_privileges({:application => "myapp", :name => "read"})
+
+# Evict cached entries, e.g. after changing realms or roles. "*" clears everything
+client.security.clear_cached_privileges({:application => "myapp"})
+client.security.clear_cached_realms({:realms => "*", :usernames => ["jdoe"]}) # omit :usernames for all users
+client.security.clear_cached_roles({:name => "logs-reader"})
+client.security.clear_api_key_cache({:ids => "*"})
+```
+
+`:name`, `:realms`, `:ids` and the `:application` of `clear_cached_privileges` also accept an Array. The `:application` of `get_privileges` and `delete_privileges` is a single name (`get_privileges` supports `*` and a trailing wildcard). `put_privileges` and `delete_privileges` accept `:refresh`.
 
 ### Security native users
 
@@ -681,9 +741,10 @@ store.delete(ids)
 Strategies:
 
 - `DenseVectorStrategy.new(similarity: "cosine", num_candidates: nil, hybrid: false, rank_constant: nil, rank_window_size: nil)`: approximate kNN. `hybrid: true` adds a BM25 match and fuses both with the `rrf` retriever (Elasticsearch 8.16+). RRF needs a paid or trial license; on a basic license the search raises `Elasticsearch::ApiError`.
+- `DenseVectorScriptScoreStrategy.new(similarity: "cosine")`: exact kNN with a `script_score` query on an unindexed `dense_vector` field, with the same similarities as above. Choose it over `DenseVectorStrategy` for small or heavily filtered data sets: it has full recall, but scores every document that passes the filter, so it slows down as that number grows. The vector field name must not contain quotes or backslashes. With `dot_product`, use unit-length vectors: large products all score about 1 and lose their order.
 - `BM25Strategy.new(k1: nil, b: nil)`: full-text search, no embedding service needed. Leave `k1` and `b` nil where custom similarities are not allowed.
 
-Sparse vector (ELSER) and script-score strategies are not included.
+A sparse vector (ELSER) strategy is not included.
 
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
 
@@ -813,7 +874,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`, `transform`, `watcher`.
 
 ### Dangling indices and cluster resolution
 
@@ -955,6 +1016,23 @@ client.connector.sync_job_cancel({:connector_sync_job_id => job["id"].as_s})
 client.connector.sync_job_delete({:connector_sync_job_id => job["id"].as_s})
 ```
 
+### Watcher
+
+`client.watcher` needs a trial or paid license. It has `put_watch`, `get_watch`, `delete_watch`, `execute_watch`,
+`ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`, and for the service `start`, `stop`, `stats`,
+`get_settings` and `update_settings`.
+
+```
+watch = {
+  "trigger" => {"schedule" => {"interval" => "1h"}},
+  "input"   => {"simple" => {"message" => "hello"}},
+  "actions" => {"log" => {"logging" => {"text" => "{{ctx.payload.message}}"}}},
+}
+client.watcher.put_watch({:id => "hello", :body => watch})
+client.watcher.execute_watch({:id => "hello"})
+client.watcher.stats({:metric => "current_watches"})
+```
+
 ### Synonym sets
 
 `client.synonyms` (Elasticsearch 8.10+) has `put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets`,
@@ -967,6 +1045,25 @@ client.synonyms.put_synonym({:id => "my-set", :body => {"synonyms_set" => [{"id"
 client.synonyms.get_synonym({:id => "my-set", :size => 100})
 client.synonyms.put_synonym_rule({:set_id => "my-set", :rule_id => "pc", :body => {"synonyms" => "pc, computer"}})
 client.synonyms.delete_synonym_rule({:set_id => "my-set", :rule_id => "pc"})
+```
+
+### Transforms
+
+`client.transform` has `put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`.
+
+```crystal
+definition = {
+  "source" => {"index" => "orders"},
+  "dest"   => {"index" => "orders_by_customer"},
+  "pivot"  => {
+    "group_by"     => {"customer" => {"terms" => {"field" => "customer"}}},
+    "aggregations" => {"total" => {"sum" => {"field" => "price"}}},
+  },
+}
+client.transform.preview_transform({:body => definition})
+client.transform.put_transform({:transform_id => "orders-by-customer", :body => definition})
+client.transform.get_transform({:transform_id => "orders-by-customer"})
+client.transform.delete_transform({:transform_id => "orders-by-customer"})
 ```
 
 ### Encryption (experimental, destructive)
@@ -991,6 +1088,20 @@ client.simulate.ingest({:pipeline => "my-pipeline", :body => {
   "docs"                   => [{"_index" => "my_index", "_source" => {"a" => "b"}}],
   "pipeline_substitutions" => {"my-pipeline" => {"processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}},
 }})
+```
+
+The database configurations used by the `geoip` and `ip_location` processors (`geoip`: Elasticsearch 8.15+; `ip_location`: 8.16+; and 9.x) are
+managed with `client.ingest.put_geoip_database`, `get_geoip_database`, `delete_geoip_database`,
+`put_ip_location_database`, `get_ip_location_database` and `delete_ip_location_database`. `:id` is required except
+on `get`; `get` and `delete` also take several ids. The downloads need a MaxMind or IPinfo account.
+
+```crystal
+client.ingest.put_geoip_database({:id => "my-city-db", :body => {
+  "name"    => "GeoLite2-City",
+  "maxmind" => {"account_id" => ENV["MAXMIND_ACCOUNT_ID"]},
+}})
+client.ingest.get_geoip_database
+client.ingest.delete_geoip_database({:id => "my-city-db"})
 ```
 
 ### Search applications
@@ -1225,7 +1336,7 @@ When credentials are set the client uses https by default (`:scheme => "https"`)
 
 ### Short-lived tokens
 
-For OAuth access tokens or JWTs that expire, pass a `:token_provider` instead of `:bearer_token`. Its `token` method is called once for each request (retries of that request reuse the value) and sent as `Authorization: Bearer <token>`. It must be **fiber-safe**: one provider is shared by every fiber using the client, its namespaces and `with_options` children. This one caches the token until shortly before it expires:
+For OAuth access tokens or JWTs that expire, pass a `:token_provider` instead of `:bearer_token`. Its `token` method is called once for each request (retries of that request reuse the value), and for each [sniff](#sniffing) request, and sent as `Authorization: Bearer <token>`. It must be **fiber-safe**: one provider is shared by every fiber using the client, its namespaces and `with_options` children. This one caches the token until shortly before it expires:
 
 ```crystal
 class CachingTokenProvider < Elasticsearch::TokenProvider
@@ -1256,7 +1367,7 @@ end
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :token_provider => provider})
 ```
 
-A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)` replaces it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token.
+A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)` replaces it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token. A sniff whose token cannot be had keeps the current nodes.
 
 ## Error handling
 
@@ -1275,14 +1386,14 @@ All of these inherit from `Elasticsearch::ApiError` (itself an `Elasticsearch::E
 
 ```crystal
 begin
-  client.get({:index => "test_index", :type => "_doc", :id => "1"})
+  client.get({:index => "test_index", :id => "1"})
 rescue e : Elasticsearch::NotFoundError
   puts e.status, e.error_type, e.reason
 end
 
 # Suppress errors for given statuses and get the response body back
-client.get({:index => "test_index", :type => "_doc", :id => "1", :ignore => 404})
-client.delete({:index => "test_index", :type => "_doc", :id => "1", :ignore => [404, 409]})
+client.get({:index => "test_index", :id => "1", :ignore => 404})
+client.delete({:index => "test_index", :id => "1", :ignore => [404, 409]})
 ```
 
 `exists`, `indices.exists` and the other `exists*` actions, as well as `ping`, keep returning `true`/`false`.
@@ -1303,9 +1414,21 @@ resp.hits.hits.each { |hit| puts hit.source.try &.title }
 
 doc = client.get_as(Book, {:index => "books", :id => "1"})
 doc.source.try &.title
+
+multi = client.msearch_as(Book, {:index => "books", :body => [
+  {} of String => String, {"query" => {"match" => {"title" => "crystal"}}},
+]})
+multi.responses.each do |item|
+  case item
+  when Elasticsearch::Types::MsearchError
+    puts item.error.reason
+  else
+    puts item.hits.hits.size
+  end
+end
 ```
 
-Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`.
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
 
 ### Async search
 
@@ -1472,14 +1595,16 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand` and `lookup_join` (with `on:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x.
+Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
 Elasticsearch::ESQL.row(message: "a \"quoted\" value").dissect("message", "%{first} %{rest}")
+Elasticsearch::ESQL.ts("metrics-*").stats("SUM(RATE(requests))", by: "TBUCKET(1 hour)")
+Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["name", "os"]).sample(0.1)
 ```
 
-**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect` and `grok` are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats` and `by:` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok` and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
 
@@ -1685,6 +1810,28 @@ client = Elasticsearch::API::Client.new({
 - A failed request is retried on the next node, see [Retries](#retries).
 - Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
 
+## Sniffing
+
+The client can ask the cluster for its nodes (`GET /_nodes/_all/http`) and use those instead of the configured ones. It is off by default.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts                      => ["http://es1:9200"], # seed nodes; :host/:port works too
+  :sniff_on_start             => true, # before the first request, which waits for it
+  :sniff_on_node_failure      => true, # in the background after a connection error or timeout
+  :sniff_interval             => 60,   # seconds, in the background (default: off)
+  :sniff_timeout              => 1,    # seconds per node asked (default 1)
+  :min_delay_between_sniffing => 10,   # seconds (default 10)
+})
+```
+
+- **Leave sniffing off behind proxies or load balancers:** the addresses the nodes publish are usually not reachable from the client. With `:cloud_id` or `:server_mode => :serverless` it raises `ArgumentError`.
+- **Your credentials are sent to every address the cluster publishes**, so only sniff a cluster you trust. Over plain `http` they travel in cleartext to each of them.
+- Sniffed nodes use the same scheme, credentials, headers and TLS settings as the configured ones. A node publishing `hostname/ip:port` is reached by its hostname, so certificates are verified against it. Dedicated master nodes are skipped.
+- The user needs the `monitor` cluster privilege. A failed or empty sniff keeps the current nodes; a failure also logs a warning. When no current node answers, the configured (seed) nodes are asked, and a seed that answers stays in use alongside the reported nodes. With `:proxy`, sniffs and sniffed nodes go through it.
+- The client, each namespace (`client.indices`, ...) and each `with_options` child sniffs for itself, starting with its first request. `close` stops the interval fiber; close `with_options` children too when `:sniff_interval` is set.
+- Fractions of a second are given as a String, such as `"0.5"`.
+
 ## Retries
 
 A failed request is retried on the next node, immediately and up to 3 times by default. With one node, it is retried on that node.
@@ -1804,6 +1951,8 @@ Contributions are welcome!
   ```
 
   `ES_SECURE_HOST` (default `localhost`) and `ES_SECURE_PORT` (default `9200`) select the cluster. Without `ES_CA_FILE`, certificate verification is skipped for a local host, and the specs are pending for any other host.
+
+- Run the API tests shared by the Elasticsearch clients ([elasticsearch-clients-tests](https://github.com/elastic/elasticsearch-clients-tests)) with `make yaml-tests ES_BRANCH=9.6`, using the branch that matches the cluster on port 9250 (e.g. `8.19`). It clones that branch into `tmp/` and, like `make run-test`, deletes data from the cluster. To enable another folder, add it to `ENABLED` in `test/yaml/core_spec.cr` and add any API it calls to the table in `test/yaml/dispatch.cr`; a file that cannot pass yet goes in `SKIP` with its reason and issue number.
 
 - Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 
