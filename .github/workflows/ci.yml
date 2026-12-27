@@ -256,7 +256,7 @@ jobs:
       ELASTIC_PASSWORD: ci-throwaway-password
       ES_SECURE_HOST: localhost
       ES_SECURE_PORT: "9200"
-      ES_CA_FILE: ${{ github.workspace }}/http_ca.crt
+      ES_CA_FILE: ${{ github.workspace }}/certs/http.crt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -266,18 +266,30 @@ jobs:
           crystal: latest
       - name: Install dependencies
         run: shards install
+      # ssl.yml expects PEM certificates; the ones Elasticsearch generates itself are PKCS#12.
+      # The key is created here and lives only as long as this job.
+      - name: Create a certificate
+        run: |
+          mkdir certs
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost \
+            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -keyout certs/http.key -out certs/http.crt
+          # Readable by the user Elasticsearch runs as inside the container.
+          chmod 644 certs/http.key certs/http.crt
       - name: Start Elasticsearch
         run: |
           docker run -d --name es-secured -p 9200:9200 \
             -e ELASTIC_PASSWORD -e discovery.type=single-node -e ES_JAVA_OPTS="-Xms512m -Xmx512m" \
             -e xpack.license.self_generated.type=trial \
+            -v "$PWD/certs:/usr/share/elasticsearch/config/certs:ro" \
+            -e xpack.security.enabled=true -e xpack.security.http.ssl.enabled=true \
+            -e xpack.security.http.ssl.key=certs/http.key \
+            -e xpack.security.http.ssl.certificate=certs/http.crt \
+            -e xpack.security.http.ssl.certificate_authorities=certs/http.crt \
             docker.elastic.co/elasticsearch/elasticsearch:${{ matrix.es }}
       - name: Wait for Elasticsearch
-        # The CA is generated on first start, so copying it is retried too.
         run: |
           for i in $(seq 1 30); do
-            if docker cp es-secured:/usr/share/elasticsearch/config/certs/http_ca.crt "$ES_CA_FILE" &&
-              curl -fsS --cacert "$ES_CA_FILE" -u "elastic:$ELASTIC_PASSWORD" \
+            if curl -fsS --cacert "$ES_CA_FILE" -u "elastic:$ELASTIC_PASSWORD" \
                 "https://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=10s"; then
               exit 0
             fi

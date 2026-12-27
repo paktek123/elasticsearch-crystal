@@ -2248,7 +2248,7 @@ Contributions are welcome!
 
 - Run the API tests shared by the Elasticsearch clients ([elasticsearch-clients-tests](https://github.com/elastic/elasticsearch-clients-tests)) with `make yaml-tests ES_BRANCH=9.6`, using the branch that matches the cluster on port 9250 (e.g. `8.19`). It clones that branch into `tmp/` and, like `make run-test`, deletes data from the cluster. To enable another folder, add it to `ENABLED` in `test/yaml/core_spec.cr` and add any API it calls to the table in `test/yaml/dispatch.cr`; a file that cannot pass yet goes in `SKIP` with its reason and issue number.
 
-- The `security` folder and `ssl.yml` of those tests need the security-enabled cluster above, started with `-e xpack.license.self_generated.type=trial`: run `ELASTIC_PASSWORD=changeme ES_CA_FILE=$PWD/http_ca.crt make yaml-tests-secured ES_BRANCH=8.19`. They are listed in `test/yaml/secured_spec.cr`, create and delete users, roles and API keys, and refuse a non-local host unless `ES_TEST_ALLOW_REMOTE=1` is set.
+- The `security` folder and `ssl.yml` of those tests need the security-enabled cluster above, started with `-e xpack.license.self_generated.type=trial`: run `ELASTIC_PASSWORD=changeme ES_CA_FILE=$PWD/http_ca.crt make yaml-tests-secured ES_BRANCH=8.19`. They are listed in `test/yaml/secured_spec.cr`, create and delete users, roles and API keys, and refuse a non-local host unless `ES_TEST_ALLOW_REMOTE=1` is set. `ssl.yml` passes only when the cluster uses PEM certificates, as set up in the `yaml-tests-secured` CI job; with the PKCS#12 ones of the command above it fails.
 
 - Version-gate a spec with `skip_unless_es(">= 9.0")` at the top of an `it` block (a bare version such as `"9"` means exactly 9.0.0; use an operator for ranges)
 
