@@ -65,7 +65,7 @@ module Elasticsearch
           ]
 
           method = "PUT"
-          path = Utils.__pathify Utils.__listify(arguments[:index]? || ""), "_settings"
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index]?, "index")), "_settings"
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = arguments[:body]
 

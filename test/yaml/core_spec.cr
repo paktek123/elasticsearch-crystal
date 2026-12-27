@@ -39,21 +39,30 @@ ENABLED = ["ping", "info_stack.yml",
            "indices",
            "dangling_indices", "features", "graph", "license", "migration",
            "search_application", "searchable_snapshots", "simulate", "snapshot", "ssl.yml", "streams",
-           "text_structure", "transform", "xpack_info.yml"]
+           "text_structure", "transform", "xpack_info.yml",
+           "machine_learning", "entsearch", "watcher"]
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
 SKIP = {
+  "entsearch/40_connector_secret.yml"                    => "internal secret APIs the client does not have, #60",
   "indices/20_data_lifecycle.yml"                        => "expects a cluster without built-in data streams (9.6), #450",
   "indices/stats.yml"                                    => "expects an index left by other tests, #450",
-  "indices/get_field_mapping.yml"                        => "indices.get_field_mapping fails on these arguments, #401",
-  "indices/recovery.yml"                                 => "needs an Array :index, #448",
-  "indices/resolve_cluster.yml"                          => "needs Array query parameters, #447",
   "license/10_stack.yml"                                 => "the cluster rejects the test license as invalid, #451",
   "ssl.yml"                                              => "needs security enabled, so it runs in test/yaml/secured_spec.cr",
   "search_application/20_behavioral_analytics.yml"       => "deprecated APIs the client does not have, #451",
   "search_application/30_behavioral_analytics_event.yml" => "deprecated APIs the client does not have, #451",
 }
 
+# Some tests send their own test `Authorization` header, which the client refuses
+# over plain http unless told otherwise. Only allowed for a local cluster.
+private def yaml_client : Elasticsearch::API::Client
+  settings = Elasticsearch::API::Common::Settings.new
+  Elasticsearch::Test.settings.each { |key, value| settings[key] = value }
+  host = Elasticsearch::Test.url.host || "localhost"
+  settings[:allow_insecure_auth] = true if Elasticsearch::Test::LOCAL_HOSTS.includes?(host)
+  Elasticsearch::Test::Client.new(settings)
+end
+
 describe "elasticsearch-clients-tests" do
-  Elasticsearch::YamlRunner.define_examples(Elasticsearch::Test.client, ENABLED, SKIP)
+  Elasticsearch::YamlRunner.define_examples(yaml_client, ENABLED, SKIP)
 end

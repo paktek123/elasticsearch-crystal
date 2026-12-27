@@ -43,7 +43,8 @@ describe Elasticsearch::YamlRunner::Dispatch do
       {"termvectors", %({"index": "i", "id": "1"}), "GET", "i/_termvectors/1"},
       {"delete_by_query", %({"index": "i", "body": {}}), "POST", "i/_delete_by_query"},
       {"update_by_query", %({"index": "i", "body": {}}), "POST", "i/_update_by_query"},
-      {"indices.refresh", %({}), "POST", "_all/_refresh"},
+      {"indices.refresh", %({}), "POST", "_refresh"},
+      {"indices.get_field_mapping", %({"index": "i", "fields": "f"}), "GET", "i/_mapping/field/f"},
       {"indices.refresh", %({"index": "i"}), "POST", "i/_refresh"},
     }.each do |api, args, method, path|
       request = call(api, args)
@@ -190,6 +191,44 @@ describe Elasticsearch::YamlRunner::Dispatch do
       {"security.get_role_mapping", %({"name": ""}), "GET", "_security/role_mapping"},
       {"security.get_service_accounts", %({"namespace": "elastic"}), "GET", "_security/service/elastic"},
       {"security.get_user_profile", %({"uid": "u1"}), "GET", "_security/profile/u1"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "calls a sample of the machine learning APIs" do
+    {
+      {"ml.put_job", %({"job_id": "j", "body": "{}"}), "PUT", "_ml/anomaly_detectors/j"},
+      {"ml.open_job", %({"job_id": "j"}), "POST", "_ml/anomaly_detectors/j/_open"},
+      {"ml.post_data", %({"job_id": "j", "body": [{"a": 1}]}), "POST", "_ml/anomaly_detectors/j/_data"},
+      {"ml.start_datafeed", %({"datafeed_id": "d", "start": "0"}), "POST", "_ml/datafeeds/d/_start"},
+      {"ml.get_trained_models", %({"model_id": "m", "size": 1}), "GET", "_ml/trained_models/m"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "calls the connector APIs" do
+    {
+      {"connector.put", %({"connector_id": "c", "body": {}}), "PUT", "_connector/c"},
+      {"connector.delete", %({"connector_id": "c", "hard": true}), "DELETE", "_connector/c"},
+      {"connector.update_name", %({"connector_id": "c", "body": {}}), "PUT", "_connector/c/_name"},
+      {"connector.sync_job_get", %({"connector_sync_job_id": "j"}), "GET", "_connector/_sync_job/j"},
+      {"connector.sync_job_post", %({"body": {}}), "POST", "_connector/_sync_job"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "calls the watcher and X-Pack usage APIs" do
+    {
+      {"watcher.put_watch", %({"id": "w", "body": {}}), "PUT", "_watcher/watch/w"},
+      {"watcher.deactivate_watch", %({"watch_id": "w"}), "PUT", "_watcher/watch/w/_deactivate"},
+      {"watcher.stop", %({}), "POST", "_watcher/_stop"},
+      {"xpack.usage", %({}), "GET", "_xpack/usage"},
     }.each do |api, args, method, path|
       request = call(api, args)
       {request.method, request.path}.should eq({method, path})

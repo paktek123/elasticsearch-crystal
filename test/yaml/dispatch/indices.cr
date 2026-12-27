@@ -55,7 +55,7 @@ module Elasticsearch::YamlRunner
       "indices.put_settings"               => Handler.new { |client, args| response(client.indices.put_settings(indices_arguments(args))) },
       "indices.put_template"               => Handler.new { |client, args| response(client.indices.put_template(indices_arguments(args))) },
       "indices.recovery"                   => Handler.new { |client, args| response(client.indices.recovery(indices_arguments(args))) },
-      "indices.refresh"                    => Handler.new { |client, args| response(client.indices.refresh(refresh_arguments(args))) },
+      "indices.refresh"                    => Handler.new { |client, args| response(client.indices.refresh(arguments(args))) },
       "indices.remove_block"               => Handler.new { |client, args| response(client.indices.remove_block(indices_arguments(args))) },
       "indices.resolve_cluster"            => Handler.new { |client, args| response(client.indices.resolve_cluster(indices_arguments(args))) },
       "indices.resolve_index"              => Handler.new { |client, args| response(client.indices.resolve_index(indices_arguments(args))) },

@@ -65,6 +65,15 @@ describe Elasticsearch::YamlRunner do
     error_of("match: { text: /^\\d+$/ }").should_not be_nil
   end
 
+  it "ignores a skip step for allowed_warnings only" do
+    error_of("skip: { features: allowed_warnings }").should be_nil
+    error_of("skip: { features: headers }").should_not be_nil
+  end
+
+  it "ignores a trailing dot in a path" do
+    error_of("match: { list.0.a\\.b.: x }").should be_nil
+  end
+
   it "passes and fails length, is_true and is_false" do
     error_of("length: { list: 1 }", "length: { id: 3 }", "length: { '': 7 }", "is_true: id",
       "is_false: zero", "is_false: flag", "is_false: empty", "is_false: nope").should be_nil

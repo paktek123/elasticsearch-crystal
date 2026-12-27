@@ -19,6 +19,11 @@ module Elasticsearch::YamlRunner
                  :repository, :snapshot, :target_snapshot, :storage, :collection_name, :event_type,
                  :documents_to_sample, :timeout, :line_merge_size_limit, :lines_to_sample, :dry_run,
                  :acknowledge,
+                 :allow_no_forecasts, :cache_size, :calendar_id, :datafeed_id, :delete_user_annotations,
+                 :deployment_id, :enabled, :end, :event_id, :filter_id, :force, :forecast_id, :from,
+                 :job_id, :model_alias, :model_id, :part, :priority, :size, :snapshot_id, :start,
+                 :wait_for,
+                 :connector_id, :connector_sync_job_id, :hard, :watch_id,
                  :application, :ids, :namespace, :service, :uid, :username, :with_profile_uid]
 
     TABLE = {
@@ -33,7 +38,7 @@ module Elasticsearch::YamlRunner
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
       "ping"           => Handler.new { |client, args| JSON::Any.new(client.ping(arguments(args))) },
       "search"         => Handler.new { |client, args| response(client.search(arguments(args))) },
-    }.merge(DOCUMENTS).merge(CLUSTER).merge(MANAGEMENT).merge(SEARCH).merge(INDICES).merge(PLATFORM).merge(SECURITY)
+    }.merge(DOCUMENTS).merge(CLUSTER).merge(MANAGEMENT).merge(SEARCH).merge(INDICES).merge(PLATFORM).merge(CONNECTORS).merge(MACHINE_LEARNING).merge(SECURITY)
 
     # The YAML arguments as client arguments. Raises on a name not in `ARGUMENTS`,
     # so that nothing a test asks for is silently dropped.
@@ -68,4 +73,6 @@ require "./dispatch/management"
 require "./dispatch/search"
 require "./dispatch/indices"
 require "./dispatch/platform"
+require "./dispatch/machine_learning"
+require "./dispatch/connectors"
 require "./dispatch/security"
