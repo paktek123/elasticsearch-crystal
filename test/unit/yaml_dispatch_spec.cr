@@ -99,6 +99,25 @@ describe Elasticsearch::YamlRunner::Dispatch do
     end
   end
 
+  it "calls the indices APIs" do
+    {
+      {"indices.add_block", %({"index": "i", "block": "write"}), "PUT", "i/_block/write"},
+      {"indices.clone", %({"index": "i", "target": "t", "body": {}}), "PUT", "i/_clone/t"},
+      {"indices.exists_template", %({"name": "t"}), "HEAD", "_template/t"},
+      {"indices.resolve_index", %({"name": "n"}), "GET", "_resolve/index/n"},
+      {"indices.rollover", %({"alias": "a"}), "POST", "a/_rollover"},
+      {"cluster.health", %({"wait_for_status": "yellow"}), "GET", "_cluster/health"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "passes a list of ignored statuses to the client" do
+    request = call("indices.delete", %({"index": "i", "ignore": [404, 400]}))
+    request.params.should eq({"ignore" => "404,400"})
+  end
+
   it "rejects an argument it does not know" do
     expect_raises(Elasticsearch::YamlRunner::Failure, %(unsupported argument "nope")) do
       call("search", %({"nope": 1}))

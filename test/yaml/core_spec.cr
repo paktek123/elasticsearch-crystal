@@ -22,10 +22,15 @@ ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delet
            "search_template",
            "sql",
            "terms_enum",
-           "validate_query"]
+           "validate_query",
+           "indices"]
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
-SKIP = {} of String => String
+SKIP = {
+  "indices/get_field_mapping.yml" => "indices.get_field_mapping fails on these arguments, #401",
+  "indices/recovery.yml"          => "needs an Array :index, #448",
+  "indices/resolve_cluster.yml"   => "needs Array query parameters, #447",
+}
 
 root = ENV["YAML_TESTS_DIR"]? || raise "YAML_TESTS_DIR is not set; run `make yaml-tests`"
 

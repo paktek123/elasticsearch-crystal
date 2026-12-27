@@ -11,7 +11,8 @@ module Elasticsearch::YamlRunner
     ARGUMENTS = [:index, :id, :body, :q, :refresh, :ignore, :requests_per_second, :scroll, :task_id,
                  :term_statistics, :wait_for_completion, :keep_on_completion,
                  :wait_for_completion_timeout, :name, :fields, :field, :x, :y, :zoom, :routing,
-                 :keep_alive, :format]
+                 :keep_alive, :format,
+                 :alias, :block, :target, :target_index, :status, :include_defaults, :flat_settings, :master_timeout, :wait_for_active_shards, :max_num_segments, :run_expensive_tasks, :fielddata, :request, :human, :wait_for_status, :expand_wildcards]
 
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
@@ -25,7 +26,7 @@ module Elasticsearch::YamlRunner
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
       "ping"           => Handler.new { |client, args| JSON::Any.new(client.ping(arguments(args))) },
       "search"         => Handler.new { |client, args| response(client.search(arguments(args))) },
-    }.merge(DOCUMENTS).merge(SEARCH)
+    }.merge(DOCUMENTS).merge(SEARCH).merge(INDICES)
 
     # The YAML arguments as client arguments. Raises on a name not in `ARGUMENTS`,
     # so that nothing a test asks for is silently dropped.
@@ -56,3 +57,4 @@ end
 
 require "./dispatch/documents"
 require "./dispatch/search"
+require "./dispatch/indices"
