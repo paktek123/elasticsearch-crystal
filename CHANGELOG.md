@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 **This release has breaking changes** (see "Changed"). While the client is at 0.x they are released as a minor version bump.
 
 ### Added
+- Anomaly detection job operations: `ml.open_job`, `close_job`, `reset_job`, `flush_job` (deprecated in 9.x), `post_data` (deprecated), `forecast`, `delete_forecast` and `estimate_model_memory` (Elasticsearch 8.19 and 9.x). (#235)
 - Node sniffing, off by default: settings `:sniff_on_start`, `:sniff_on_node_failure`, `:sniff_interval`, `:sniff_timeout` and `:min_delay_between_sniffing` (Elasticsearch 7.x, 8.x and 9.x). Cannot be combined with `:cloud_id` or `:server_mode => :serverless`; leave it off behind proxies and load balancers. (#46)
 - `watcher.start`, `stop`, `stats`, `get_settings` and `update_settings`. Watcher needs a trial or paid license. (#233)
 - `transform` namespace with `transform.put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`. (#221)
