@@ -26,7 +26,31 @@ describe "ML: calendars" do
         client.ml.delete_calendar({:calendar_id => calendar_id, :ignore => [403, 404]})
       end
     end
+
+    it "adds a list of jobs to a calendar and removes them" do
+      calendar = "es_crystal_test_calendar_jobs"
+      job_ids = ["es_crystal_test_calendar_job_a", "es_crystal_test_calendar_job_b"]
+      job = {
+        "analysis_config"  => {"bucket_span" => "15m", "detectors" => [{"function" => "count"}]},
+        "data_description" => {"time_field" => "timestamp"},
+      }
+
+      begin
+        job_ids.each { |id| client.ml.put_job({:job_id => id, :body => job}) }
+        client.ml.put_calendar({:calendar_id => calendar})
+
+        added = client.ml.put_calendar_job({:calendar_id => calendar, :job_id => job_ids}).as(JSON::Any)
+        added["job_ids"].as_a.map(&.as_s).sort.should eq job_ids
+
+        removed = client.ml.delete_calendar_job({:calendar_id => calendar, :job_id => job_ids}).as(JSON::Any)
+        removed["job_ids"].as_a.should be_empty
+      ensure
+        client.ml.delete_calendar({:calendar_id => calendar, :ignore => [403, 404]})
+        job_ids.each { |id| client.ml.delete_job({:job_id => id, :force => true, :ignore => [403, 404]}) }
+      end
+    end
   else
+    pending "adds a list of jobs to a calendar and removes them (needs a trial or paid license; set ES_TEST_TRIAL=1)" { }
     pending "puts a calendar, adds and lists an event, and deletes both (needs a trial or paid license; set ES_TEST_TRIAL=1)" { }
   end
 end

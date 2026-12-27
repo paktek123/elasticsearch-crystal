@@ -25,6 +25,7 @@ module Elasticsearch
         # @see http://elasticsearch.org/guide/reference/api/admin-cluster-nodes-info/
         #
         def info(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [:flat_settings, :timeout]
 
           method = "GET"

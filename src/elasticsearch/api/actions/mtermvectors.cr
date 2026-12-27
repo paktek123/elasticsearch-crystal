@@ -35,6 +35,7 @@ module Elasticsearch
       # @see #termvector
       #
       def mtermvectors(arguments = {} of Symbol => String)
+        arguments = arguments.dup
         valid_params = [
           :ids,
           :term_statistics,

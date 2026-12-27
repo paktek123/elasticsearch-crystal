@@ -19,6 +19,8 @@ module Elasticsearch
         VALID_BLOCKS = ["metadata", "read", "read_only", "write"]
 
         def add_block(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:index) || !arguments.has_key?(:block)
             raise ArgumentError.new("Required argument 'index' or 'block' missing")
           end

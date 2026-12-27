@@ -21,6 +21,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/modules-snapshots.html#_repositories
         #
         def create_repository(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:repository) || !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' or 'repository' missing")
           end

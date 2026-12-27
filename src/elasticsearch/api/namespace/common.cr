@@ -103,7 +103,7 @@ module Elasticsearch
 
       alias JsonResponse = Response
 
-      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Array(String) | Array(Int32) | Elasticsearch::Instrumentation | Elasticsearch::TokenProvider)
+      alias Settings = Hash(Symbol, String | Int32 | Float64 | Bool | Hash(String, String) | Array(String) | Array(Int32) | Elasticsearch::Instrumentation | Elasticsearch::TokenProvider)
 
       class Client
         @product_verified = false
@@ -402,7 +402,8 @@ module Elasticsearch
         # to the name of the calling action, taken from `caller_path`.
         #
         # A failed request is retried on the next node, see the `:max_retries`,
-        # `:retry_on_status` and `:retry_on_timeout` settings. Logs, hooks and the
+        # `:retry_on_status` and `:retry_on_timeout` settings, after a delay if
+        # `:retry_backoff_base` and `:retry_backoff_cap` are set. Logs, hooks and the
         # raised error are those of the last attempt.
         #
         # Pass `retry: false` for a request that must not run twice, such as a PUT that
@@ -486,6 +487,8 @@ module Elasticsearch
                 end
               end
               retries += 1
+              # the failed attempt's connection has been released by now
+              back_off(retries)
             end
           end
         end
@@ -755,6 +758,13 @@ module Elasticsearch
               raise ex unless retries < config.max_retries && retry_error?(ex, delivery)
             end
             retries += 1
+            back_off(retries)
+          end
+        end
+
+        private def back_off(retry : Int32) : Nil
+          if delay = config.retry_delay(retry)
+            sleep delay
           end
         end
 

@@ -11,6 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-delete-lifecycle.html
         #
         def delete_lifecycle(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:policy)
             raise ArgumentError.new("Required argument 'policy' missing")
           end

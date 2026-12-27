@@ -31,6 +31,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-aliases/
         #
         def update_aliases(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
           end

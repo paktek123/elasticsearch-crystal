@@ -61,6 +61,14 @@ private def json(text : String) : JSON::Any
   JSON.parse(text)
 end
 
+# The body a store with these options sends to create its index.
+private def created_body(strategy, **options) : JSON::Any
+  client = ScriptedClient.new
+  client.script.replies.push(reply(status: 404), reply, reply(INDEXED))
+  Helpers::VectorStore.new(client, **options, index: "docs", strategy: strategy).add_texts(["a"])
+  body_of(client.script.requests[1])
+end
+
 private INDEXED = %({"errors":false,"items":[{"index":{"_id":"1","status":201}},{"index":{"_id":"2","status":201}}]})
 private NO_HITS = %({"hits":{"hits":[]}})
 
@@ -83,10 +91,13 @@ describe Elasticsearch::Helpers::VectorStore do
       end
     end
 
-    it "needs an embedding service for dense vectors and checks the similarity" do
-      expect_raises(ArgumentError, "embedding_service") do
-        Helpers::VectorStore.new(ScriptedClient.new, index: "docs", strategy: Helpers::DenseVectorStrategy.new)
-      end
+    it "needs an embedding service only when a call has no vector, and checks the similarity" do
+      client = ScriptedClient.new
+      store = Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::DenseVectorStrategy.new)
+      expect_raises(ArgumentError, "embedding_service") { store.add_texts(["a"]) }
+      expect_raises(ArgumentError, "embedding_service") { store.search("a") }
+      expect_raises(ArgumentError, "embedding_service") { store.max_marginal_relevance_search("a") }
+      client.script.requests.should be_empty
       expect_raises(ArgumentError, "similarity") { Helpers::DenseVectorStrategy.new(similarity: "euclid") }
     end
   end
@@ -309,6 +320,207 @@ describe Elasticsearch::Helpers::VectorStore do
     end
   end
 
+  describe "metadata_mappings and index_settings" do
+    mappings = {"kind" => {"type" => "keyword"}}
+    settings = {"index" => {"number_of_shards" => 2}, "similarity" => {"other" => {"type" => "boolean"}}}
+
+    it "adds metadata mappings under the metadata field" do
+      create = created_body(Helpers::BM25Strategy.new, metadata_mappings: mappings)
+
+      create.should eq json(%({"mappings":{"properties":{"text_field":{"type":"text"},
+        "metadata":{"properties":{"kind":{"type":"keyword"}}}}}}))
+    end
+
+    it "adds index settings" do
+      create = created_body(Helpers::BM25Strategy.new, index_settings: {"number_of_shards" => 2})
+
+      create.should eq json(%({"settings":{"number_of_shards":2},
+        "mappings":{"properties":{"text_field":{"type":"text"}}}}))
+    end
+
+    it "merges both with the settings of a tuned BM25 strategy" do
+      create = created_body(Helpers::BM25Strategy.new(k1: 1.5, b: 0.5),
+        metadata_mappings: mappings, index_settings: settings)
+
+      create["settings"].should eq json(%({"similarity.custom_bm25.type":"BM25","similarity.custom_bm25.k1":1.5,
+        "similarity.custom_bm25.b":0.5,"number_of_shards":2,"similarity.other.type":"boolean"}))
+      create["mappings"]["properties"]["text_field"]["similarity"].should eq "custom_bm25"
+      create["mappings"]["properties"]["metadata"]["properties"]["kind"]["type"].should eq "keyword"
+    end
+
+    it "rejects a setting the strategy sets, however it is spelled" do
+      strategy = Helpers::SparseVectorStrategy.new
+      [{"default_pipeline" => "x"}, {"index.default_pipeline" => "x"}, {"index" => {"default_pipeline" => "x"}}].each do |conflict|
+        client = ScriptedClient.new
+        client.script.replies << reply(status: 404)
+        store = Helpers::VectorStore.new(client, index: "docs", strategy: strategy, index_settings: conflict)
+
+        expect_raises(ArgumentError, "'default_pipeline'") { store.add_texts(["a"]) }
+        # Nothing was set up: only the existence check was sent.
+        client.script.requests.map(&.method).should eq ["HEAD"]
+      end
+    end
+
+    it "rejects values that are not JSON objects before any request" do
+      client = ScriptedClient.new
+      {["a"], "a", 1}.each do |value|
+        expect_raises(ArgumentError, "metadata_mappings") do
+          Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::BM25Strategy.new, metadata_mappings: value)
+        end
+        expect_raises(ArgumentError, "index_settings") do
+          Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::BM25Strategy.new, index_settings: value)
+        end
+      end
+      expect_raises(ArgumentError, "metadata_mappings") do
+        Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::BM25Strategy.new,
+          metadata_mappings: {"kind" => "keyword"})
+      end
+      client.script.requests.should be_empty
+    end
+
+    it "leaves the create body unchanged without them" do
+      created_body(Helpers::BM25Strategy.new).should eq json(%({"mappings":{"properties":{"text_field":{"type":"text"}}}}))
+    end
+  end
+
+  describe "precomputed vectors" do
+    it "indexes the given vectors without an embedding service" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(status: 404), reply, reply(INDEXED))
+      store = Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::DenseVectorStrategy.new)
+
+      store.add_texts(["a", "b"], ids: ["1", "2"], vectors: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+
+      _, create, bulk = client.script.requests
+      body_of(create)["mappings"]["properties"]["vector_field"]["dims"].should eq 3
+      json(bulk.body.not_nil!.lines[3])["vector_field"].should eq json("[0.0,1.0,0.0]")
+    end
+
+    it "searches with a vector, with or without the text" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(NO_HITS), reply(NO_HITS))
+      store = Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::DenseVectorStrategy.new)
+
+      store.search(query_vector: [0.5, 0.5])
+      store.search("ignored", query_vector: [0.5, 0.5])
+
+      client.script.requests.each do |request|
+        body_of(request)["knn"]["query_vector"].should eq json("[0.5,0.5]")
+      end
+    end
+
+    it "needs the text as well for hybrid search" do
+      client = ScriptedClient.new
+      client.script.replies << reply(NO_HITS)
+      store = dense_store(client, Helpers::DenseVectorStrategy.new(hybrid: true))
+
+      expect_raises(ArgumentError, "query text") { store.search(query_vector: [1.0]) }
+      client.script.requests.should be_empty
+
+      store.search("fox", query_vector: [1.0])
+      body = body_of(client.script.last)
+      body["retriever"]["rrf"]["retrievers"][1]["knn"]["query_vector"].should eq json("[1.0]")
+    end
+
+    it "rejects bad or unusable vectors before any request" do
+      client = ScriptedClient.new
+      store = dense_store(client)
+      [[[1.0]], [[1.0], [1.0, 2.0]], [[] of Float64, [] of Float64]].each do |vectors|
+        expect_raises(ArgumentError, "'vectors'") { store.add_texts(["a", "b"], vectors: vectors) }
+      end
+      expect_raises(ArgumentError, "empty") { store.search(query_vector: [] of Float64) }
+      expect_raises(ArgumentError, "query text or") { store.search }
+
+      text_only = bm25_store(client)
+      expect_raises(ArgumentError, "no vectors") { text_only.add_texts(["a"], vectors: [[1.0]]) }
+      expect_raises(ArgumentError, "no vectors") { text_only.search("a", query_vector: [1.0]) }
+      expect_raises(ArgumentError, "query text") { text_only.search }
+      client.script.requests.should be_empty
+    end
+  end
+
+  describe "Elasticsearch::Helpers.maximal_marginal_relevance" do
+    query = [1.0, 0.0]
+    # A close match, a near-duplicate of it and a less similar but different vector.
+    vectors = [[0.9, -0.45], [0.9, 0.44], [0.9, 0.45]]
+
+    it "keeps similarity order when lambda_mult is 1" do
+      Helpers.maximal_marginal_relevance(query, vectors, 3, 1).should eq [1, 0, 2]
+    end
+
+    it "skips a near-duplicate when lambda_mult is low" do
+      Helpers.maximal_marginal_relevance(query, vectors, 2, 0.3).should eq [1, 0]
+      Helpers.maximal_marginal_relevance(query, vectors, 2, 1.0).should eq [1, 0]
+      duplicates = [[0.9, 0.44], [0.9, 0.45], [0.5, -0.87]]
+      Helpers.maximal_marginal_relevance(query, duplicates, 2, 1.0).should eq [0, 1]
+      Helpers.maximal_marginal_relevance(query, duplicates, 2, 0.3).should eq [0, 2]
+    end
+
+    it "handles zero vectors, fewer vectors than k and nothing to pick" do
+      Helpers.maximal_marginal_relevance(query, [[0.0, 0.0], [1.0, 0.0]], 5).should eq [1, 0]
+      Helpers.maximal_marginal_relevance([0.0, 0.0], vectors, 2).size.should eq 2
+      Helpers.maximal_marginal_relevance(query, [] of Array(Float64), 4).should be_empty
+      Helpers.maximal_marginal_relevance(query, vectors, 0).should be_empty
+    end
+
+    it "rejects a lambda_mult outside 0..1 and unequal lengths" do
+      [-0.1, 1.1, Float64::NAN].each do |lambda_mult|
+        expect_raises(ArgumentError, "lambda_mult") { Helpers.maximal_marginal_relevance(query, vectors, 1, lambda_mult) }
+      end
+      expect_raises(ArgumentError, "as long") { Helpers.maximal_marginal_relevance(query, [[1.0]], 1) }
+    end
+  end
+
+  describe "#max_marginal_relevance_search" do
+    it "fetches the candidates with their vectors and returns hits without them" do
+      client = ScriptedClient.new
+      client.script.replies << reply(%({"hits":{"hits":[
+        {"_id":"1","fields":{"vector_field":[0.9,0.44]}},
+        {"_id":"2","fields":{"vector_field":[0.9,0.45]}},
+        {"_id":"3","fields":{"vector_field":[0.5,-0.87],"other":[1]}}]}}))
+      store = dense_store(client)
+
+      hits = store.max_marginal_relevance_search(query_vector: [1.0, 0.0], k: 2, num_candidates: 3, lambda_mult: 0.3)
+
+      hits.should eq [json(%({"_id":"1"})), json(%({"_id":"3","fields":{"other":[1]}}))]
+      body = body_of(client.script.last)
+      body["size"].should eq 3
+      body["knn"]["k"].should eq 3
+      body["fields"].should eq json(%(["vector_field"]))
+      body["_source"].should eq json(%({"excludes":["vector_field"]}))
+    end
+
+    it "embeds the query and returns nothing for no hits" do
+      client = ScriptedClient.new
+      client.script.replies << reply(NO_HITS)
+
+      dense_store(client).max_marginal_relevance_search("ab").should be_empty
+
+      body_of(client.script.last)["knn"]["query_vector"].should eq json("[2.0,1.0]")
+      body_of(client.script.last)["size"].should eq 20
+    end
+
+    it "raises when a hit has no vector" do
+      client = ScriptedClient.new
+      client.script.replies << reply(%({"hits":{"hits":[{"_id":"1"}]}}))
+
+      expect_raises(Elasticsearch::Error, "has no 'vector_field' vector") do
+        dense_store(client).max_marginal_relevance_search("ab")
+      end
+    end
+
+    it "validates its arguments before any request" do
+      client = ScriptedClient.new
+      store = dense_store(client)
+
+      expect_raises(ArgumentError, "'k'") { store.max_marginal_relevance_search("a", k: 0) }
+      expect_raises(ArgumentError, "num_candidates") { store.max_marginal_relevance_search("a", k: 5, num_candidates: 4) }
+      expect_raises(ArgumentError, "lambda_mult") { store.max_marginal_relevance_search("a", lambda_mult: 2) }
+      expect_raises(ArgumentError, "stores vectors") { bm25_store(client).max_marginal_relevance_search("a") }
+      client.script.requests.should be_empty
+    end
+  end
+
   describe "#delete" do
     it "bulk deletes, ignoring unknown ids" do
       client = ScriptedClient.new
@@ -338,6 +550,148 @@ describe Elasticsearch::Helpers::VectorStore do
       bm25_store(client).delete([] of String).should eq 0
       expect_raises(ArgumentError) { bm25_store(client).delete([""]) }
       client.script.requests.should be_empty
+    end
+  end
+
+  describe "#delete with a filter" do
+    deleted = %({"timed_out":false,"total":3,"deleted":3,"failures":[]})
+
+    it "deletes by query with one clause, refreshing the index" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(deleted))
+
+      bm25_store(client).delete(filter: {"term" => {"metadata.source.keyword" => "a.pdf"}}).should eq 3
+      request = client.script.requests.first
+      {request.method, request.path, request.params}.should eq({"POST", "docs/_delete_by_query", {"refresh" => "true"}})
+      body_of(request).should eq json(%({"query":{"bool":{"filter":[{"term":{"metadata.source.keyword":"a.pdf"}}]}}}))
+    end
+
+    it "requires all clauses of an array and can skip the refresh" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(deleted))
+      clauses = [{"term" => {"metadata.n" => 1}}, {"exists" => {"field" => "metadata.m"}}]
+
+      bm25_store(client).delete(filter: clauses, refresh: false)
+      request = client.script.requests.first
+      request.params.has_key?("refresh").should be_false
+      body_of(request)["query"]["bool"]["filter"].should eq JSON.parse(clauses.to_json)
+    end
+
+    it "rejects a missing or empty filter without a request" do
+      client = ScriptedClient.new
+      store = bm25_store(client)
+
+      [nil, {} of String => String, [] of String, [{} of String => String], "a.pdf"].each do |filter|
+        expect_raises(ArgumentError, "filter") { store.delete(filter: filter) }
+      end
+      client.script.requests.should be_empty
+    end
+
+    it "raises on failures or a timeout in the response" do
+      {
+        %({"timed_out":false,"deleted":1,"failures":[{"id":"2","status":429}]}) => "1 failures",
+        %({"timed_out":true,"deleted":1,"failures":[]})                         => "timed out",
+      }.each do |response, message|
+        client = ScriptedClient.new
+        client.script.replies.push(reply(response))
+
+        expect_raises(Elasticsearch::Error, message) do
+          bm25_store(client).delete(filter: {"term" => {"metadata.n" => 1}})
+        end
+      end
+    end
+  end
+
+  describe Elasticsearch::Helpers::SparseVectorStrategy do
+    it "checks the model, creates the pipeline and then the index" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(status: 404), reply, reply, reply, reply(INDEXED))
+      store = Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::SparseVectorStrategy.new)
+
+      store.add_texts(["a", "b"], ids: ["1", "2"])
+
+      _, check, pipeline, create, bulk = client.script.requests
+      {check.method, check.path}.should eq({"POST", "_ml/trained_models/.elser_model_2/_infer"})
+      body_of(check).should eq json(%({"docs":[{"text_field":"deployment check"}]}))
+      name = ".elser_model_2_text_field_vector_field_sparse_embedding"
+      {pipeline.method, pipeline.path}.should eq({"PUT", "_ingest/pipeline/#{name}"})
+      body_of(pipeline)["processors"].should eq json(%([{"inference":{"model_id":".elser_model_2",
+        "input_output":[{"input_field":"text_field","output_field":"vector_field.tokens"}]}}]))
+      {create.method, create.path}.should eq({"PUT", "docs"})
+      body_of(create).should eq json(%({"settings":{"default_pipeline":"#{name}"},"mappings":{"properties":{
+        "text_field":{"type":"text"},
+        "vector_field":{"properties":{"tokens":{"type":"sparse_vector"}}}}}}))
+      json(bulk.body.not_nil!.lines[1]).should eq json(%({"text_field":"a","metadata":{}}))
+    end
+
+    it "raises a clear error, creating nothing, when the model is not deployed" do
+      [Elasticsearch::NotFoundError.new(404), Elasticsearch::ConflictError.new(409)].each do |error|
+        client = ScriptedClient.new
+        client.script.replies.push(reply(status: 404), error)
+        store = Helpers::VectorStore.new(client, index: "docs",
+          strategy: Helpers::SparseVectorStrategy.new(model_id: "my-model"))
+
+        expect_raises(Elasticsearch::Error, "Model 'my-model' is not deployed") { store.add_texts(["a"]) }
+        client.script.requests.map(&.method).should eq ["HEAD", "POST"]
+      end
+    end
+
+    it "accepts a deployed model that expects another input field" do
+      client = ScriptedClient.new
+      client.script.replies.push(Elasticsearch::BadRequestError.new(400), reply)
+
+      Helpers::SparseVectorStrategy.new.before_index_creation(client, "t", "v")
+
+      client.script.requests.map(&.method).should eq ["POST", "PUT"]
+    end
+
+    it "searches with a filtered sparse_vector query and no embedding service" do
+      client = ScriptedClient.new
+      client.script.replies << reply(NO_HITS)
+      store = Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::SparseVectorStrategy.new)
+
+      store.search("fox", k: 2, filter: {"term" => {"metadata.kind" => "animal"}})
+
+      body = body_of(client.script.last)
+      body["query"].should eq json(%({"bool":{
+        "must":[{"sparse_vector":{"field":"vector_field.tokens","inference_id":".elser_model_2","query":"fox"}}],
+        "filter":[{"term":{"metadata.kind":"animal"}}]}}))
+      body["size"].should eq 2
+    end
+  end
+
+  describe Elasticsearch::Helpers::ElasticsearchEmbeddings do
+    it "embeds all texts in one request and keeps their order" do
+      client = ScriptedClient.new
+      client.script.replies << reply(%({"inference_results":[{"predicted_value":[1,0.5]},{"predicted_value":[2.5,3.0]}]}))
+      embeddings = Helpers::ElasticsearchEmbeddings.new(client, model_id: "e5", input_field: "content")
+
+      embeddings.embed_documents(["a", "b"]).should eq [[1.0, 0.5], [2.5, 3.0]]
+
+      request = client.script.requests.first
+      client.script.requests.size.should eq 1
+      {request.method, request.path}.should eq({"POST", "_ml/trained_models/e5/_infer"})
+      body_of(request).should eq json(%({"docs":[{"content":"a"},{"content":"b"}]}))
+    end
+
+    it "embeds a query, and sends nothing for no texts" do
+      client = ScriptedClient.new
+      client.script.replies << reply(%({"inference_results":[{"predicted_value":[0.25]}]}))
+      embeddings = Helpers::ElasticsearchEmbeddings.new(client, model_id: "e5")
+
+      embeddings.embed_documents([] of String).should be_empty
+      embeddings.embed_query("a").should eq [0.25]
+      body_of(client.script.last).should eq json(%({"docs":[{"text_field":"a"}]}))
+    end
+
+    it "raises when a result has no vector or one is missing" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(%({"inference_results":[{"error":"bad input"}]})),
+        reply(%({"inference_results":[]})))
+      embeddings = Helpers::ElasticsearchEmbeddings.new(client, model_id: "e5")
+
+      expect_raises(Elasticsearch::Error, "bad input") { embeddings.embed_query("a") }
+      expect_raises(Elasticsearch::Error, "0 results for 1 texts") { embeddings.embed_query("a") }
     end
   end
 end
