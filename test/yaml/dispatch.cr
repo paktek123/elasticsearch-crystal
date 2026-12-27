@@ -13,10 +13,10 @@ module Elasticsearch::YamlRunner
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
       "count"          => Handler.new { |client, args| response(client.count(arguments(args))) },
-      "delete"         => Handler.new { |client, args| response(client.delete(document(args))) },
-      "exists"         => Handler.new { |client, args| JSON::Any.new(client.exists(document(args))) },
-      "get"            => Handler.new { |client, args| response(client.get(document(args))) },
-      "index"          => Handler.new { |client, args| response(client.index(document(args))) },
+      "delete"         => Handler.new { |client, args| response(client.delete(arguments(args))) },
+      "exists"         => Handler.new { |client, args| JSON::Any.new(client.exists(arguments(args))) },
+      "get"            => Handler.new { |client, args| response(client.get(arguments(args))) },
+      "index"          => Handler.new { |client, args| response(client.index(arguments(args))) },
       "indices.create" => Handler.new { |client, args| response(client.indices.create(arguments(args))) },
       "indices.delete" => Handler.new { |client, args| response(client.indices.delete(arguments(args))) },
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
@@ -38,15 +38,6 @@ module Elasticsearch::YamlRunner
                       else            raw.as(Value)
                       end
       end
-      result
-    end
-
-    # Arguments of a document API: the client still wants a `:type` (#164), and
-    # `index` reads `:id` even when the server is to generate it.
-    private def self.document(args : Args) : Hash(Symbol, Value)
-      result = arguments(args)
-      result[:type] = "_doc"
-      result[:id] = nil unless result.has_key?(:id)
       result
     end
 

@@ -33,6 +33,13 @@ client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
 client.cat.indices
 
+# documents: without :id the server generates one; :type is not needed (default "_doc")
+client.index({:index => "test_index", :body => {"title" => "foo"}})
+client.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
+client.get({:index => "test_index", :id => "1"})
+client.exists({:index => "test_index", :id => "1"})
+client.delete({:index => "test_index", :id => "1"})
+
 # reindex from one index to another (wait_for_completion=false returns a task id)
 client.reindex({:wait_for_completion => "false", :body => {"source" => {"index" => "src"}, "dest" => {"index" => "dst"}}})
 client.reindex_rethrottle({:task_id => "node:123", :requests_per_second => "-1"})
@@ -1265,14 +1272,14 @@ All of these inherit from `Elasticsearch::ApiError` (itself an `Elasticsearch::E
 
 ```crystal
 begin
-  client.get({:index => "test_index", :type => "_doc", :id => "1"})
+  client.get({:index => "test_index", :id => "1"})
 rescue e : Elasticsearch::NotFoundError
   puts e.status, e.error_type, e.reason
 end
 
 # Suppress errors for given statuses and get the response body back
-client.get({:index => "test_index", :type => "_doc", :id => "1", :ignore => 404})
-client.delete({:index => "test_index", :type => "_doc", :id => "1", :ignore => [404, 409]})
+client.get({:index => "test_index", :id => "1", :ignore => 404})
+client.delete({:index => "test_index", :id => "1", :ignore => [404, 409]})
 ```
 
 `exists`, `indices.exists` and the other `exists*` actions, as well as `ping`, keep returning `true`/`false`.
