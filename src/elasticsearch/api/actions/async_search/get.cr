@@ -16,6 +16,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/async-search.html
         #
         def get(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :id)
           if !arguments.has_key?(:id)
             raise ArgumentError.new("Required argument 'id' missing")
           end
@@ -32,7 +33,7 @@ module Elasticsearch
           id = arguments.delete(:id)
 
           method = "GET"
-          path = Utils.__pathify "_async_search", URI.encode_www_form(id.as(String), space_to_plus: false)
+          path = Utils.__pathify "_async_search", Utils.__path_segment(id, "id")
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

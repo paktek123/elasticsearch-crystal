@@ -11,6 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/get-async-eql-search-api.html
         #
         def get(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :id)
           if !arguments.has_key?(:id)
             raise ArgumentError.new("Required argument 'id' missing")
           end

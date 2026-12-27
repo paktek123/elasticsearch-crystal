@@ -58,6 +58,7 @@ module Elasticsearch
       # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/docs-termvectors.html
       #
       def termvectors(arguments = {} of Symbol => String)
+        Utils.__check_path_arguments(arguments, :index)
         arguments = arguments.dup
         if !arguments.has_key?(:index)
           raise ArgumentError.new("Required argument 'index' missing")
@@ -82,8 +83,8 @@ module Elasticsearch
 
         # ES 8+ has no mapping types: GET <index>/_termvectors[/<id>]
         path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          endpoint,
-          (arguments[:id]? || "").as(String)
+          Utils.__escape(endpoint),
+          Utils.__escape(arguments[:id]? || "")
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         if arguments.has_key? :body

@@ -40,6 +40,7 @@ module Elasticsearch
       end
 
       private def __get_response(arguments) : Common::Response
+        Utils.__check_path_arguments(arguments, :id, :index)
         if !arguments.has_key?(:id) || !arguments.has_key?(:index)
           raise ArgumentError.new("Required argument 'id' or 'index' missing")
         end

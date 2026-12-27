@@ -26,6 +26,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-indices-exists/
         #
         def exists(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :index)
           if !arguments.has_key?(:index)
             raise ArgumentError.new("Required argument 'index' missing")
           end

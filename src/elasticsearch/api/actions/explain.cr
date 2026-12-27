@@ -39,6 +39,7 @@ module Elasticsearch
       # @see http://elasticsearch.org/guide/reference/api/explain/
       #
       def explain(arguments = {} of Symbol => String)
+        Utils.__check_path_arguments(arguments, :id, :index)
         if !arguments.has_key?(:index) || !arguments.has_key?(:id)
           raise ArgumentError.new("Required argument 'index' or 'id' missing")
         end
