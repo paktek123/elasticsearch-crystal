@@ -60,6 +60,8 @@ module Elasticsearch
       #   userinfo or path; cannot be combined with `:host`, `:port`, `:url` or `:cloud_id`
       # * `:dead_node_backoff_factor`, `:max_dead_node_backoff` - seconds (default 1 and
       #   30) a failed node is skipped: `factor * 2 ** (failures - 1)`, capped at the maximum
+      # * `:max_idle_time` - seconds (default 50) a pooled connection may be idle and
+      #   still be reused; 0 disables the check
       # * `:max_retries` - times a failed request is retried on the next node (default 3,
       #   0 disables); POST is only retried when no connection could be opened
       # * `:retry_on_status` - `Array(Int32)` of 4xx/5xx statuses to retry (default
@@ -127,6 +129,7 @@ module Elasticsearch
         getter nodes : Array({String, Int32})
         getter dead_node_backoff_factor : Float64
         getter max_dead_node_backoff : Float64
+        getter max_idle_time : Float64
         getter max_retries : Int32
         getter retry_on_status : Array(Int32)
         getter? retry_on_timeout : Bool
@@ -230,11 +233,12 @@ module Elasticsearch
           @host, @port = @nodes.first
           @dead_node_backoff_factor = backoff_from(effective, :dead_node_backoff_factor, 1.0)
           @max_dead_node_backoff = backoff_from(effective, :max_dead_node_backoff, 30.0)
+          @max_idle_time = non_negative_from(effective, :max_idle_time, 50.0)
           @max_retries = max_retries_from(effective[:max_retries]?)
           @retry_on_status = retry_on_status_from(effective[:retry_on_status]?)
           @retry_on_timeout = flag_from(effective, :retry_on_timeout)
-          @retry_backoff_base = retry_backoff_from(effective, :retry_backoff_base)
-          @retry_backoff_cap = retry_backoff_from(effective, :retry_backoff_cap)
+          @retry_backoff_base = non_negative_from(effective, :retry_backoff_base, 0.0)
+          @retry_backoff_cap = non_negative_from(effective, :retry_backoff_cap, 0.0)
           if 0 < @retry_backoff_cap < @retry_backoff_base
             raise ArgumentError.new(":retry_backoff_cap must not be below :retry_backoff_base")
           end
@@ -498,9 +502,9 @@ module Elasticsearch
         end
 
         # Unlike `backoff_from`, `false` is rejected rather than taken as unset.
-        private def retry_backoff_from(settings : Settings, key : Symbol) : Float64
+        private def non_negative_from(settings : Settings, key : Symbol, default : Float64) : Float64
           value = settings[key]?
-          return 0.0 if value.nil?
+          return default if value.nil?
           seconds = value.to_s.to_f?
           unless seconds && seconds.finite? && seconds >= 0
             raise ArgumentError.new("#{key.inspect} must be a number of seconds, 0 or more, got #{value.inspect}")

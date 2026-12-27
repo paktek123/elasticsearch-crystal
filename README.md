@@ -1483,7 +1483,7 @@ end
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :token_provider => provider})
 ```
 
-A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)` replaces it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token. A sniff whose token cannot be had keeps the current nodes.
+A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)`, `with_options(bearer_token: ...)` and `with_options(user: ..., password: ...)` replace it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token. A sniff whose token cannot be had keeps the current nodes.
 
 ## Error handling
 
@@ -1992,13 +1992,15 @@ client = Elasticsearch::API::Client.new({
   :port            => 9200,
   :pool_size       => 10,    # max concurrent connections (default 10)
   :connect_timeout => 5,     # seconds, no default (OS behaviour)
-  :request_timeout => "30.5" # seconds, applies to read and write, no default
+  :request_timeout => "30.5", # seconds, applies to read and write, no default
+  :max_idle_time   => 50     # seconds an idle connection is still reused (default 50)
 })
 ```
 
 - Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
 - A timeout raises `Elasticsearch::ConnectionTimeout`. It is not retried unless `:retry_on_timeout` is set, see [Retries](#retries).
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
+- A pooled connection that has been idle for longer than `:max_idle_time` seconds (default 50) is closed, and the request goes out on a new one, whatever its method. Servers and load balancers close idle connections, often after 60 seconds, and a POST sent on such a connection fails without being resent. Keep the value below the shortest idle timeout between the client and Elasticsearch; `0` disables the check. A negative or non-numeric value raises `ArgumentError` when the client is built.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
@@ -2138,7 +2140,33 @@ child.with_options(headers: {"X-Team" => "ops"}) # further children merge over t
 client.cat.health                                # unchanged: no extra headers or timeout
 ```
 
-`api_key: "..."` sends `Authorization: ApiKey ...` and replaces any client-level credentials. Over plain `http`, both `api_key:` and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`.
+A child can use other credentials, for example to act for one of several users:
+
+```
+client.with_options(api_key: "...")                    # Authorization: ApiKey ...
+client.with_options(bearer_token: "...")               # Authorization: Bearer ...
+client.with_options(user: "alice", password: "...")    # basic auth
+```
+
+Each replaces every client-level credential: `:api_key`, `:api_key_id`, `:bearer_token`, `:token_provider`, `:user`, `:password`, credentials in `:url` and an `Authorization` entry in `:headers`. Passing more than one kind (an `Authorization` entry in `headers:` included), or only one of `user:` and `password:`, raises `ArgumentError`. Over plain `http`, all of these and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`.
+
+A child can also ignore statuses and change the retry settings:
+
+```
+child = client.with_options(
+  ignore: 404,              # or an Array(Int32); not raised on any request of the child
+  max_retries: 0,           # 0 disables retries
+  retry_on_status: [429, 503],
+  retry_on_timeout: true,
+  retry_backoff_base: 0.5,  # seconds
+  retry_backoff_cap: 10     # seconds
+)
+
+child.indices.delete({:index => "missing"}) # no NotFoundError
+child.indices.exists({:index => "missing"}) # => false
+```
+
+An `:ignore` argument on a call replaces the child's `ignore`. The retry options are validated like the client settings of the same names (`ArgumentError`). Options left out are inherited from the parent.
 
 ### Reindex task management (Elasticsearch 9.5+)
 

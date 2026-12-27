@@ -16,7 +16,7 @@ module Elasticsearch
         #
         #     client.indices.get_mapping index: 'foo', type: 'baz'
         #
-        # @option arguments [List] :index A comma-separated list of index names; use `_all` or empty string for all indices
+        # @option arguments [List] :index A comma-separated list of index names; omit, or use `_all`, for all indices
         # @option arguments [List] :type A comma-separated list of document types
         # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into
         #                                               no concrete indices. (This includes `_all` string or when no
@@ -32,6 +32,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/current/indices-get-mapping.html
         #
         def get_mapping(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
           arguments = arguments.dup
 
           valid_params = [
@@ -42,14 +43,14 @@ module Elasticsearch
             :master_timeout,
           ]
 
-          if !arguments.has_key? :type
-            arguments[:type] = ""
-          end
+          type = arguments.has_key?(:type) ? arguments[:type] : ""
+          # :index is optional, except together with :type.
+          index = arguments.has_key?(:type) ? arguments[:index] : arguments[:index]?
 
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)),
+          path = Utils.__pathify Utils.__listify(index.as(String | Nil)),
             "_mapping",
-            Utils.__listify(arguments[:type].as(String))
+            Utils.__listify(type.as(String))
           # ES 8+ rejects the empty `type` parameter.
           params = Utils.__validate_and_extract_params arguments, valid_params, [:type]
           body = nil

@@ -49,6 +49,7 @@ module Elasticsearch
         #
         def aliases(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             # `local` is 8.x only (removed in 9.0); kept so 8.19 users keep working.
             :local,
