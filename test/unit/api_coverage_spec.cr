@@ -264,4 +264,69 @@ describe ApiCoverage do
     names.should_not be_empty
     names.tally.select { |_, c| c > 1 }.keys.should eq([] of String)
   end
+
+  describe "params that are not gaps" do
+    schema = ApiCoverage.parse_spec(<<-JSON)
+      {"endpoints":[{"name":"a.get","request":{"namespace":"a","name":"Request"}}],
+       "types":[
+        {"name":{"namespace":"a","name":"Request"},
+         "attachedBehaviors":["Common"],
+         "query":[{"name":"fields"},{"name":"flagged","availability":{"stack":{"visibility":"feature_flag"},"serverless":{}}},
+                  {"name":"secret","availability":{"stack":{"visibility":"private"}}},
+                  {"name":"cloud","availability":{"serverless":{}}},
+                  {"name":"recent","availability":{"stack":{"since":"9.6.0"}}}],
+         "path":[{"name":"fields"},{"name":"index"},{"name":"_slice","availability":{"stack":{"visibility":"feature_flag"}}}]},
+        {"name":{"namespace":"_spec_utils","name":"Common"},"properties":[{"name":"hidden_common","availability":{"serverless":{}}}]}
+       ]}
+      JSON
+
+    diff = ->(src : String) do
+      client = ApiCoverage.parse_client_file("a", "get.cr", src).not_nil!
+      ApiCoverage.diff(schema, [client])["a"].diffs.first?
+    end
+
+    complete = "def get(arguments)\n  arguments[:index]\n  Utils.__validate_and_extract_params arguments, [:fields, :recent]\nend"
+
+    it "leaves out feature-flagged, private and serverless-only params" do
+      schema["a.get"].hidden.should eq(Set{"flagged", "secret", "cloud", "_slice", "hidden_common"})
+      schema["a.get"].query.should eq(Set{"fields", "recent"})
+      diff.call(complete).should be_nil
+    end
+
+    it "does not report a hidden param the client accepts as client-only" do
+      src = "def get(arguments)\n  arguments[:index]\n  arguments[:_slice]\n" \
+            "  Utils.__validate_and_extract_params arguments, [:fields, :recent, :flagged, :cloud]\nend"
+      diff.call(src).should be_nil
+    end
+
+    it "accepts a path-and-query param handled in the path" do
+      src = "def get(arguments)\n  arguments[:index]\n  arguments[:fields]\n" \
+            "  Utils.__validate_and_extract_params arguments, [:recent]\nend"
+      diff.call(src).should be_nil
+    end
+
+    it "still reports a param missing from both path and query" do
+      d = diff.call("def get(arguments)\n  Utils.__validate_and_extract_params arguments, [:recent]\nend").not_nil!
+      d.spec_only_query.should eq(["fields"])
+      d.spec_only_path.should eq(["fields", "index"])
+    end
+
+    it "reads path args from a copy of the arguments" do
+      src = "def get(arguments)\n  args = arguments.dup\n  args[:index]?\n  args.delete(:feature)\n  other.delete(:no)\nend"
+      ApiCoverage.parse_client_file("a", "get.cr", src).not_nil!.path.should eq(Set{"index", "feature"})
+    end
+
+    it "reads path args taken through a loop of names" do
+      src = "def get(arguments)\n  x, y = {:x, :y}.map do |name|\n" \
+            "    Utils.__path_segment(arguments.delete(name), name.to_s)\n  end\n" \
+            "  {:q}.each { |key| body[key] = arguments.delete(key) }\nend"
+      ApiCoverage.parse_client_file("a", "get.cr", src).not_nil!.path.should eq(Set{"x", "y"})
+    end
+
+    it "counts a deleted path part that is also in valid_params as a path arg" do
+      src = "def get(arguments)\n  arguments.delete(:index)\n" \
+            "  Utils.__validate_and_extract_params arguments, [:fields, :recent, :index]\nend"
+      diff.call(src).should be_nil
+    end
+  end
 end
