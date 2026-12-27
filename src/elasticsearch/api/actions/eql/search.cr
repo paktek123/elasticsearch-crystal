@@ -41,7 +41,7 @@ module Elasticsearch
           ]
           # GET with a body is allowed by the spec; POST is equally valid.
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_eql/search"
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index], "index", required: true)), "_eql/search"
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = arguments[:body]
 

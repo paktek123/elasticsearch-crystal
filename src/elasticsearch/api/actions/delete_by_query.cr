@@ -90,7 +90,7 @@ module Elasticsearch
         ]
 
         method = "POST"
-        path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_delete_by_query"
+        path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index], "index", required: true)), "_delete_by_query"
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         if arguments.has_key? :body

@@ -42,7 +42,7 @@ module Elasticsearch
         ]
 
         method = "POST"
-        path = Utils.__pathify Utils.__listify(index.as(String)), "_msearch/template"
+        path = Utils.__pathify Utils.__listify(Utils.__list_names(index, "index")), "_msearch/template"
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = case payload = arguments[:body]

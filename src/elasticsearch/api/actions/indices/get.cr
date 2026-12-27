@@ -48,7 +48,7 @@ module Elasticsearch
 
           feature = arguments.delete(:feature) || ""
 
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), Utils.__listify(feature.as(String))
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index], "index", required: true)), Utils.__listify(feature.as(String))
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

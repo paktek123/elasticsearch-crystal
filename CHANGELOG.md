@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `:index`, `:h`, `:name`, `:fields`, `:node_id` and `:snapshot` accept an Array of names wherever they take a list, and an empty Array raises `ArgumentError` (Elasticsearch 8.19 and 9.x). ([#448](https://github.com/paktek123/elasticsearch-crystal/issues/448))
+- Validate list arguments more strictly, including `indices.clear_cache` with a nil or blank `:index` and a blank String where a list is required. ([#448](https://github.com/paktek123/elasticsearch-crystal/issues/448))
+- `cat.*` methods no longer percent-encode a String `:h` twice, so wildcards such as `h: "*"` work. ([#448](https://github.com/paktek123/elasticsearch-crystal/issues/448))
+
 ## [0.17.0] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.

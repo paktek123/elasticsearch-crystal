@@ -54,7 +54,7 @@ module Elasticsearch
           path = "_cat/nodes"
           arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
-          params[:h] = Utils.__listify(params[:h].as(String), {:escape => false}) if params.has_key?(:h)
+          params[:h] = Utils.__listify(Utils.__list_names(params[:h], "h"), {:escape => false}) if params.has_key?(:h)
 
           body = nil
 
