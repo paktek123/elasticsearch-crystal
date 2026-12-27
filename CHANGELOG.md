@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Datafeed APIs: `ml.put_datafeed`, `get_datafeeds`, `get_datafeed_stats`, `update_datafeed`, `delete_datafeed`, `start_datafeed`, `stop_datafeed` and `preview_datafeed` (Elasticsearch 8.19 and 9.x). (#105)
 
+### Fixed
+- `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
+
 ## [0.16.0] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
