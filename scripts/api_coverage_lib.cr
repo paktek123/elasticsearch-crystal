@@ -78,6 +78,10 @@ module ApiCoverage
       if (req = ep["request"]?) && req.raw && (t = types["#{req["namespace"].as_s}.#{req["name"].as_s}"]?)
         collect_params(t, types, query, path, Set(String).new)
       end
+      # The spec names the ID of each `inference.put_<service>` endpoint `<service>_inference_id`.
+      if full.starts_with?("inference.put_")
+        path = path.map(&.sub(/^[a-z0-9]+_inference_id$/, "inference_id")).to_set
+      end
       # No availability information at all means generally available. Otherwise an endpoint
       # without a `stack` entry is not available there; visibility and stability are optional.
       availability = ep["availability"]?.try(&.as_h)
@@ -115,32 +119,101 @@ module ApiCoverage
     end
   end
 
-  # Extracts the client method, valid_params and path args from one action file.
+  # A literal array, which may hold quoted symbols such as `:"match[]"`.
+  LIST = %q(\[((?:"[^"]*"|[^\]"])*)\])
+
+  # The params list (inline, or a variable) and optional exclude list of one
+  # `__validate_and_extract_params` call.
+  EXTRACT_CALL = Regex.new(
+    "__validate_and_extract_params[ (]\\s*[a-z_]+(?:\\.[a-z_]+(?:\\([^)]*\\))?)?\\s*," \
+    "\\s*(?:#{LIST}|[a-z_]+)(?:\\s*,\\s*#{LIST})?", Regex::Options::MULTILINE)
+
+  # Path args read by helpers that are not private methods, so the scanner cannot follow them.
+  HELPER_PATH_ARGS = {"Prometheus.path(" => ["index"]}
+
+  private def self.symbols(list : String) : Array(String)
+    list.gsub(/#[^{\n][^\n]*/, "").scan(/:(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/).map { |s| s[1]? || s[2] }
+  end
+
+  # The private methods of a source file, keyed by name.
+  def self.parse_helpers(source : String) : Hash(String, String)
+    helpers = {} of String => String
+    source.scan(/^([ \t]*)private def ([a-z_][a-z0-9_]*[?!]?).*?^\1end$/m) { |m| helpers[m[2]] = m[0] }
+    helpers
+  end
+
+  # `source` without its private methods, followed by those it calls, directly or not.
+  private def self.with_helpers(source : String, helpers : Hash(String, String)) : String
+    all = helpers.merge(parse_helpers(source))
+    code = all.each_value.reduce(source) { |text, body| text.sub(body, "") }
+    pending = all.dup
+    loop do
+      name = pending.keys.find { |n| code.matches?(Regex.new("(?<![\\w.:])#{Regex.escape(n)}\\(")) }
+      return code unless name
+      code += "\n" + pending.delete(name).not_nil!
+    end
+  end
+
+  # One source per method that a `{% for x in CONSTANT %}` loop generates, where the
+  # constant is a `%w(...)` list; otherwise the source itself.
+  private def self.expand_macro_loops(source : String) : Array(String)
+    loop_match = source.match(/\{% for ([a-z_]+) in ([A-Z_]+) %\}(.*?)\{% end %\}/m)
+    return [source] unless loop_match
+    values = source.match(Regex.new("#{loop_match[2]}\\s*=\\s*%w\\(([^)]*)\\)")).try &.[1]
+    return [source] unless values
+    values.split.map { |v| loop_match[3].gsub("{{#{loop_match[1]}.id}}", v) }
+  end
+
+  # The first client method of an action file, or nil if it defines none.
   def self.parse_client_file(namespace : String, file : String, source : String) : ClientEndpoint?
+    parse_client_endpoints(namespace, file, source).first?
+  end
+
+  # Extracts the client methods of one action file, with their query params and path args.
+  # `helpers` are private methods defined elsewhere in the namespace.
+  def self.parse_client_endpoints(namespace : String, file : String, source : String,
+                                  helpers = {} of String => String) : Array(ClientEndpoint)
+    expand_macro_loops(source).compact_map do |method_source|
+      parse_client_method(namespace, file, with_helpers(method_source, helpers))
+    end
+  end
+
+  private def self.parse_client_method(namespace : String, file : String, source : String) : ClientEndpoint?
     name = source.match(/^\s*def ([a-z][a-z0-9_]*[?!]?)\(/m).try &.[1]
     return nil unless name
     params = Set(String).new
-    if (m = source.match(/valid_params\s*=\s*\[(.*?)\]/m))
-      m[1].scan(/:([A-Za-z_][A-Za-z0-9_]*)/) { |s| params << s[1] }
+    excluded = Set(String).new
+    source.scan(Regex.new("valid_params\\s*=\\s*#{LIST}", Regex::Options::MULTILINE)) { |m| params.concat(symbols(m[1])) }
+    source.scan(EXTRACT_CALL) do |m|
+      m[1]?.try { |list| params.concat(symbols(list)) }
+      m[2]?.try { |list| excluded.concat(symbols(list)) }
     end
+    params -= excluded
     path = Set(String).new
     source.scan(/arguments(?:\[:|\.delete\(:)([a-z_]+)/) { |s| path << s[1] }
+    source.scan(/arguments\.reject\(([^)]*)\)/) { |s| path.concat(symbols(s[1])) }
+    source.scan(/\(arguments,\s*:([a-z_]+)\)/) { |s| path << s[1] }
+    HELPER_PATH_ARGS.each { |call, args| path.concat(args) if source.includes?(call) }
     path -= params
     path.delete("body")
     ClientEndpoint.new(namespace, name.rstrip("?!"), params, path, file)
   end
 
-  # Reads src/elasticsearch/api/actions/**.cr (top level = root namespace).
+  # Reads src/elasticsearch/api/actions/**.cr (top level = root namespace). Private
+  # methods are shared within a namespace, including those in ../namespace/<name>.cr.
   def self.parse_client(actions_dir : String) : Array(ClientEndpoint)
-    out = [] of ClientEndpoint
-    Dir.glob(File.join(actions_dir, "**", "*.cr")).sort.each do |f|
+    files = Dir.glob(File.join(actions_dir, "**", "*.cr")).sort.map do |f|
       rel = f.sub(actions_dir, "").lstrip('/')
       ns = rel.includes?('/') ? rel.split('/').first : ROOT
-      if ep = parse_client_file(ns, rel, File.read(f))
-        out << ep
-      end
+      {ns, rel, File.read(f)}
     end
-    out
+    files.group_by(&.[0]).flat_map do |ns, group|
+      helpers = {} of String => String
+      shared = File.join(actions_dir, "..", "namespace", "#{ns}.cr")
+      helpers.merge!(parse_helpers(File.read(shared))) if File.exists?(shared)
+      group.each { |(_, _, source)| helpers.merge!(parse_helpers(source)) }
+      group.flat_map { |(_, rel, source)| parse_client_endpoints(ns, rel, source, helpers) }
+    end
   end
 
   # Spec names use e.g. "exists" for HEAD; the client may name things slightly differently, so match by namespace + method name.
@@ -182,7 +255,7 @@ module ApiCoverage
     String.build do |io|
       io << "# API coverage\n\n"
       io << "Generated by `make api-coverage` from `elastic/elasticsearch-specification` branch `#{branch}`. Do not edit by hand.\n\n"
-      io << "Path-param detection for the client is heuristic (arguments read by each action); query params come from `valid_params`, plus the common params every action accepts (`COMMON_QUERY_PARAMS`).\n\n"
+      io << "Path-param detection for the client is heuristic (arguments read by each action); query params come from the list each action passes to `__validate_and_extract_params`, minus the excluded keys, plus the common params every action accepts (`COMMON_QUERY_PARAMS`).\n\n"
       io << "| Namespace | Implemented | Missing | Missing (stable) | Client-only (not in spec) | Endpoints with param differences |\n|---|---|---|---|---|---|\n"
       reports.each { |ns, r| io << "| #{ns} | #{r.implemented.size} | #{r.missing.size} | #{r.missing_stable} | #{r.client_only.size} | #{r.diffs.size} |\n" }
       reports.each do |ns, r|
