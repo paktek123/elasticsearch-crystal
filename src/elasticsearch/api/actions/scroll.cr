@@ -21,6 +21,7 @@ module Elasticsearch
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/scroll-api.html
       #
       def scroll(arguments = {} of Symbol => String)
+        arguments = arguments.dup
         if !arguments.has_key?(:scroll_id)
           raise ArgumentError.new("Required argument 'scroll_id' missing")
         end

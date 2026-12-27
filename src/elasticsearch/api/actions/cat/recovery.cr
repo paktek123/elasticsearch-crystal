@@ -46,6 +46,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/cat-recovery.html
         #
         def recovery(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :bytes,
             :h,

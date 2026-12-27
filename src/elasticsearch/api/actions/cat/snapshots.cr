@@ -24,6 +24,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cat-snapshots.html
         #
         def snapshots(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:repository)
             raise ArgumentError.new("Required argument 'repository' missing")
           end

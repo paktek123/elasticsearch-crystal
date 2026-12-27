@@ -16,6 +16,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/secure-settings.html#reloadable-secure-settings
         #
         def reload_secure_settings(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [:timeout]
 
           node_id = arguments.delete(:node_id) || ""

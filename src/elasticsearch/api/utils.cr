@@ -369,6 +369,7 @@ module Elasticsearch
       end
 
       private def __extract_params(arguments, params = [] of Symbol, exclude = [] of Symbol) # : Hash(Symbol, String | Bool)
+        arguments = arguments.dup
         # result = {} of Symbol | Char => Char | String | Bool | Array(String)
 
         action_params = params - exclude

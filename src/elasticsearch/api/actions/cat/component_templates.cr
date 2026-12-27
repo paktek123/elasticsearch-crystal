@@ -18,6 +18,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cat-component-templates.html
         #
         def component_templates(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :format,
             :h,
