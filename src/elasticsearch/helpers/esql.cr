@@ -2,6 +2,7 @@ require "json"
 require "../errors"
 require "../api/namespace/common"
 require "../api/namespace/esql"
+require "../types/decoding"
 require "./common"
 
 module Elasticsearch
@@ -203,7 +204,7 @@ module Elasticsearch
       def self.to_records_as(type : T.class, response, *, columnar : Bool = false) : Array(T) forall T
         to_records(response, columnar: columnar)[:records].map_with_index do |record, row|
           begin
-            T.from_json(record.to_json)
+            Elasticsearch::Types::Decoding.decode(T, record.to_json)
           rescue ex
             raise RowError.new("ES|QL row #{row} does not fit #{T}: #{ex.message}", row, ex)
           end

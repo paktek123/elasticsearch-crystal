@@ -1,5 +1,6 @@
 require "./connection"
 require "./proxy"
+require "./node_pool"
 
 module Elasticsearch
   module Transport
@@ -17,6 +18,8 @@ module Elasticsearch
       getter request_timeout : Float64?
       getter tls : OpenSSL::SSL::Context::Client?
       getter proxy : Proxy?
+      # Seconds a connection may stay idle and still be reused, 0 for no limit.
+      getter max_idle_time : Float64
 
       # A checked out connection. `fresh` is true when it has not served a request yet.
       record Lease, client : Connection, fresh : Bool
@@ -37,7 +40,7 @@ module Elasticsearch
       def initialize(@host : String, @port : Int32, @size : Int32 = 10,
                      @connect_timeout : Float64? = nil, @request_timeout : Float64? = nil,
                      @tls : OpenSSL::SSL::Context::Client? = nil,
-                     @proxy : Proxy? = nil)
+                     @proxy : Proxy? = nil, @max_idle_time : Float64 = 0.0)
         raise ArgumentError.new("pool_size must be at least 1") if @size < 1
         @idle = Channel(Connection?).new(@size)
         @created = 0
@@ -67,6 +70,7 @@ module Elasticsearch
         if closed?
           lease.client.close
         else
+          lease.client.idle_since = NodePool.monotonic
           @idle.send(lease.client)
           close_idle if retired?
         end
@@ -149,7 +153,21 @@ module Elasticsearch
       end
 
       private def lease_for(slot : Connection?) : Lease
-        slot ? Lease.new(slot, false) : Lease.new(build_client, true)
+        return Lease.new(build_client, true) unless slot
+        return Lease.new(slot, false) unless expired?(slot)
+        # A server or load balancer may be about to close it, or already has
+        begin
+          slot.close
+        rescue IO::Error | OpenSSL::SSL::Error
+          # it is dropped either way
+        end
+        Lease.new(build_client, true)
+      end
+
+      private def expired?(client : Connection) : Bool
+        return false unless @max_idle_time > 0
+        return false unless since = client.idle_since
+        (NodePool.monotonic - since).total_seconds > @max_idle_time
       end
 
       private def build_client : Connection

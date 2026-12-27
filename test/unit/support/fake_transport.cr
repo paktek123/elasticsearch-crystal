@@ -39,14 +39,10 @@ module Elasticsearch
         @response = Elasticsearch::API::Common::Response.new(status, body, headers)
       end
 
-      # NDJSON String bodies are sent as-is, everything else is JSON encoded, like the real transport.
-      private def serialized_body(body, headers)
-        return nil if body.nil?
-        if body.is_a?(String) && headers && headers["Content-Type"]? == "application/x-ndjson"
-          body
-        else
-          body.to_json
-        end
+      # String bodies are sent as-is, everything else is JSON encoded, like the real transport.
+      private def serialized_body(body)
+        return body if body.nil? || body.is_a?(String)
+        body.to_json
       end
 
       # Mirrors how the real transport turns arguments into a query string and body.
@@ -58,7 +54,7 @@ module Elasticsearch
           value = Elasticsearch::API::Common::Client.query_value(k.to_s, v)
           normalized[k.to_s] = value.is_a?(Array) ? v.to_s : value
         end
-        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : (ndjson ? body.to_s : serialized_body(body, headers)), headers, retry)
+        @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : (ndjson ? body.to_s : serialized_body(body)), headers, retry)
         answer = @queued.shift? || @response
         raise answer if answer.is_a?(Exception)
         answer

@@ -50,6 +50,7 @@ module Elasticsearch
         #
         def shards(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             :master_timeout,
             :bytes,

@@ -22,6 +22,7 @@ module Elasticsearch
         #
         def status(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             :ignore_unavailable,
             :master_timeout,

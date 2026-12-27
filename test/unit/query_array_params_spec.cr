@@ -46,6 +46,20 @@ describe "Array query parameters" do
       .should eq ["open,closed", "x,y"]
   end
 
+  it "validates list arguments of tasks.cancel" do
+    [[] of String, [""], [" "], ["a", ""], [","]].each do |value|
+      expect_raises(ArgumentError, "actions") { client.tasks.cancel({:actions => value}) }
+      expect_raises(ArgumentError, "nodes") { client.tasks.cancel({:nodes => value}) }
+    end
+    targets.should be_empty
+  end
+
+  it "sends list arguments of tasks.cancel comma-separated" do
+    client.tasks.cancel({:actions => ["a", "b"], :nodes => ["n1"]})
+    query = URI.parse(targets.first).query_params
+    {query["actions"], query["nodes"]}.should eq({"a,b", "n1"})
+  end
+
   it "leaves String, number and Bool values as they are" do
     client.search({:index => "a", :q => "x y", :size => 2, :explain => true})
     query = URI.parse(targets.first).query_params

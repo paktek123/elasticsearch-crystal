@@ -6,12 +6,12 @@ module Elasticsearch
       #
       # @example Return information about multiple documents in a specific index
       #
-      #     subject.mtermvectors index: 'my-index', type: 'my-type', body: { ids: [1, 2, 3] }
+      #     subject.mtermvectors index: 'my-index', body: { ids: [1, 2, 3] }
       #
       # @option arguments [String] :index The name of the index
-      # @option arguments [String] :type The type of the document
+      # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [Hash] :body Document identifiers; can be either `docs` (containing full document information)
-      #                                or `ids` (when index and type is provided in the URL (*Required*)
+      #                                or `ids` (when the index is provided in the URL (*Required*)
       # @option arguments [List] :ids A comma-separated list of documents ids (alternative to `:body`)
       # @option arguments [Boolean] :term_statistics Whether total term frequency and
       #                                              document frequency should be returned.
@@ -36,6 +36,8 @@ module Elasticsearch
       #
       def mtermvectors(arguments = {} of Symbol => String)
         arguments = arguments.dup
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :ids,
           :term_statistics,

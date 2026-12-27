@@ -37,9 +37,8 @@ module Elasticsearch
         #                                   }
         #
         # @option arguments [List] :index A comma-separated list of index names to restrict the operation;
-        #                                 use `_all` or empty string to perform the operation on all indices
-        # @option arguments [List] :type A comma-separated list of document types to restrict the operation;
-        #                                leave empty to perform the operation on all types
+        #                                 omit, or use `_all`, to perform the operation on all indices
+        # @option arguments [List] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
         # @option arguments [Hash] :body The query definition specified with the Query DSL
         # @option arguments [Boolean] :explain Return detailed information about the error
         # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored
@@ -66,7 +65,10 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/validate/
         #
         def validate_query(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
           arguments = arguments.dup
+
+          Utils.__ignore_type(arguments)
 
           valid_params = [
             :rewrite,
@@ -85,18 +87,18 @@ module Elasticsearch
             :routing,
           ]
 
+          arguments = arguments.dup
+
+          index = arguments[:index]?
+
           if arguments.has_key? :body
             arg_body = arguments.delete(:body)
           else
             arg_body = nil
           end
 
-          type = arguments.delete(:type) || ""
-
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)),
-            Utils.__listify(type),
-            "_validate/query"
+          path = Utils.__pathify Utils.__listify(index.as(String | Nil)), "_validate/query"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = arg_body

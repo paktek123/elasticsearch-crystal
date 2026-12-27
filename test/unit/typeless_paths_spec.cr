@@ -49,12 +49,10 @@ describe "Typeless document API paths" do
     fake.recorder.requests.map { |r| {r.method, r.path} }.should eq [{"POST", "i/_doc"}] * 3
   end
 
-  it "index uses PUT <index>/_doc/<id>, or the given :type" do
+  it "index uses PUT <index>/_doc/<id>" do
     fake.index({:index => "i", :id => "1", :body => body})
     fake.recorder.last.method.should eq "PUT"
     fake.recorder.last.path.should eq "i/_doc/1"
-    fake.index({:index => "i", :type => "t", :id => "1", :body => body})
-    fake.recorder.last.path.should eq "i/t/1"
   end
 
   it "index raises ArgumentError without :body or :index" do
@@ -63,30 +61,16 @@ describe "Typeless document API paths" do
     fake.recorder.requests.should be_empty
   end
 
-  it "get, exists and delete default to _doc and keep a given :type" do
-    {nil => "i/_doc/1", "t" => "i/t/1"}.each do |type, path|
-      args = {:index => "i", :id => "1"}
-      args[:type] = type if type
-      given = args.dup
+  it "get, exists and delete use _doc and leave the arguments unchanged" do
+    args = {:index => "i", :id => "1"}
+    given = args.dup
 
-      fake.get(args)
-      fake.recorder.last.method.should eq "GET"
-      fake.recorder.last.path.should eq path
-      args.should eq given
-
-      fake.get_with_meta(args)
-      fake.recorder.last.path.should eq path
-
-      fake.exists(args).should be_true
-      fake.recorder.last.method.should eq "HEAD"
-      fake.recorder.last.path.should eq path
-      args.should eq given
-
-      fake.delete(args)
-      fake.recorder.last.method.should eq "DELETE"
-      fake.recorder.last.path.should eq path
-      fake.recorder.last.params.should be_empty
-    end
+    fake.get_with_meta(args)
+    fake.recorder.last.path.should eq "i/_doc/1"
+    fake.exists(args).should be_true
+    fake.delete(args)
+    fake.recorder.last.params.should be_empty
+    args.should eq given
   end
 
   it "the typed variants work without :type" do

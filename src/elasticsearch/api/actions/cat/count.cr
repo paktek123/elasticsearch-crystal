@@ -37,6 +37,7 @@ module Elasticsearch
         #
         def count(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             :h,
             :help,

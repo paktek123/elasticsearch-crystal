@@ -52,7 +52,10 @@ module Elasticsearch
       #
       # Supported settings:
       #
-      # * `:url`      - full URL, e.g. `https://user:pass@host:9200`
+      # * `:url`      - full URL, e.g. `https://user:pass@host:9200`. A path, as in
+      #   `https://host:443/es`, is put before every request path; a query or fragment
+      #   is rejected, a path cannot be combined with sniffing or `:cloud_id`, and
+      #   request paths with a `.` or `..` segment are then refused
       # * `:scheme`   - `"http"` (default) or `"https"`
       # * `:host`     - defaults to `"localhost"`
       # * `:port`     - defaults to `9200`
@@ -60,6 +63,8 @@ module Elasticsearch
       #   userinfo or path; cannot be combined with `:host`, `:port`, `:url` or `:cloud_id`
       # * `:dead_node_backoff_factor`, `:max_dead_node_backoff` - seconds (default 1 and
       #   30) a failed node is skipped: `factor * 2 ** (failures - 1)`, capped at the maximum
+      # * `:max_idle_time` - seconds (default 50) a pooled connection may be idle and
+      #   still be reused; 0 disables the check
       # * `:max_retries` - times a failed request is retried on the next node (default 3,
       #   0 disables); POST is only retried when no connection could be opened
       # * `:retry_on_status` - `Array(Int32)` of 4xx/5xx statuses to retry (default
@@ -123,10 +128,13 @@ module Elasticsearch
         getter scheme : String
         getter host : String
         getter port : Int32
+        # Path of `:url` without its trailing slash, e.g. `"/es"`; empty when there is none.
+        getter path_prefix : String
         # `{host, port}` of every node; `host` and `port` are those of the first.
         getter nodes : Array({String, Int32})
         getter dead_node_backoff_factor : Float64
         getter max_dead_node_backoff : Float64
+        getter max_idle_time : Float64
         getter max_retries : Int32
         getter retry_on_status : Array(Int32)
         getter? retry_on_timeout : Bool
@@ -176,6 +184,7 @@ module Elasticsearch
           url_password = nil
           hosts_scheme = nil
           hosts = nil
+          path_prefix = ""
 
           if settings.has_key?(:hosts)
             hosts_scheme, hosts = parse_hosts(settings)
@@ -186,12 +195,16 @@ module Elasticsearch
             url_scheme = uri.scheme
             url_host = uri.hostname
             url_port = uri.port
+            path_prefix = path_prefix_from(uri)
             # URI.parse already form-decodes user/password (turning "+" into a
             # space), so read the raw userinfo and percent-decode it (RFC 3986).
             if info = uri.userinfo
               raw_user, sep, raw_pass = info.partition(':')
               url_user = URI.decode(raw_user)
               url_password = URI.decode(raw_pass) unless sep.empty?
+              if !path_prefix.empty? && raw_pass.includes?('@')
+                raise ArgumentError.new(":url password must be percent-encoded when the URL has a path")
+              end
             end
           end
 
@@ -225,16 +238,18 @@ module Elasticsearch
                    elsif cloud_id = effective[:cloud_id]?
                      [Elasticsearch::API::Auth.parse_cloud_id(cloud_id.to_s)]
                    else
-                     [{effective[:host].to_s, port_from(effective[:port]?) || 9200}]
+                     [{host_from(effective[:host]), port_from(effective[:port]?) || 9200}]
                    end
           @host, @port = @nodes.first
+          @path_prefix = path_prefix
           @dead_node_backoff_factor = backoff_from(effective, :dead_node_backoff_factor, 1.0)
           @max_dead_node_backoff = backoff_from(effective, :max_dead_node_backoff, 30.0)
+          @max_idle_time = non_negative_from(effective, :max_idle_time, 50.0)
           @max_retries = max_retries_from(effective[:max_retries]?)
           @retry_on_status = retry_on_status_from(effective[:retry_on_status]?)
           @retry_on_timeout = flag_from(effective, :retry_on_timeout)
-          @retry_backoff_base = retry_backoff_from(effective, :retry_backoff_base)
-          @retry_backoff_cap = retry_backoff_from(effective, :retry_backoff_cap)
+          @retry_backoff_base = non_negative_from(effective, :retry_backoff_base, 0.0)
+          @retry_backoff_cap = non_negative_from(effective, :retry_backoff_cap, 0.0)
           if 0 < @retry_backoff_cap < @retry_backoff_base
             raise ArgumentError.new(":retry_backoff_cap must not be below :retry_backoff_base")
           end
@@ -250,6 +265,12 @@ module Elasticsearch
           @serverless = serverless_from(effective[:server_mode]?)
           if (@sniff_on_start || @sniff_on_node_failure || @sniff_interval) && (@serverless || effective.has_key?(:cloud_id))
             raise ArgumentError.new("Sniffing cannot be used with `:cloud_id` or `:server_mode => :serverless`")
+          end
+          if !@path_prefix.empty? && effective.has_key?(:cloud_id)
+            raise ArgumentError.new("A path in `:url` cannot be used with `:cloud_id`")
+          end
+          if !@path_prefix.empty? && (@sniff_on_start || @sniff_on_node_failure || @sniff_interval)
+            raise ArgumentError.new("Sniffing cannot be used with a path in `:url`, as published node addresses carry none")
           end
           @proxy = effective[:proxy]?.try { |value| Elasticsearch::Transport::Proxy.parse(value) }
           @ca_fingerprint = fingerprint_from(effective[:ca_fingerprint]?)
@@ -277,6 +298,8 @@ module Elasticsearch
           if @scheme == "https" && !@verify
             Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
           end
+
+          effective[:headers]?.as?(Hash(String, String)).try { |headers| check_authorization_scheme(headers) }
         end
 
         # Time to wait before retry number `retry` (1 for the first): random, between
@@ -295,6 +318,15 @@ module Elasticsearch
         # Opt-in flag for credentials over plain http (see Auth.insecure_allowed?).
         def allow_insecure_auth? : Bool
           Elasticsearch::API::Auth.insecure_allowed?(@effective)
+        end
+
+        # Raises `ArgumentError` for an `Authorization` entry over plain http, as for the
+        # other auth settings, unless `:allow_insecure_auth` is set.
+        def check_authorization_scheme(headers : Hash(String, String)) : Nil
+          return if https? || allow_insecure_auth?
+          if headers.any? { |name, _| name.downcase == "authorization" }
+            raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
+          end
         end
 
         # Base URL without credentials, e.g. `https://localhost:9200`
@@ -449,6 +481,25 @@ module Elasticsearch
           hex.hexbytes
         end
 
+        # The normalized path of `:url`. Messages never quote the URL, which may
+        # contain credentials.
+        private def path_prefix_from(uri : URI) : String
+          if uri.query || uri.fragment
+            raise ArgumentError.new(":url must not have a query or fragment")
+          end
+          # Without a host (`"localhost"`), what parses as a path is not one
+          return "" if uri.host.to_s.empty?
+          path = uri.path.strip('/')
+          if path.each_char.any? { |char| char.whitespace? || char.control? }
+            raise ArgumentError.new(":url path must be percent-encoded")
+          end
+          # An unencoded "@" or "/" in the password leaves an "@" in the path or host
+          if path.includes?('@') || (!path.empty? && uri.host.to_s.includes?('@'))
+            raise ArgumentError.new(":url must percent-encode \"@\" and \"/\" in the password, and \"@\" in the path")
+          end
+          path.empty? ? "" : "/#{path}"
+        end
+
         # The scheme and `{host, port}` pairs of `:hosts`. Messages name an entry by
         # its position only, since a URL may contain credentials.
         private def parse_hosts(settings : Settings) : {String, Array({String, Int32})}
@@ -498,9 +549,9 @@ module Elasticsearch
         end
 
         # Unlike `backoff_from`, `false` is rejected rather than taken as unset.
-        private def retry_backoff_from(settings : Settings, key : Symbol) : Float64
+        private def non_negative_from(settings : Settings, key : Symbol, default : Float64) : Float64
           value = settings[key]?
-          return 0.0 if value.nil?
+          return default if value.nil?
           seconds = value.to_s.to_f?
           unless seconds && seconds.finite? && seconds >= 0
             raise ArgumentError.new("#{key.inspect} must be a number of seconds, 0 or more, got #{value.inspect}")
@@ -545,6 +596,15 @@ module Elasticsearch
             raise ArgumentError.new("#{key.inspect} must be a number of seconds, more than 0")
           end
           seconds
+        end
+
+        # A host name or address only; user and password have their own settings.
+        private def host_from(value) : String
+          host = value.to_s
+          if host.includes?('@')
+            raise ArgumentError.new("The host must not contain \"@\"; percent-encode it in the password of :url, or use :user and :password")
+          end
+          host
         end
 
         private def port_from(value) : Int32?
