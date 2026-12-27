@@ -7,8 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
-
+- `with_options(api_key: ...)` no longer raises `ArgumentError` when the client's credentials are in `:url`. ([#350](https://github.com/paktek123/elasticsearch-crystal/issues/350))
+- `indices.analyze` sends `:text`, `:analyzer`, `:tokenizer`, `:filters`, `:char_filters`, `:explain`, `:attributes`, `:field` and `:normalizer` in the request body; as query parameters Elasticsearch rejected them. Combining them with `:body` raises `ArgumentError`, and `:prefer_local`, which the server does not read, is no longer accepted (Elasticsearch 8.19 and 9.x). ([#422](https://github.com/paktek123/elasticsearch-crystal/issues/422))
 - `indices.stats` accepts `:metric` (a String, comma-separated String or Array) and sends it in the path; it raised `ArgumentError` before (Elasticsearch 8.19 and 9.x). ([#423](https://github.com/paktek123/elasticsearch-crystal/issues/423))
+
+### Added
+- `:token_provider` setting: an `Elasticsearch::TokenProvider` asked for a bearer token on each request, for short-lived OAuth or JWT tokens (Elasticsearch 8.19+ and 9.x). (#326)
 
 ## [0.16.1] - 2026-12-27
 
