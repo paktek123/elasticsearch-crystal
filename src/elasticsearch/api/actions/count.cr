@@ -84,7 +84,7 @@ module Elasticsearch
           body = nil
         end
 
-        path = Utils.__pathify(Utils.__listify(index_param.as(String)), "_count")
+        path = Utils.__pathify(Utils.__listify(Utils.__list_names(index_param, "index")), "_count")
 
         params = Utils.__validate_and_extract_params arguments, valid_params
 

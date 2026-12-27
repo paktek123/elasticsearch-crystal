@@ -66,7 +66,7 @@ module Elasticsearch
           snapshot = arguments.delete(:snapshot)
 
           method = "GET"
-          path = Utils.__pathify("_snapshot", Utils.__escape(repository.as(String)), Utils.__listify(snapshot.as(String)))
+          path = Utils.__pathify("_snapshot", Utils.__escape(repository.as(String)), Utils.__listify(Utils.__list_names(snapshot, "snapshot", required: true)))
           arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

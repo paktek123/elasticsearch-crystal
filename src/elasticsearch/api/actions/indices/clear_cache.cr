@@ -48,6 +48,8 @@ module Elasticsearch
             :request,
           ]
 
+          Utils.__check_optional_index(arguments)
+
           if arguments.has_key? :index
             index = arguments.delete(:index)
           else
@@ -55,7 +57,7 @@ module Elasticsearch
           end
 
           method = "POST"
-          path = Utils.__pathify Utils.__listify(index.as(String)), "_cache/clear"
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(index, "index")), "_cache/clear"
           arguments = Utils.__sort_booleans(arguments)
 
           params = Utils.__validate_and_extract_params arguments, valid_params

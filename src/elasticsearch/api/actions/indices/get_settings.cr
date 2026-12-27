@@ -57,7 +57,7 @@ module Elasticsearch
           ]
 
           method = "GET"
-          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)),
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index]?, "index")),
             "_settings",
             Utils.__escape((arguments[:name]? || "").as(String))
           params = Utils.__validate_and_extract_params arguments, valid_params, [:index, :name]

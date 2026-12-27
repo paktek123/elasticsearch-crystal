@@ -66,11 +66,11 @@ module Elasticsearch
           name = arguments.delete(:name) || ""
 
           method = "GET"
-          path = Utils.__pathify "_cat/aliases", Utils.__listify(name.as(String))
+          path = Utils.__pathify "_cat/aliases", Utils.__listify(Utils.__list_names(name, "name"))
           arguments = Utils.__sort_booleans(arguments)
 
           params = Utils.__validate_and_extract_params arguments, valid_params
-          params[:h] = Utils.__listify(params[:h].as(String)) if params.has_key? :h
+          params[:h] = Utils.__list_names(params[:h], "h") if params.has_key? :h
 
           body = nil
           perform_request(method, path, params, body).body

@@ -53,7 +53,7 @@ module Elasticsearch
           ]
 
           method = "GET"
-          path = Utils.__pathify "_cluster/health", Utils.__listify(index.as(String))
+          path = Utils.__pathify "_cluster/health", Utils.__listify(Utils.__list_names(index, "index"))
           arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
