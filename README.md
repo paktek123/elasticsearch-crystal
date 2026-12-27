@@ -443,6 +443,22 @@ client.security.get_stats # per-node statistics, Elasticsearch 9.2+
 
 Elasticsearch rejects settings for a security index that does not exist yet.
 
+### Security application privileges and caches
+
+```
+client.security.put_privileges({:body => {"myapp" => {"read" => {"actions" => ["data:read/*"]}}}})
+client.security.get_privileges({:application => "myapp", :name => "read"}) # omit :name, or both, to list more
+client.security.delete_privileges({:application => "myapp", :name => "read"})
+
+# Evict cached entries, e.g. after changing realms or roles. "*" clears everything
+client.security.clear_cached_privileges({:application => "myapp"})
+client.security.clear_cached_realms({:realms => "*", :usernames => ["jdoe"]}) # omit :usernames for all users
+client.security.clear_cached_roles({:name => "logs-reader"})
+client.security.clear_api_key_cache({:ids => "*"})
+```
+
+`:name`, `:realms`, `:ids` and the `:application` of `clear_cached_privileges` also accept an Array. The `:application` of `get_privileges` and `delete_privileges` is a single name (`get_privileges` supports `*` and a trailing wildcard). `put_privileges` and `delete_privileges` accept `:refresh`.
+
 ### Security native users
 
 ```
