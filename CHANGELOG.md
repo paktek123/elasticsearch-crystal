@@ -6,16 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `:max_response_size` setting (bytes, default 512 MiB, `nil` disables): a larger response body, counted after decompression, raises `Elasticsearch::ResponseTooLargeError` and is not retried. For the streaming inference APIs it applies to each event (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#142](https://github.com/paktek123/elasticsearch-crystal/issues/142))
+
+### Fixed
+- Index names, ids and other path arguments given as `.` or `..` raise `ArgumentError`. A blank name or id also raises `ArgumentError` in the document, script, async search, EQL, index, alias, template, data stream, snapshot, ingest pipeline and ILM policy APIs that require one, and in `tasks.cancel`, `nodes.reload_secure_settings`, `indices.clear_cache`, `indices.put_mapping` and `ml.delete_expired_data` when it is given (client-side; Elasticsearch 7.x, 8.x and 9.x).
+- `indices.rollover`, `indices.shrink` and `termvectors` percent-encode their path arguments, so date math names such as `<logs-{now/d}-1>` work (client-side; Elasticsearch 7.x, 8.x and 9.x).
+
 ## [0.17.0] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
 
 ### Added
-- `:max_response_size` setting (bytes, default 512 MiB, `nil` disables): a larger response body, counted after decompression, raises `Elasticsearch::ResponseTooLargeError` and is not retried. For the streaming inference APIs it applies to each event (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#142](https://github.com/paktek123/elasticsearch-crystal/issues/142))
-- A path in `:url`, as in `https://proxy.example.com:443/es`, is now put before every request path instead of being dropped, for clusters behind a reverse proxy. A query or fragment in `:url`, an unencoded `@` or `/` in the password of a URL with a path, or a path together with sniffing or `:cloud_id`, raises `ArgumentError`, as does a request path with a `.` or `..` segment when a path is set (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#458](https://github.com/paktek123/elasticsearch-crystal/issues/458))
-- `:max_idle_time` setting (seconds, default 50, `0` disables): a pooled connection idle for longer is reopened before the request is sent, so that a POST after a quiet period does not fail on a connection the server or load balancer has closed (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#459](https://github.com/paktek123/elasticsearch-crystal/issues/459))
-- `with_options` accepts `bearer_token`, and `user` with `password`; like `api_key` they replace every client-level credential (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#439](https://github.com/paktek123/elasticsearch-crystal/issues/439))
-- Vector store helper: `VectorStore#delete(filter:)` deletes the documents that match a metadata filter (Elasticsearch 8.19 and 9.x). ([#445](https://github.com/paktek123/elasticsearch-crystal/issues/445))
 - `:max_idle_time` setting (seconds, default 50, `0` disables): a pooled connection idle for longer is reopened before the request is sent, so that a POST after a quiet period does not fail on a connection the server or load balancer has closed (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#459](https://github.com/paktek123/elasticsearch-crystal/issues/459)) ([#461](https://github.com/paktek123/elasticsearch-crystal/pull/461))
 - `with_options` accepts `bearer_token`, and `user` with `password`; like `api_key` they replace every client-level credential (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#439](https://github.com/paktek123/elasticsearch-crystal/issues/439)) ([#456](https://github.com/paktek123/elasticsearch-crystal/pull/456))
 - Vector store helper: `VectorStore#delete(filter:)` deletes the documents that match a metadata filter (Elasticsearch 8.19 and 9.x). ([#445](https://github.com/paktek123/elasticsearch-crystal/issues/445)) ([#446](https://github.com/paktek123/elasticsearch-crystal/pull/446))
