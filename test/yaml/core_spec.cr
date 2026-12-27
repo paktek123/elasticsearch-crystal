@@ -4,7 +4,10 @@ require "../spec_helper"
 require "./dispatch"
 
 # Folders and files under `tests/` that are run. Add new ones here.
-ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delete", "count", "search",
+ENABLED = ["ping", "info_stack.yml",
+           # Expects a green cluster, so it runs before anything creates an index.
+           "health_report.yml",
+           "index", "get", "get.yml", "exists", "delete", "count", "search",
            "bulk", "create", "update", "mget.yml", "get_source", "exists_source", "explain", "termvectors",
            "mtermvectors", "delete_by_query", "update_by_query", "reindex",
            "cat",
@@ -34,7 +37,7 @@ ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delet
            "terms_enum",
            "validate_query",
            "indices",
-           "dangling_indices", "features", "graph", "health_report.yml", "license", "migration",
+           "dangling_indices", "features", "graph", "license", "migration",
            "search_application", "searchable_snapshots", "simulate", "snapshot", "ssl.yml", "streams",
            "text_structure", "transform", "xpack_info.yml"]
 
