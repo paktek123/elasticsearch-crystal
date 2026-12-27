@@ -33,6 +33,13 @@ client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
 client.cat.indices
 
+# documents: without :id the server generates one; :type is not needed (default "_doc")
+client.index({:index => "test_index", :body => {"title" => "foo"}})
+client.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
+client.get({:index => "test_index", :id => "1"})
+client.exists({:index => "test_index", :id => "1"})
+client.delete({:index => "test_index", :id => "1"})
+
 # reindex from one index to another (wait_for_completion=false returns a task id)
 client.reindex({:wait_for_completion => "false", :body => {"source" => {"index" => "src"}, "dest" => {"index" => "dst"}}})
 client.reindex_rethrottle({:task_id => "node:123", :requests_per_second => "-1"})
@@ -284,6 +291,18 @@ Streaming endpoints (`stream_completion`, streaming chat completion) are out of 
 client.inference.chat_completion({:inference_id => "my-chat", :body => {"messages" => [{"role" => "user", "content" => "hello"}]}})
 ```
 
+### Trained model upload
+
+To load a PyTorch model (as [eland](https://github.com/elastic/eland) does), create its configuration with `ml.put_trained_model`, then upload the vocabulary and the definition with `ml.put_trained_model_vocabulary` and `ml.put_trained_model_definition_part`. Needs a trial or platinum license (or higher).
+
+```
+client.ml.put_trained_model_vocabulary({:model_id => "my-model", :body => {"vocabulary" => vocabulary}})
+# parts are numbered from 0; `definition` is the base64 encoded part
+client.ml.put_trained_model_definition_part({:model_id => "my-model", :part => 0, :body => {
+  "definition" => definition, "total_definition_length" => total_length, "total_parts" => 1,
+}})
+```
+
 ### Trained model deployments (ELSER)
 
 Deployments need a trial or platinum license (or higher) and a machine learning node.
@@ -299,6 +318,19 @@ client.ml.infer_trained_model({:model_id => "my-elser", :body => {"docs" => [{"t
 client.ml.update_trained_model_deployment({:model_id => "my-elser", :body => {"number_of_allocations" => 2}})
 client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
+```
+
+### ML calendars, filters and maintenance
+
+These need a trial or paid (platinum or higher) license.
+
+- Calendars: `ml.put_calendar`, `get_calendars`, `delete_calendar`, `put_calendar_job`, `delete_calendar_job`, `post_calendar_events`, `get_calendar_events`, `delete_calendar_event`
+- Filters: `ml.put_filter`, `get_filters`, `update_filter`, `delete_filter`
+- Maintenance: `ml.delete_expired_data`, `set_upgrade_mode`, `get_memory_stats` (Elasticsearch 8.2+)
+
+```
+client.ml.put_filter({:filter_id => "safe_domains", :body => {"items" => ["example.com"]}})
+client.ml.get_memory_stats
 ```
 
 ### Security API keys
@@ -1240,14 +1272,14 @@ All of these inherit from `Elasticsearch::ApiError` (itself an `Elasticsearch::E
 
 ```crystal
 begin
-  client.get({:index => "test_index", :type => "_doc", :id => "1"})
+  client.get({:index => "test_index", :id => "1"})
 rescue e : Elasticsearch::NotFoundError
   puts e.status, e.error_type, e.reason
 end
 
 # Suppress errors for given statuses and get the response body back
-client.get({:index => "test_index", :type => "_doc", :id => "1", :ignore => 404})
-client.delete({:index => "test_index", :type => "_doc", :id => "1", :ignore => [404, 409]})
+client.get({:index => "test_index", :id => "1", :ignore => 404})
+client.delete({:index => "test_index", :id => "1", :ignore => [404, 409]})
 ```
 
 `exists`, `indices.exists` and the other `exists*` actions, as well as `ping`, keep returning `true`/`false`.
