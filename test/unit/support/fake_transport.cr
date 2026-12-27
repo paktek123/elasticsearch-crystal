@@ -20,6 +20,8 @@ module Elasticsearch
     class Recorder
       getter requests = [] of RecordedRequest
       property response : Elasticsearch::API::Common::Response
+      # Answers for the next requests, used before `response`; an Exception is raised.
+      getter queued = [] of Elasticsearch::API::Common::Response | Exception
 
       def initialize
         @response = Recorder.default_response
@@ -56,7 +58,9 @@ module Elasticsearch
           normalized[k.to_s] = v.to_s
         end
         @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : (ndjson ? body.to_s : serialized_body(body, headers)), headers, retry)
-        @response
+        answer = @queued.shift? || @response
+        raise answer if answer.is_a?(Exception)
+        answer
       end
     end
 

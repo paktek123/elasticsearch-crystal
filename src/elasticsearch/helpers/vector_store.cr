@@ -29,10 +29,92 @@ module Elasticsearch
       abstract def embed_query(text : String) : Array(Float64)
     end
 
+    # Embeds texts with a text embedding model deployed in the cluster, using
+    # `ml.infer_trained_model`. Needs a license that includes machine learning.
+    class ElasticsearchEmbeddings
+      include EmbeddingService
+
+      # `input_field` is the input field name the model expects.
+      def initialize(@client : Elasticsearch::API::Client, *, @model_id : String,
+                     @input_field : String = "text_field")
+      end
+
+      # Sends all texts in one request and returns their vectors in the same order.
+      def embed_documents(texts : Array(String)) : Array(Array(Float64))
+        return [] of Array(Float64) if texts.empty?
+        docs = texts.map { |text| {@input_field => text} }
+        response = @client.ml.infer_trained_model({:model_id => @model_id, :body => {"docs" => docs}})
+        results = response.as(JSON::Any)["inference_results"].as_a
+        unless results.size == texts.size
+          raise Elasticsearch::Error.new("Model '#{@model_id}' returned #{results.size} results for #{texts.size} texts")
+        end
+        results.map do |result|
+          unless vector = result["predicted_value"]?.try(&.as_a?)
+            detail = result["error"]? || result["warning"]? || "no 'predicted_value' vector"
+            raise Elasticsearch::Error.new("Model '#{@model_id}' did not return an embedding: #{detail}")
+          end
+          vector.map { |value| value.as_i64?.try(&.to_f) || value.as_f }
+        end
+      end
+
+      def embed_query(text : String) : Array(Float64)
+        embed_documents([text]).first
+      end
+    end
+
+    # Picks up to `k` of `vectors` by maximal marginal relevance and returns their positions,
+    # in the order picked. Each step takes the vector with the highest
+    # `lambda_mult * similarity to the query - (1 - lambda_mult) * similarity to the closest
+    # one already picked`, by cosine similarity; the first is the one closest to the query.
+    # `lambda_mult` 1 ranks by relevance alone, 0 by diversity. A zero vector has
+    # similarity 0 to everything.
+    def self.maximal_marginal_relevance(query_vector : Array(Float64), vectors : Array(Array(Float64)),
+                                        k : Int32, lambda_mult : Number = 0.5) : Array(Int32)
+      raise ArgumentError.new("Argument 'k' must not be negative") if k < 0
+      unless 0 <= lambda_mult <= 1
+        raise ArgumentError.new("Argument 'lambda_mult' must be between 0 and 1")
+      end
+      unless vectors.all? { |v| v.size == query_vector.size }
+        raise ArgumentError.new("All vectors must be as long as the query vector")
+      end
+
+      relevance = vectors.map { |v| cosine_similarity(query_vector, v) }
+      # Similarity of each vector to the closest one picked so far.
+      redundancy = Array(Float64).new(vectors.size, -1.0)
+      remaining = (0...vectors.size).to_a
+      picked = [] of Int32
+      while picked.size < k && !remaining.empty?
+        best = remaining.max_by do |i|
+          picked.empty? ? relevance[i] : lambda_mult * relevance[i] - (1 - lambda_mult) * redundancy[i]
+        end
+        picked << best
+        remaining.delete(best)
+        remaining.each { |i| redundancy[i] = Math.max(redundancy[i], cosine_similarity(vectors[i], vectors[best])) }
+      end
+      picked
+    end
+
+    private def self.cosine_similarity(a : Array(Float64), b : Array(Float64)) : Float64
+      dot = norm_a = norm_b = 0.0
+      a.each_with_index do |value, i|
+        dot += value * b[i]
+        norm_a += value * value
+        norm_b += b[i] * b[i]
+      end
+      return 0.0 if norm_a == 0 || norm_b == 0
+      dot / (Math.sqrt(norm_a) * Math.sqrt(norm_b))
+    end
+
     # How a `VectorStore` maps its index and queries it.
     abstract class VectorStrategy
       # Whether the store must embed texts and queries for this strategy.
       abstract def needs_embeddings? : Bool
+
+      # Whether a search needs the query text even when the caller supplies the query
+      # vector. Only asked of strategies that need embeddings.
+      def needs_query_text? : Bool
+        false
+      end
 
       # The body used to create the index. `dimensions` is the length of the vectors,
       # nil when the strategy needs none.
@@ -43,6 +125,12 @@ module Elasticsearch
       abstract def search_body(query : String, query_vector : Array(Float64)?, k : Int32,
                                filter : Array(JSON::Any), text_field : String,
                                vector_field : String) : Hash(String, JSON::Any)
+
+      # Called before the store creates its index, to set up what the index needs.
+      # Does nothing by default.
+      def before_index_creation(client : Elasticsearch::API::Client, text_field : String,
+                                vector_field : String) : Nil
+      end
 
       private def json(value) : JSON::Any
         JSON.parse(value.to_json)
@@ -73,6 +161,11 @@ module Elasticsearch
 
       def needs_embeddings? : Bool
         true
+      end
+
+      # Hybrid search matches the text too.
+      def needs_query_text? : Bool
+        @hybrid
       end
 
       def index_definition(text_field : String, vector_field : String, dimensions : Int32?)
@@ -212,6 +305,74 @@ module Elasticsearch
       end
     end
 
+    # Sparse retrieval with a model, by default ELSER, that runs in the cluster: an ingest
+    # pipeline embeds each document and a `sparse_vector` query (Elasticsearch 8.15+)
+    # embeds the search text, so no embedding service is needed.
+    #
+    # The model must already be deployed under `model_id`, which needs a license that
+    # includes machine learning.
+    class SparseVectorStrategy < VectorStrategy
+      TOKENS_FIELD = "tokens"
+
+      getter model_id : String
+
+      def initialize(@model_id : String = ".elser_model_2")
+        raise ArgumentError.new("Argument 'model_id' must not be empty") if @model_id.blank?
+      end
+
+      def needs_embeddings? : Bool
+        false
+      end
+
+      # The field names are part of the name, so that stores with different fields do
+      # not overwrite each other's pipeline.
+      def pipeline_name(text_field : String, vector_field : String) : String
+        "#{@model_id}_#{text_field}_#{vector_field}_sparse_embedding"
+      end
+
+      # Checks the deployment, then creates (or replaces) the ingest pipeline.
+      def before_index_creation(client : Elasticsearch::API::Client, text_field : String,
+                                vector_field : String) : Nil
+        check_deployed(client)
+        processor = {"inference" => {
+          "model_id"     => @model_id,
+          "input_output" => [{"input_field" => text_field, "output_field" => "#{vector_field}.#{TOKENS_FIELD}"}],
+        }}
+        client.ingest.put_pipeline({:id   => pipeline_name(text_field, vector_field),
+                                    :body => {"description" => "Sparse embeddings for VectorStore",
+                                              "processors" => [processor]}})
+      end
+
+      def index_definition(text_field : String, vector_field : String, dimensions : Int32?)
+        {
+          "settings" => {"default_pipeline" => pipeline_name(text_field, vector_field)},
+          "mappings" => {"properties" => {
+            text_field   => json({"type" => "text"}),
+            vector_field => json({"properties" => {TOKENS_FIELD => {"type" => "sparse_vector"}}}),
+          }},
+        }
+      end
+
+      def search_body(query : String, query_vector : Array(Float64)?, k : Int32,
+                      filter : Array(JSON::Any), text_field : String,
+                      vector_field : String) : Hash(String, JSON::Any)
+        sparse = {"field" => "#{vector_field}.#{TOKENS_FIELD}", "inference_id" => @model_id, "query" => query}
+        {"query" => json({"bool" => {"must" => [{"sparse_vector" => sparse}], "filter" => filter}})}
+      end
+
+      # Runs one inference: Elasticsearch answers 404 for a model it does not have and
+      # 409 for one that is not deployed.
+      private def check_deployed(client : Elasticsearch::API::Client) : Nil
+        client.ml.infer_trained_model({:model_id => @model_id,
+                                       :body     => {"docs" => [{"text_field" => "deployment check"}]}})
+      rescue ex : Elasticsearch::NotFoundError | Elasticsearch::ConflictError
+        raise Elasticsearch::Error.new("Model '#{@model_id}' is not deployed. Download it and start " \
+                                       "its deployment before using SparseVectorStrategy (#{ex.message})")
+      rescue Elasticsearch::BadRequestError
+        # Deployed, but it expects another input field name.
+      end
+    end
+
     # Stores texts with their metadata in one index and searches them with a `VectorStrategy`.
     #
     # Each document holds the text in `text_field`, the vector (if the strategy uses one) in
@@ -225,14 +386,22 @@ module Elasticsearch
     # store.search("fox", k: 3, filter: {"term" => {"metadata.kind.keyword" => "animal"}})
     # store.delete(["1"])
     # ```
+    #
+    # `metadata_mappings` maps metadata field names to their mappings and `index_settings`
+    # holds further index settings; both apply only when the store creates its index.
+    # Without an `embedding_service`, pass your own vectors to `add_texts` and `search`.
     class VectorStore
       METADATA_FIELD = "metadata"
 
       getter index : String
 
+      @metadata_mappings : Hash(String, JSON::Any)?
+      @index_settings : Hash(String, JSON::Any)?
+
       def initialize(@client : Elasticsearch::API::Client, *, @index : String,
                      @strategy : VectorStrategy, @embedding_service : EmbeddingService? = nil,
-                     @text_field : String = "text_field", @vector_field : String = "vector_field")
+                     @text_field : String = "text_field", @vector_field : String = "vector_field",
+                     metadata_mappings = nil, index_settings = nil)
         # Rejects lists, wildcards and names that would change the request path.
         Elasticsearch::API::Utils.__single_name(@index, "index")
         if @index.starts_with?('_') || @index.starts_with?('-')
@@ -242,9 +411,11 @@ module Elasticsearch
         if fields.uniq.size != 2 || fields.any? { |f| f.empty? || f == METADATA_FIELD || f.includes?('.') || f.starts_with?('_') }
           raise ArgumentError.new("Arguments 'text_field' and 'vector_field' must be distinct top-level field names other than 'metadata'")
         end
-        if @strategy.needs_embeddings? && @embedding_service.nil?
-          raise ArgumentError.new("This strategy needs an 'embedding_service'")
+        @metadata_mappings = json_object(metadata_mappings, "metadata_mappings")
+        unless @metadata_mappings.try(&.values.all?(&.as_h?)) != false
+          raise ArgumentError.new("Each 'metadata_mappings' value must be a JSON object")
         end
+        @index_settings = json_object(index_settings, "index_settings")
       end
 
       # Indexes the texts and returns their ids (random UUIDs unless `ids` is given).
@@ -253,11 +424,14 @@ module Elasticsearch
       # The index is created with the strategy's mapping if it does not exist; an existing
       # index is used as it is. Pass `create_index: false` to skip the check.
       #
+      # Pass `vectors`, one per text, to index them instead of embedding the texts.
+      #
       # Raises `BulkIndexError` when documents are rejected and `BulkRequestError` when a
       # whole request fails. Other documents may already be indexed, so pass your own `ids`
       # if you need to retry without creating duplicates.
       def add_texts(texts : Array(String), metadata : Array? = nil, ids : Array(String)? = nil,
-                    *, refresh : Bool = true, create_index : Bool = true) : Array(String)
+                    *, refresh : Bool = true, create_index : Bool = true,
+                    vectors : Array(Array(Float64))? = nil) : Array(String)
         if metadata && metadata.size != texts.size
           raise ArgumentError.new("Argument 'metadata' must have one entry per text")
         end
@@ -269,10 +443,11 @@ module Elasticsearch
         if ids.uniq.size != ids.size
           raise ArgumentError.new("Argument 'ids' must not contain duplicates")
         end
+        check_vectors(vectors, texts.size) if vectors
         return ids if texts.empty?
 
         # Everything is validated and serialized before the first request.
-        vectors = embed(texts)
+        vectors ||= embed(texts)
         actions = texts.map_with_index do |text, i|
           source = {@text_field => JSON::Any.new(text), METADATA_FIELD => metadata_object(metadata, i)}
           source[@vector_field] = JSON.parse(vectors[i].to_json) if vectors
@@ -287,23 +462,39 @@ module Elasticsearch
       # Returns up to `k` hits, best first, without the vector field in `_source`.
       #
       # `filter` is a query clause, or an array of clauses, that hits must all match.
-      def search(query : String, k : Int32 = 4, filter = nil) : Array(JSON::Any)
-        raise ArgumentError.new("Argument 'k' must be between 1 and 10000") unless 1 <= k <= 10_000
+      # With `query_vector` the query is not embedded, and `query` can be left out unless
+      # the strategy also matches the text (hybrid search).
+      def search(query : String? = nil, k : Int32 = 4, filter = nil,
+                 *, query_vector : Array(Float64)? = nil) : Array(JSON::Any)
+        check_k(k)
         clauses = filter_clauses(filter)
-        vector = nil
-        if @strategy.needs_embeddings?
-          vector = embedder.embed_query(query)
-          raise ArgumentError.new("The query vector must not be empty") if vector.empty?
+        run_search(query, resolve_query_vector(query, query_vector), k, clauses)
+      end
+
+      # Like `search`, but fetches the `num_candidates` best hits and returns up to `k` of
+      # them in maximal marginal relevance order, to avoid near-duplicates. See
+      # `Elasticsearch::Helpers.maximal_marginal_relevance` for `lambda_mult`. Needs a
+      # strategy that stores dense vectors.
+      def max_marginal_relevance_search(query : String? = nil, k : Int32 = 4, num_candidates : Int32 = 20,
+                                        lambda_mult : Number = 0.5, filter = nil,
+                                        *, query_vector : Array(Float64)? = nil) : Array(JSON::Any)
+        unless @strategy.needs_embeddings?
+          raise ArgumentError.new("Maximal marginal relevance needs a strategy that stores vectors")
         end
+        check_k(k)
+        unless k <= num_candidates <= 10_000
+          raise ArgumentError.new("Argument 'num_candidates' must be between 'k' and 10000")
+        end
+        unless 0 <= lambda_mult <= 1
+          raise ArgumentError.new("Argument 'lambda_mult' must be between 0 and 1")
+        end
+        clauses = filter_clauses(filter)
+        vector = resolve_query_vector(query, query_vector).not_nil!
 
-        body = @strategy.search_body(query, vector, k, clauses, @text_field, @vector_field)
-        body["size"] = JSON::Any.new(k.to_i64)
-        # Elasticsearch 9.2+ leaves vectors out of _source by default; do the same on 8.x.
-        body["_source"] = JSON.parse({"excludes" => [@vector_field]}.to_json)
-
-        # Partial results would silently drop hits, so shard failures must raise.
-        response = @client.search({:index => @index, :body => body, :allow_partial_search_results => false})
-        response.as(JSON::Any)["hits"]["hits"].as_a
+        # The `fields` option returns vectors on 8.x, and on 9.2+ where `_source` omits them.
+        hits = run_search(query, vector, num_candidates, clauses, fields: [@vector_field])
+        vectors = hits.map { |hit| take_vector(hit) }
+        Elasticsearch::Helpers.maximal_marginal_relevance(vector, vectors, k, lambda_mult).map { |i| hits[i] }
       end
 
       # Deletes the documents with these ids and returns how many existed. Unknown ids
@@ -324,7 +515,71 @@ module Elasticsearch
       end
 
       private def embedder : EmbeddingService
-        @embedding_service || raise ArgumentError.new("This strategy needs an 'embedding_service'")
+        @embedding_service || raise ArgumentError.new("This strategy needs an 'embedding_service', or pass the vectors")
+      end
+
+      private def check_k(k : Int32) : Nil
+        raise ArgumentError.new("Argument 'k' must be between 1 and 10000") unless 1 <= k <= 10_000
+      end
+
+      # The vector to search with, nil when the strategy uses none. Raises when the
+      # arguments do not give the strategy what it needs.
+      private def resolve_query_vector(query : String?, vector : Array(Float64)?) : Array(Float64)?
+        unless @strategy.needs_embeddings?
+          raise ArgumentError.new("This strategy uses no vectors, so 'query_vector' is not accepted") if vector
+          raise ArgumentError.new("This strategy needs the query text") unless query
+          return
+        end
+        if vector
+          if query.nil? && @strategy.needs_query_text?
+            raise ArgumentError.new("Hybrid search needs the query text as well as 'query_vector'")
+          end
+        else
+          raise ArgumentError.new("Pass the query text or a 'query_vector'") unless query
+          vector = embedder.embed_query(query)
+        end
+        raise ArgumentError.new("The query vector must not be empty") if vector.empty?
+        vector
+      end
+
+      private def run_search(query : String?, vector : Array(Float64)?, size : Int32,
+                             filter : Array(JSON::Any), fields : Array(String)? = nil) : Array(JSON::Any)
+        body = @strategy.search_body(query || "", vector, size, filter, @text_field, @vector_field)
+        body["size"] = JSON::Any.new(size.to_i64)
+        # Elasticsearch 9.2+ leaves vectors out of _source by default; do the same on 8.x.
+        body["_source"] = JSON.parse({"excludes" => [@vector_field]}.to_json)
+        body["fields"] = JSON.parse(fields.to_json) if fields
+
+        # Partial results would silently drop hits, so shard failures must raise.
+        response = @client.search({:index => @index, :body => body, :allow_partial_search_results => false})
+        response.as(JSON::Any)["hits"]["hits"].as_a
+      end
+
+      # Removes the vector from the hit's `fields` and returns it.
+      private def take_vector(hit : JSON::Any) : Array(Float64)
+        fields = hit["fields"]?.try(&.as_h)
+        values = fields.try(&.delete(@vector_field))
+        unless fields && values
+          raise Elasticsearch::Error.new("Hit '#{hit["_id"]?}' has no '#{@vector_field}' vector")
+        end
+        hit.as_h.delete("fields") if fields.empty?
+        values.as_a.map { |value| value.as_i64?.try(&.to_f) || value.as_f }
+      end
+
+      private def check_vectors(vectors : Array(Array(Float64)), count : Int32) : Nil
+        unless @strategy.needs_embeddings?
+          raise ArgumentError.new("This strategy uses no vectors, so 'vectors' is not accepted")
+        end
+        raise ArgumentError.new("Argument 'vectors' must have one entry per text") unless vectors.size == count
+        unless vectors.all? { |v| !v.empty? && v.size == vectors.first.size }
+          raise ArgumentError.new("Argument 'vectors' must be non-empty and of equal length")
+        end
+      end
+
+      private def json_object(value, name : String) : Hash(String, JSON::Any)?
+        parsed = JSON.parse(value.to_json)
+        return if parsed.raw.nil?
+        parsed.as_h? || raise ArgumentError.new("Argument '#{name}' must be a JSON object")
       end
 
       private def embed(texts : Array(String)) : Array(Array(Float64))?
@@ -359,11 +614,53 @@ module Elasticsearch
 
       private def ensure_index(dimensions : Int32?) : Nil
         return if @client.indices.exists({:index => @index})
-        body = @strategy.index_definition(@text_field, @vector_field, dimensions)
+        # Merged before the strategy sets anything up, so that a conflict changes nothing.
+        merged = merged_definition(dimensions) if @metadata_mappings || @index_settings
+        @strategy.before_index_creation(@client, @text_field, @vector_field)
+        body = merged || @strategy.index_definition(@text_field, @vector_field, dimensions)
         @client.indices.create({:index => @index, :body => body})
       rescue ex : Elasticsearch::BadRequestError
         # Another writer created it between the two requests.
         raise ex unless ex.error_type == "resource_already_exists_exception"
+      end
+
+      # The strategy's definition with `metadata_mappings` and `index_settings` added.
+      private def merged_definition(dimensions : Int32?) : Hash(String, JSON::Any)
+        definition = @strategy.index_definition(@text_field, @vector_field, dimensions)
+        body = JSON.parse(definition.to_json).as_h
+        if extra = @metadata_mappings
+          node = body
+          {"mappings", "properties", METADATA_FIELD, "properties"}.each do |key|
+            node = (node[key] ||= JSON::Any.new({} of String => JSON::Any)).as_h
+          end
+          node.merge!(extra)
+        end
+        if settings = @index_settings
+          merged = body["settings"]?.try { |own| flat_settings(own.as_h) } || {} of String => JSON::Any
+          flat_settings(settings).each do |key, value|
+            if merged.keys.any? { |own| own == key || own.starts_with?("#{key}.") || key.starts_with?("#{own}.") }
+              raise ArgumentError.new("Argument 'index_settings' must not set '#{key}', which the strategy sets")
+            end
+            merged[key] = value
+          end
+          body["settings"] = JSON::Any.new(merged)
+        end
+        body
+      end
+
+      # Settings can be nested or dotted, with or without the `index.` prefix; this gives
+      # them one spelling, so that they can be compared.
+      private def flat_settings(settings : Hash(String, JSON::Any), prefix : String = "",
+                                into = {} of String => JSON::Any) : Hash(String, JSON::Any)
+        settings.each do |key, value|
+          name = "#{prefix}#{key}"
+          if nested = value.as_h?
+            flat_settings(nested, "#{name}.", into)
+          else
+            into[name.lchop("index.")] = value
+          end
+        end
+        into
       end
     end
   end

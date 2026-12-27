@@ -792,11 +792,62 @@ Strategies:
 - `DenseVectorScriptScoreStrategy.new(similarity: "cosine")`: exact kNN with a `script_score` query on an unindexed `dense_vector` field, with the same similarities as above. Choose it over `DenseVectorStrategy` for small or heavily filtered data sets: it has full recall, but scores every document that passes the filter, so it slows down as that number grows. The vector field name must not contain quotes or backslashes. With `dot_product`, use unit-length vectors: large products all score about 1 and lose their order.
 - `BM25Strategy.new(k1: nil, b: nil)`: full-text search, no embedding service needed. Leave `k1` and `b` nil where custom similarities are not allowed.
 
-A sparse vector (ELSER) strategy is not included.
+- `SparseVectorStrategy.new(model_id: ".elser_model_2")`: sparse retrieval (ELSER by default) run by Elasticsearch, no embedding service needed. Before creating the index it checks that the model is deployed and creates (or replaces) the ingest pipeline `<model_id>_<text_field>_<vector_field>_sparse_embedding`, which the index uses as its `default_pipeline`. Searches use the `sparse_vector` query (Elasticsearch 8.15+).
+
+### Models that run in Elasticsearch
+
+`SparseVectorStrategy` and `ElasticsearchEmbeddings` run a model in the cluster. This needs a license that includes machine learning (platinum or trial), ML node capacity, and a model that you have already downloaded and deployed (see the [trained model APIs](https://www.elastic.co/guide/en/elasticsearch/reference/current/ml-df-trained-models-apis.html)); neither helper does that for you. `SparseVectorStrategy` raises `Elasticsearch::Error` when the model is not deployed.
+
+`ElasticsearchEmbeddings` is an embedding service for the dense vector strategies. It sends all texts of a call in one `ml.infer_trained_model` request, so add large data sets in batches. `input_field` is the input name the model expects.
+
+```crystal
+sparse = Elasticsearch::Helpers::VectorStore.new(client, index: "sparse_docs",
+  strategy: Elasticsearch::Helpers::SparseVectorStrategy.new)
+
+dense = Elasticsearch::Helpers::VectorStore.new(client, index: "dense_docs",
+  strategy: Elasticsearch::Helpers::DenseVectorStrategy.new,
+  embedding_service: Elasticsearch::Helpers::ElasticsearchEmbeddings.new(client,
+    model_id: ".multilingual-e5-small", input_field: "text_field"))
+```
+
+A custom strategy can override `before_index_creation(client, text_field, vector_field)` to set up what its index needs.
 
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
 
-Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
+Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping; see below to map fields yourself). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
+
+### Metadata mappings and index settings
+
+`metadata_mappings` (field name to mapping) is added under `metadata` in the index mapping, and `index_settings` to the strategy's settings. A setting the strategy already sets, such as the `default_pipeline` of `SparseVectorStrategy`, raises `ArgumentError`. Both apply only when the store creates the index.
+
+```crystal
+store = Elasticsearch::Helpers::VectorStore.new(client, index: "docs",
+  strategy: Elasticsearch::Helpers::BM25Strategy.new,
+  metadata_mappings: {"kind" => {"type" => "keyword"}},
+  index_settings: {"number_of_shards" => 2})
+store.search("fox", filter: {"term" => {"metadata.kind" => "animal"}})
+```
+
+### Precomputed vectors
+
+With a dense vector strategy, pass `vectors` (one per text, of equal length) to `add_texts` and `query_vector` to `search`; nothing is embedded, so `embedding_service` can be left out. Hybrid search still needs the query text too. BM25 and sparse strategies reject vectors.
+
+```crystal
+store = Elasticsearch::Helpers::VectorStore.new(client, index: "docs",
+  strategy: Elasticsearch::Helpers::DenseVectorStrategy.new)
+store.add_texts(["a red fox"], vectors: [[0.1, 0.9]])
+store.search(query_vector: [0.2, 0.8], k: 3)
+```
+
+### Maximal marginal relevance search
+
+`max_marginal_relevance_search` avoids near-duplicate results. It fetches the `num_candidates` best hits with their vectors, then picks up to `k` of them in the client, weighing similarity to the query against similarity to the hits already picked. `lambda_mult` is between 0 (most diverse) and 1 (most relevant), and similarity is always cosine, whatever the index uses. It needs a dense vector strategy. A strategy's own `num_candidates` must be at least the search's.
+
+```crystal
+store.max_marginal_relevance_search("fox", k: 4, num_candidates: 20, lambda_mult: 0.5)
+```
+
+`Elasticsearch::Helpers.maximal_marginal_relevance(query_vector, vectors, k, lambda_mult)` is the selection on its own and returns positions in `vectors`.
 
 ## Multi search helper
 
@@ -1483,7 +1534,21 @@ multi.responses.each do |item|
 end
 ```
 
-Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`, and the [inference variants](#typed-inference-responses). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
+
+### Typed inference responses
+
+`inference.text_embedding_as`, `sparse_embedding_as`, `rerank_as` and `completion_as` take the same arguments as the untyped methods.
+
+```crystal
+resp = client.inference.rerank_as({:inference_id => "my-rerank", :body => {"query" => "crystal", "input" => ["ruby", "crystal"]}})
+resp.rerank.each { |doc| puts "#{doc.index}: #{doc.relevance_score} #{doc.text}" }
+```
+
+- `TextEmbeddingResponse` sets only one of `text_embedding`, `text_embedding_bytes` and `text_embedding_bits` (`Array(Int8)` vectors for the last two), depending on the endpoint.
+- `SparseEmbeddingResponse#sparse_embedding` items have `is_truncated` and `embedding` (token to weight).
+- `RerankResponse#rerank` items have `index`, `relevance_score` and an optional `text`.
+- `CompletionResponse#completion` items have `result`.
 
 ### Async search
 
@@ -1612,6 +1677,26 @@ result = Elasticsearch::Helpers::ESQL.to_records(response, columnar: true)
 csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
 ```
 
+To get your own types instead of hashes, pass a `JSON::Serializable` type:
+
+```crystal
+struct Host
+  include JSON::Serializable
+
+  @[JSON::Field(key: "host.name")] # dotted column names are plain keys
+  getter name : String
+  getter requests : Int64?
+end
+
+# Run the query and map each row (a "columnar" => true body is handled)
+hosts = client.esql.query_records_as(Host, {:body => {"query" => "FROM logs | STATS requests = COUNT(*) BY host.name"}})
+
+# Or map a response you already have (add columnar: true for a columnar one)
+hosts = Elasticsearch::Helpers::ESQL.to_records_as(Host, response)
+```
+
+A nilable property accepts a null or missing column, and extra columns are ignored. A multi-valued field comes back as an array. A row that does not fit the type raises `Elasticsearch::Helpers::ESQL::RowError` (an `ArgumentError`) with the zero-based row index and the cause. The notes below on partial, columnar and async results apply to these methods too.
+
 URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_records` needs a JSON response (it raises `ArgumentError` for csv/tsv/txt). With `drop_null_columns`, records hold only the columns listed in `columns`. `client.esql.to_hashes` returns just the rows of a non-`columnar` response.
 
 Things to watch for with `to_records` and `query_records`:
@@ -1630,6 +1715,16 @@ result = client.esql.async_query_get({:id => id, :wait_for_completion_timeout =>
 result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_running"].as_bool
 client.esql.async_query_delete({:id => id})
 ```
+
+`Elasticsearch::Helpers::ESQL.async_query` does this for you: it takes the client and the arguments of `async_query`, waits until the query has finished and returns the final JSON response:
+
+```crystal
+response = Elasticsearch::Helpers::ESQL.async_query(client,
+  {:body => {"query" => "FROM idx | STATS c = COUNT(*)"}}, timeout: 5.minutes)
+result = Elasticsearch::Helpers::ESQL.to_records(response)
+```
+
+Polls wait on the server (`poll_wait:`, default 10s; keep it below the client's `:request_timeout`, if set). After the optional `timeout`, `AsyncQueryTimeoutError` is raised; its `id` is the query id. The timeout is checked between requests. The stored query is deleted on success, timeout and error, unless `keep_on_completion` was requested. Only the JSON format is supported.
 
 ### Query builder
 
@@ -1650,7 +1745,7 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
+Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`), and `fork`, `fuse`, `rerank`, `completion` and `mmr` (below). `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
@@ -1659,9 +1754,49 @@ Elasticsearch::ESQL.ts("metrics-*").stats("SUM(RATE(requests))", by: "TBUCKET(1 
 Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["name", "os"]).sample(0.1)
 ```
 
-**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok` and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:`, the `completion` prompt, a String `query_vector:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
+
+#### Hybrid search and AI commands
+
+`ESQL.branch` starts a branch of processing commands for `fork`, and `fuse` merges the branches' rows and scores them again. `FUSE` needs a paid or trial license; on a basic license the query raises `Elasticsearch::ApiError`:
+
+```crystal
+esql = Elasticsearch::ESQL
+F = Elasticsearch::ESQL::Functions
+
+query = esql.from("books", metadata: ["_id", "_index", "_score"])
+  .fork(
+    esql.branch.where(F.match("title", user_input)).sort("_score DESC").limit(50),
+    esql.branch.where(F.match("semantic_title", user_input)).sort("_score DESC").limit(50))
+  .fuse # or .fuse(:linear, with: {normalizer: "minmax"})
+  .sort("_score DESC")
+  .limit(10)
+
+query.rerank(user_input, on: "title", inference_id: "my-reranker")
+query.eval(prompt: %(CONCAT("Summarize: ", title))).completion("prompt", inference_id: "my-llm", column: "summary")
+query.mmr("title_vector", limit: 3, lambda: 0.5)
+```
+
+| Method | Elasticsearch |
+| --- | --- |
+| `fork` | 9.1+ (preview before 9.4) |
+| `fuse` | 9.2+ (preview before 9.5) |
+| `rerank` (needs a `rerank` inference endpoint) | 9.2+ (preview before 9.4); `timeout:` 9.5+ |
+| `completion` (needs a `completion` inference endpoint) | 9.2+ (preview before 9.3); `timeout:` 9.5+ |
+| `mmr` | 9.4+ (preview) |
+
+#### Query settings
+
+`set` adds `SET` directives, which are rendered before the source command (9.3+ preview, 9.4+ GA; individual settings have their own minimum version):
+
+```crystal
+Elasticsearch::ESQL.from("logs").set(time_zone: "+05:00").limit(10)
+# SET time_zone = "+05:00";
+# FROM logs
+# | LIMIT 10
+```
 
 #### Functions
 
