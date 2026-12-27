@@ -14,6 +14,7 @@ module Elasticsearch
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/indices-shrink-index.html
         #
         def shrink(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :index, :target)
           arguments = arguments.dup
 
           if !arguments.has_key?(:index) || !arguments.has_key?(:target)
@@ -36,7 +37,7 @@ module Elasticsearch
           end
 
           method = "PUT"
-          path = Utils.__pathify(source.as(String), "_shrink", target.as(String))
+          path = Utils.__pathify(Utils.__path_segment(source, "index"), "_shrink", Utils.__path_segment(target, "target"))
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = arg_body
 

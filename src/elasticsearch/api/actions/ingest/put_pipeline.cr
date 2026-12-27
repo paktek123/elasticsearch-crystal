@@ -13,6 +13,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/plugins/master/ingest.html
         #
         def put_pipeline(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :id)
           if !arguments.has_key?(:id) || !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'body' missing")
           end

@@ -12,6 +12,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-put-lifecycle.html
         #
         def put_lifecycle(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :policy)
           arguments = arguments.dup
           if !arguments.has_key?(:policy) || !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'policy' or 'body' missing")

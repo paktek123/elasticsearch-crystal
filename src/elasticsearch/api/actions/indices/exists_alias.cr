@@ -26,6 +26,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-aliases/
         #
         def exists_alias(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :name)
           Utils.__check_optional_index(arguments)
           arguments = arguments.dup
 
