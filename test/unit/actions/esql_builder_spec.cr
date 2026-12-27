@@ -95,7 +95,45 @@ describe Elasticsearch::ESQL do
       -> { Q.from("i", metadata: ["_id | LIMIT 1"]) }, -> { Q.from("i", metadata: ["_id, x"]) },
       -> { query.enrich("p", with: [] of String) }, -> { query.enrich("p", with: {} of String => String) },
       -> { query.stats("COUNT(*)", by: "") }, -> { query.stats(by: " ") },
+      -> { query.inline_stats({} of String => String) }, -> { query.inline_stats("COUNT(*)", by: "") },
+      -> { query.change_point("") }, -> { query.change_point("n", by: " ") },
+      -> { query.sample(0.0) }, -> { query.sample(1.0) }, -> { query.sample(-0.1) },
+      -> { query.sample(Float64::NAN) }, -> { query.user_agent("ua", "a", properties: [] of String) },
+      -> { Q.ts("a,b") }, -> { Q.ts("i", metadata: [] of String) },
     ].each { |invalid| expect_raises(ArgumentError) { invalid.call } }
+  end
+
+  it "renders ts, metrics_info and ts_info" do
+    Q.ts("metrics-*", "my index", metadata: ["_index"]).metrics_info.to_s.should eq(
+      %(TS metrics-*, "my index" METADATA _index\n| METRICS_INFO))
+    Q.ts("k8s").ts_info.to_s.should eq "TS k8s\n| TS_INFO"
+  end
+
+  it "renders inline_stats like stats" do
+    query = Q.from("i")
+    query.inline_stats("MAX(a)", "MIN(a)", by: ["b", "c"]).to_s.should eq "FROM i\n| INLINE STATS MAX(a), MIN(a) BY b, c"
+    query.inline_stats({"max a" => "MAX(a)"}).to_s.should eq "FROM i\n| INLINE STATS `max a` = MAX(a)"
+    query.inline_stats(total: "SUM(a)", by: "b").to_s.should eq "FROM i\n| INLINE STATS total = SUM(a) BY b"
+    query.inline_stats({total: "SUM(a)"}).to_s.should eq "FROM i\n| INLINE STATS total = SUM(a)"
+    expect_raises(ArgumentError, "inline_stats needs an aggregation") { query.inline_stats(by: "b") }
+  end
+
+  it "renders change_point and sample" do
+    query = Q.from("i")
+    query.change_point("n").to_s.should eq "FROM i\n| CHANGE_POINT n"
+    query.change_point("bytes out", on: "@timestamp", as: {"the type", :p}, by: ["host", "region"]).to_s.should eq(
+      "FROM i\n| CHANGE_POINT `bytes out` ON @timestamp AS `the type`, p BY host, region")
+    query.sample(0.25).to_s.should eq "FROM i\n| SAMPLE 0.25"
+    query.to_s.should eq "FROM i"
+  end
+
+  it "renders the parsing commands" do
+    query = Q.from("i")
+    query.uri_parts("my url", "url").to_s.should eq "FROM i\n| URI_PARTS `my url` = url"
+    query.registered_domain("rd", "domain").to_s.should eq "FROM i\n| REGISTERED_DOMAIN rd = domain"
+    query.user_agent("ua", "agent").to_s.should eq "FROM i\n| USER_AGENT ua = agent"
+    query.user_agent("ua", "agent", regex_file: %(a"b.yml), extract_device_type: false, properties: ["name", "os"]).to_s.should eq(
+      %(FROM i\n| USER_AGENT ua = agent WITH { "regex_file": "a\\"b.yml", "extract_device_type": false, "properties": ["name", "os"] }))
   end
 
   describe "with the client" do
