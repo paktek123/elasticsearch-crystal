@@ -618,6 +618,13 @@ module Elasticsearch
           end
         end
 
+        # Runs before a connection is opened. The caller percent-encodes the path.
+        private def check_target(target : String) : Nil
+          if target.each_byte.any? { |byte| byte <= 0x20 || byte == 0x7F }
+            raise ArgumentError.new("Request path must not have whitespace or control characters; percent-encode them")
+          end
+        end
+
         # The configured credentials, basic auth included, win over any `Authorization`
         # header set so far. A `:token_provider` is asked on every call, so call this
         # once per request, before anything is sent: its errors are raised here.
@@ -626,13 +633,6 @@ module Elasticsearch
             headers["Authorization"] = Elasticsearch::API::Auth.bearer_header(provider)
           elsif auth = config.authorization_header
             headers["Authorization"] = auth
-          end
-        end
-
-        # Runs before a connection is opened. The caller percent-encodes the path.
-        private def check_target(target : String) : Nil
-          if target.each_byte.any? { |byte| byte <= 0x20 || byte == 0x7F }
-            raise ArgumentError.new("Request path must not have whitespace or control characters; percent-encode them")
           end
         end
 
@@ -678,13 +678,13 @@ module Elasticsearch
                       else                      post_data
                       end
           has_body = !send_body.nil?
-          config.check_authorization_scheme(headers) if headers
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
           target = "/#{Client.build_url(path, query_params)}"
 
           apply_authorization(request_headers)
 
           wire_body = send_body
+          config.check_authorization_scheme(headers) if headers
           check_target(target)
           # A caller that set Content-Encoding has encoded the body already
           if compression? && send_body && !send_body.empty? && !request_headers.has_key?("Content-Encoding")
