@@ -22,7 +22,7 @@ module Elasticsearch
         setup = -> {
           cleanup.call
           subject.indices.create({:index => "reindex_src"})
-          subject.index({:index => "reindex_src", :type => "_doc", :id => "1", :refresh => "true", :body => {"title" => "Test 1"}})
+          subject.index({:index => "reindex_src", :id => "1", :refresh => "true", :body => {"title" => "Test 1"}})
         }
 
         it "should reindex synchronously" do

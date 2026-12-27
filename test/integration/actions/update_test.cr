@@ -15,13 +15,12 @@ module Elasticsearch
         it "should update a document" do
           subject.indices.create({:index => "test_index"})
           subject.create({:index => "test_index",
-                          :type  => "_doc",
                           :id    => "1",
                           :body  => {
                             "title" => "Test 1",
                             "tags"  => ["y", "z"],
                           }})
-          subject.update({:index => "test_index", :type => "_doc", :id => "1", :body => {"doc" => {"title" => "Updated"}}})
+          subject.update({:index => "test_index", :id => "1", :body => {"doc" => {"title" => "Updated"}}})
         end
       end
     end

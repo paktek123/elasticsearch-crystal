@@ -10,7 +10,7 @@ describe "Graph explore" do
       "product" => {"type" => "keyword"},
     }}}})
     ["alice", "bob", "carol"].each_with_index do |user, i|
-      client.index({:index => index, :type => "_doc", :id => i.to_s, :refresh => true,
+      client.index({:index => index, :id => i.to_s, :refresh => true,
                     :body => {"user" => user, "product" => "midi"}})
     end
 

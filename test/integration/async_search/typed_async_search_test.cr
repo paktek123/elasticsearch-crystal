@@ -5,7 +5,7 @@ describe "Typed responses: async_search and search_template" do
   query = {"query" => {"match_all" => {} of String => String}}
 
   it "parses async_search and search_template responses" do
-    client.index({:index => "async_typed_test", :type => "_doc", :id => "1", :body => {"title" => "test"}, :refresh => true})
+    client.index({:index => "async_typed_test", :id => "1", :body => {"title" => "test"}, :refresh => true})
 
     submitted = client.async_search.submit_as(JSON::Any, {
       :index => "async_typed_test", :body => query, :wait_for_completion_timeout => "10s", :keep_on_completion => true,
