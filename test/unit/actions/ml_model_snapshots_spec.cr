@@ -21,6 +21,23 @@ describe "ML model snapshot request construction (fake transport)" do
     client.recorder.last.path.should eq "#{base}/s1"
   end
 
+  it "accepts a list of snapshot IDs, encoding each one" do
+    client.ml.get_model_snapshots({:job_id => "j1", :snapshot_id => ["s1", "a/b c"]})
+    client.recorder.last.path.should eq "#{base}/s1,a%2Fb%20c"
+
+    client.ml.get_model_snapshot_upgrade_stats({:job_id => "j1", :snapshot_id => ["s1", "a/b c"]})
+    client.recorder.last.path.should eq "#{base}/s1,a%2Fb%20c/_upgrade/_stats"
+
+    client.ml.get_model_snapshots({:job_id => "j1", :snapshot_id => "s1,s2"})
+    client.recorder.last.path.should eq "#{base}/s1,s2"
+  end
+
+  it "rejects an empty list of snapshot IDs" do
+    expect_raises(ArgumentError) { client.ml.get_model_snapshots({:job_id => "j1", :snapshot_id => [] of String}) }
+    expect_raises(ArgumentError) { client.ml.get_model_snapshot_upgrade_stats({:job_id => "j1", :snapshot_id => [] of String}) }
+    client.recorder.requests.should be_empty
+  end
+
   it "gets snapshots with POST when a body is given" do
     client.ml.get_model_snapshots({:job_id => "j1", :body => {"desc" => true}})
     r = client.recorder.last

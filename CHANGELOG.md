@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ml.get_model_snapshots` and `ml.get_model_snapshot_upgrade_stats` accept an Array of snapshot IDs, sent as a comma-separated list (Elasticsearch 8.19 and 9.x). ([#419](https://github.com/paktek123/elasticsearch-crystal/issues/419))
 - `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
 
 ## [0.16.0] - 2026-12-27
