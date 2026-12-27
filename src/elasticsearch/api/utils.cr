@@ -161,7 +161,7 @@ module Elasticsearch
           next unless arguments.has_key?(name)
           value = arguments[name]
           blank = if value.is_a?(Array)
-                    value.empty? || value.any?(&.to_s.blank?)
+                    value.empty? || value.any?(&.to_s.split(',').all?(&.blank?))
                   else
                     value.to_s.split(',').all?(&.blank?)
                   end
