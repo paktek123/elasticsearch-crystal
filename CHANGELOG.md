@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Model snapshot APIs: `ml.get_model_snapshots`, `update_model_snapshot`, `revert_model_snapshot`, `delete_model_snapshot`, `upgrade_job_snapshot` and `get_model_snapshot_upgrade_stats` (Elasticsearch 8.19 and 9.x). (#307)
+
 ## [0.16.0] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.

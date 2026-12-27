@@ -349,6 +349,8 @@ client.ml.close_job({:job_id => "requests"})
 
 Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`.
 
+Model snapshots: `ml.get_model_snapshots`, `update_model_snapshot`, `revert_model_snapshot`, `delete_model_snapshot`, `upgrade_job_snapshot` and `get_model_snapshot_upgrade_stats`.
+
 ### Data frame analytics
 
 Data frame analytics needs a trial or paid (platinum or higher) license and a machine learning node.
