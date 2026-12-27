@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Datafeed APIs: `ml.put_datafeed`, `get_datafeeds`, `get_datafeed_stats`, `update_datafeed`, `delete_datafeed`, `start_datafeed`, `stop_datafeed` and `preview_datafeed` (Elasticsearch 8.19 and 9.x). (#105)
 - Anomaly detection result APIs: `ml.get_buckets`, `get_records`, `get_influencers`, `get_overall_buckets` and `get_categories` (Elasticsearch 8.19 and 9.x). (#306)
+- Model snapshot APIs: `ml.get_model_snapshots`, `update_model_snapshot`, `revert_model_snapshot`, `delete_model_snapshot`, `upgrade_job_snapshot` and `get_model_snapshot_upgrade_stats` (Elasticsearch 8.19 and 9.x). (#307)
 
 ### Fixed
 

@@ -363,6 +363,8 @@ Read the results with `ml.get_buckets`, `get_records`, `get_influencers`, `get_o
 client.ml.get_records({:job_id => "requests", :record_score => 75, :sort => "record_score", :desc => true})
 ```
 
+Model snapshots: `ml.get_model_snapshots`, `update_model_snapshot`, `revert_model_snapshot`, `delete_model_snapshot`, `upgrade_job_snapshot` and `get_model_snapshot_upgrade_stats`.
+
 ### Data frame analytics
 
 Data frame analytics needs a trial or paid (platinum or higher) license and a machine learning node.
