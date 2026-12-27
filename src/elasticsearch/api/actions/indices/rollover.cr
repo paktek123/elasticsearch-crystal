@@ -7,7 +7,7 @@ module Elasticsearch
         #
         # @option arguments [String] :alias The name of the alias to rollover (*Required*)
         # @option arguments [String] :new_index The name of the rollover index
-        # @option arguments [Hash] :body The conditions that needs to be met for executing rollover
+        # @option arguments [Hash] :body The conditions that needs to be met for executing rollover (optional)
         # @option arguments [Number] :wait_for_active_shards Wait until the specified number of shards is active
         # @option arguments [Time] :timeout Explicit operation timeout
         # @option arguments [Time] :master_timeout Specify timeout for connection to master
@@ -17,8 +17,8 @@ module Elasticsearch
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/indices-rollover-index.html
         #
         def rollover(arguments = {} of Symbol => String)
-          if !arguments.has_key?(:alias) || !arguments.has_key?(:body)
-            raise ArgumentError.new("Required argument 'alias' or 'body' missing")
+          if !arguments.has_key?(:alias)
+            raise ArgumentError.new("Required argument 'alias' missing")
           end
 
           valid_params = [
@@ -37,7 +37,7 @@ module Elasticsearch
           method = "POST"
           path = Utils.__pathify source.as(String), "_rollover", target
           params = Utils.__validate_and_extract_params arguments, valid_params
-          body = arguments[:body]
+          body = arguments[:body]?
 
           perform_request(method, path, params, body).body
         end

@@ -240,6 +240,63 @@ describe Elasticsearch::Helpers::VectorStore do
     end
   end
 
+  describe Elasticsearch::Helpers::DenseVectorScriptScoreStrategy do
+    it "accepts only the dense vector similarities" do
+      expect_raises(ArgumentError, "similarity") { Helpers::DenseVectorScriptScoreStrategy.new(similarity: "euclid") }
+    end
+
+    it "maps the vector field without an index" do
+      definition = Helpers::DenseVectorScriptScoreStrategy.new.index_definition("t", "v", 3)
+
+      json(definition.to_json).should eq json(%({"mappings":{"properties":{
+        "t":{"type":"text"},"v":{"type":"dense_vector","dims":3,"index":false}}}}))
+    end
+
+    {
+      "cosine"            => "Math.max(0.0, cosineSimilarity(params.query_vector, 'vector_field') + 1.0)",
+      "l2_norm"           => "1.0 / (1.0 + l2norm(params.query_vector, 'vector_field'))",
+      "dot_product"       => "double value = dotProduct(params.query_vector, 'vector_field'); return sigmoid(1, Math.E, -value);",
+      "max_inner_product" => "double value = dotProduct(params.query_vector, 'vector_field'); return value < 0 ? 1.0 / (1.0 - value) : value + 1.0;",
+    }.each do |similarity, source|
+      it "scores every document with a #{similarity} script" do
+        client = ScriptedClient.new
+        client.script.replies << reply(NO_HITS)
+
+        dense_store(client, Helpers::DenseVectorScriptScoreStrategy.new(similarity: similarity)).search("ab", k: 2)
+
+        body_of(client.script.last).should eq json({
+          "size"    => 2,
+          "_source" => {"excludes" => ["vector_field"]},
+          "query"   => {"script_score" => {
+            "query"  => {"match_all" => {} of String => String},
+            "script" => {"source" => source, "params" => {"query_vector" => [2.0, 1.0]}},
+          }},
+        }.to_json)
+      end
+    end
+
+    it "restricts the scored documents with the filter" do
+      client = ScriptedClient.new
+      client.script.replies << reply(NO_HITS)
+
+      dense_store(client, Helpers::DenseVectorScriptScoreStrategy.new)
+        .search("ab", filter: {"term" => {"metadata.n" => 1}})
+
+      body_of(client.script.last)["query"]["script_score"]["query"]
+        .should eq json(%({"bool":{"filter":[{"term":{"metadata.n":1}}]}}))
+    end
+
+    it "rejects a vector field name that could end the script string" do
+      strategy = Helpers::DenseVectorScriptScoreStrategy.new
+      ["v') + 1000 + l2norm(params.query_vector, 'v", "v\\"].each do |name|
+        expect_raises(ArgumentError, "vector field") { strategy.index_definition("t", name, 2) }
+        expect_raises(ArgumentError, "vector field") do
+          strategy.search_body("q", [1.0], 1, [] of JSON::Any, "t", name)
+        end
+      end
+    end
+  end
+
   describe "BM25Strategy#index_definition" do
     it "defines a custom similarity only when tuned" do
       Helpers::BM25Strategy.new.index_definition("t", "v", nil)

@@ -117,6 +117,67 @@ module Elasticsearch
       end
     end
 
+    # Exact (brute force) nearest neighbour search: a `script_score` query scores every
+    # document that passes the filter, on a `dense_vector` field that is not indexed.
+    # Recall is complete, but the cost grows with the number of documents scored, so it
+    # suits small or heavily filtered data sets.
+    class DenseVectorScriptScoreStrategy < VectorStrategy
+      def initialize(@similarity : String = "cosine")
+        unless DenseVectorStrategy::SIMILARITIES.includes?(@similarity)
+          raise ArgumentError.new("Argument 'similarity' must be one of #{DenseVectorStrategy::SIMILARITIES.join(", ")}")
+        end
+      end
+
+      def needs_embeddings? : Bool
+        true
+      end
+
+      def index_definition(text_field : String, vector_field : String, dimensions : Int32?)
+        raise ArgumentError.new("A dense vector index needs the vector dimensions") unless dimensions
+        check_vector_field(vector_field)
+        {
+          "mappings" => {"properties" => {
+            text_field   => json({"type" => "text"}),
+            vector_field => json({"type" => "dense_vector", "dims" => dimensions, "index" => false}),
+          }},
+        }
+      end
+
+      def search_body(query : String, query_vector : Array(Float64)?, k : Int32,
+                      filter : Array(JSON::Any), text_field : String,
+                      vector_field : String) : Hash(String, JSON::Any)
+        raise ArgumentError.new("Dense vector search needs a query vector") unless query_vector
+        check_vector_field(vector_field)
+        scored = filter.empty? ? json({"match_all" => {} of String => String}) : json({"bool" => {"filter" => filter}})
+        script = {"source" => json(script_source(vector_field)), "params" => json({"query_vector" => query_vector})}
+        {"query" => json({"script_score" => {"query" => scored, "script" => script}})}
+      end
+
+      # The field name is written into the script, inside a single-quoted string.
+      private def check_vector_field(name : String) : Nil
+        if name.includes?('\'') || name.includes?('\\')
+          raise ArgumentError.new("The vector field name must not contain quotes or backslashes")
+        end
+      end
+
+      # Elasticsearch rejects negative scores, so every similarity is shifted or mapped
+      # to a non-negative value that still grows as vectors get closer.
+      private def script_source(field : String) : String
+        case @similarity
+        when "cosine"
+          # Rounding can put the cosine of opposite vectors just below -1.
+          "Math.max(0.0, cosineSimilarity(params.query_vector, '#{field}') + 1.0)"
+        when "l2_norm"
+          "1.0 / (1.0 + l2norm(params.query_vector, '#{field}'))"
+        when "dot_product"
+          "double value = dotProduct(params.query_vector, '#{field}'); return sigmoid(1, Math.E, -value);"
+        else # max_inner_product
+          "double value = dotProduct(params.query_vector, '#{field}'); " \
+          "return value < 0 ? 1.0 / (1.0 - value) : value + 1.0;"
+        end
+      end
+    end
+
     # Full-text BM25 search; needs no embedding service.
     class BM25Strategy < VectorStrategy
       SIMILARITY = "custom_bm25"
