@@ -320,6 +320,20 @@ client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
 ```
 
+### Data frame analytics
+
+Data frame analytics needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+job = {"source" => {"index" => "requests"}, "dest" => {"index" => "requests-outliers"},
+       "analysis" => {"outlier_detection" => {} of String => String}}
+client.ml.explain_data_frame_analytics({:body => job})
+client.ml.put_data_frame_analytics({:id => "outliers", :body => job})
+client.ml.start_data_frame_analytics({:id => "outliers"})
+```
+
+Also: `ml.preview_data_frame_analytics`, `stop_data_frame_analytics` and `evaluate_data_frame`.
+
 ### ML calendars, filters and maintenance
 
 These need a trial or paid (platinum or higher) license.
