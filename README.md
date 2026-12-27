@@ -2125,6 +2125,24 @@ client.cat.health                                # unchanged: no extra headers o
 
 `api_key: "..."` sends `Authorization: ApiKey ...` and replaces any client-level credentials. Over plain `http`, both `api_key:` and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`.
 
+A child can also ignore statuses and change the retry settings:
+
+```
+child = client.with_options(
+  ignore: 404,              # or an Array(Int32); not raised on any request of the child
+  max_retries: 0,           # 0 disables retries
+  retry_on_status: [429, 503],
+  retry_on_timeout: true,
+  retry_backoff_base: 0.5,  # seconds
+  retry_backoff_cap: 10     # seconds
+)
+
+child.indices.delete({:index => "missing"}) # no NotFoundError
+child.indices.exists({:index => "missing"}) # => false
+```
+
+An `:ignore` argument on a call replaces the child's `ignore`. The retry options are validated like the client settings of the same names (`ArgumentError`). Options left out are inherited from the parent.
+
 ### Reindex task management (Elasticsearch 9.5+)
 
 ```

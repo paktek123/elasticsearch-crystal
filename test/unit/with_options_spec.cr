@@ -6,6 +6,7 @@ require "../spec_helper_base"
 module WithOptionsSpec
   class Seen
     property headers = [] of HTTP::Headers
+    property targets = [] of String
   end
 
   # A client subclass with its own `initialize`, as in the repo's spec helper.
@@ -15,10 +16,12 @@ module WithOptionsSpec
     end
   end
 
-  def self.with_server(delay : Time::Span = 0.seconds, host : String = "127.0.0.1", &)
+  def self.with_server(delay : Time::Span = 0.seconds, host : String = "127.0.0.1", status : Int32 = 200, &)
     seen = Seen.new
     server = HTTP::Server.new do |context|
       seen.headers << context.request.headers.dup
+      seen.targets << context.request.resource
+      context.response.status_code = status
       sleep delay if delay > 0.seconds
       context.response.content_type = "application/json"
       context.response.print "{}" unless context.request.method == "HEAD"
@@ -208,6 +211,87 @@ describe "Client#with_options" do
       child.inspect.should_not contain("abc123")
       child.to_s.should_not contain("abc123")
       child.inspect.should_not contain("zzz")
+    end
+  end
+
+  describe "ignore" do
+    it "applies to every request of the child and its namespaces, not to the parent" do
+      WithOptionsSpec.with_server(status: 404) do |port, seen|
+        client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+        child = client.with_options(ignore: 404)
+        child.indices.delete({:index => "x"})
+        child.get({:index => "x", :id => "1"})
+        seen.targets.should eq ["/x", "/x/_doc/1"]
+        expect_raises(Elasticsearch::NotFoundError) { client.indices.delete({:index => "x"}) }
+      end
+    end
+
+    it "accepts an Array and is inherited by further children" do
+      WithOptionsSpec.with_server(status: 409) do |port, _|
+        client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+        child = client.with_options(ignore: [404, 409])
+        child.with_options(opaque_id: "a").perform_request("GET", "_cluster/health").status.should eq 409
+        expect_raises(Elasticsearch::ConflictError) { child.with_options(ignore: [] of Int32).cat.health }
+      end
+    end
+
+    it "is replaced by an :ignore argument on a call" do
+      WithOptionsSpec.with_server(status: 404) do |port, seen|
+        client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+        child = client.with_options(ignore: 404)
+        expect_raises(Elasticsearch::NotFoundError) { child.indices.delete({:index => "x", :ignore => 409}) }
+        seen.targets.last.should eq "/x"
+      end
+    end
+
+    it "keeps exists-style APIs returning false" do
+      WithOptionsSpec.with_server(status: 404) do |port, _|
+        child = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port}).with_options(ignore: 404)
+        child.exists({:index => "x", :id => "1"}).should be_false
+        child.exists_source({:index => "x", :id => "1"}).should be_false
+        child.indices.exists({:index => "x"}).should be_false
+        child.indices.exists_alias({:index => "x", :name => "x"}).should be_false
+        child.indices.exists_template({:name => "x"}).should be_false
+        child.indices.exists_index_template({:name => "x"}).should be_false
+        child.cluster.exists_component_template({:name => "x"}).should be_false
+      end
+    end
+  end
+
+  describe "retry options" do
+    it "override the parent's values, including 0 and false, and leave the parent unchanged" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1, :max_retries => 5, :retry_on_timeout => true,
+                                               :retry_backoff_base => 1, :retry_backoff_cap => 2})
+      child = client.with_options(max_retries: 0, retry_on_status: [500], retry_on_timeout: false, retry_backoff_base: 0, retry_backoff_cap: 0)
+      child.config.max_retries.should eq 0
+      child.config.retry_on_status.should eq [500]
+      child.config.retry_on_timeout?.should be_false
+      child.config.retry_backoff_base.should eq 0
+      child.config.retry_backoff_cap.should eq 0
+      client.config.max_retries.should eq 5
+      client.config.retry_on_status.should eq [429, 502, 503, 504]
+      client.config.retry_on_timeout?.should be_true
+      client.config.retry_backoff_cap.should eq 2
+    end
+
+    it "are inherited when left out, and reach namespace clients" do
+      WithOptionsSpec.with_server(status: 503) do |port, seen|
+        client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :max_retries => 0})
+        child = client.with_options(max_retries: 2).with_options(opaque_id: "a")
+        expect_raises(Elasticsearch::ApiError) { child.indices.get({:index => "x"}) }
+        seen.targets.size.should eq 3
+        expect_raises(Elasticsearch::ApiError) { client.indices.get({:index => "x"}) }
+        seen.targets.size.should eq 4
+      end
+    end
+
+    it "are validated like the client settings" do
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1})
+      expect_raises(ArgumentError, /max_retries/) { client.with_options(max_retries: -1) }
+      expect_raises(ArgumentError, /retry_on_status/) { client.with_options(retry_on_status: [200]) }
+      expect_raises(ArgumentError, /retry_on_timeout/) { client.with_options(retry_on_timeout: "yes") }
+      expect_raises(ArgumentError, /retry_backoff_base/) { client.with_options(retry_backoff_base: -1) }
+      expect_raises(ArgumentError, /retry_backoff_cap/) { client.with_options(retry_backoff_base: 2, retry_backoff_cap: 1) }
     end
   end
 end
