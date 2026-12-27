@@ -18,6 +18,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-aliases/
         #
         def delete_alias(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:index) || !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'index' and 'name' missing")
           end

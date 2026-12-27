@@ -19,6 +19,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cat-ml-trained-models.html
         #
         def ml_trained_models(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :format,
             :h,

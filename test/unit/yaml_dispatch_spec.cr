@@ -77,6 +77,28 @@ describe Elasticsearch::YamlRunner::Dispatch do
     request.params.should eq({"ignore" => "404"})
   end
 
+  it "calls the search and query-language APIs" do
+    {
+      {"async_search.submit", %({"index": "i", "q": "a", "keep_on_completion": true}), "POST", "i/_async_search"},
+      {"eql.search", %({"index": "i", "wait_for_completion_timeout": "0s", "body": {}}), "GET", "i/_eql/search"},
+      {"esql.put_view", %({"name": "v", "body": {}}), "PUT", "_query/view/v"},
+      {"open_point_in_time", %({"index": "i", "keep_alive": "1m"}), "POST", "i/_pit"},
+      {"sql.query", %({"format": "json", "body": {}}), "POST", "_sql"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "sends an msearch body list as NDJSON" do
+    {"msearch" => "_msearch", "msearch_template" => "_msearch/template"}.each do |api, path|
+      request = call(api, %({"body": [{}, {"a": "b"}]}))
+      request.path.should eq path
+      request.body.should eq %({}\n{"a":"b"}\n)
+      expect_raises(ArgumentError) { call(api, %({"body": true})) }
+    end
+  end
+
   it "rejects an argument it does not know" do
     expect_raises(Elasticsearch::YamlRunner::Failure, %(unsupported argument "nope")) do
       call("search", %({"nope": 1}))

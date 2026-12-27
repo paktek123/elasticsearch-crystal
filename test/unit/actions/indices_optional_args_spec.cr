@@ -65,4 +65,30 @@ describe "indices.get_field_mapping, get_mapping and validate_query arguments" d
     fake.snapshot.status({:repository => ["r"]})
     fake.recorder.last.path.should eq "_snapshot/r/_status"
   end
+
+  it "raise ArgumentError for a :index that is not a non-blank name" do
+    expect_raises(ArgumentError) { fake.indices.get_mapping({:index => nil}) }
+    expect_raises(ArgumentError) { fake.indices.get_mapping({:index => " "}) }
+    expect_raises(ArgumentError) { fake.indices.get_mapping({:index => 1}) }
+    expect_raises(ArgumentError) { fake.indices.validate_query({:index => nil, :q => "x"}) }
+    expect_raises(ArgumentError) { fake.indices.validate_query({:index => "", :q => "x"}) }
+    expect_raises(ArgumentError) { fake.indices.validate_query({:index => 1}) }
+    expect_raises(ArgumentError) { fake.indices.get_field_mapping({:index => nil, :field => "f"}) }
+    expect_raises(ArgumentError) { fake.indices.get_field_mapping({:index => "", :field => "f"}) }
+    expect_raises(ArgumentError) { fake.indices.get_field_mapping({:index => 1, :field => "f"}) }
+    fake.recorder.requests.empty?.should be_true
+  end
+
+  it "give the same result when a hash is used again" do
+    args = {:index => "i", :field => "f"}
+    2.times { fake.indices.get_field_mapping(args) }
+    fake.recorder.requests.map(&.path).should eq ["i/_mapping/field/f", "i/_mapping/field/f"]
+
+    blank = {:index => ""}
+    2.times do
+      expect_raises(ArgumentError) { fake.indices.get_mapping(blank) }
+      expect_raises(ArgumentError) { fake.indices.validate_query(blank) }
+    end
+    blank.should eq({:index => ""})
+  end
 end

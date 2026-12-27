@@ -33,6 +33,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/current/indices-get-field-mapping.html
         #
         def get_field_mapping(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
           arguments = arguments.dup
 
           field = arguments.delete(:field)

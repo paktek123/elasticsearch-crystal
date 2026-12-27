@@ -14,6 +14,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cluster-info.html
         #
         def info(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           unless arguments[:target]?
             raise ArgumentError.new("Required argument 'target' missing")
           end
