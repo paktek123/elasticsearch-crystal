@@ -1,0 +1,85 @@
+require "./support/fake_transport"
+require "../yaml/dispatch"
+
+private def call(api : String, yaml : String)
+  client = Elasticsearch::Test::FakeClient.new
+  args = JSON.parse(yaml).as_h
+  Elasticsearch::YamlRunner::Dispatch::TABLE[api].call(client, args)
+  client.recorder.last
+end
+
+describe Elasticsearch::YamlRunner::Dispatch do
+  it "calls the document APIs without a type" do
+    request = call("get", %({"index": "i", "id": "1"}))
+    {request.method, request.path}.should eq({"GET", "i/_doc/1"})
+    request.params.should be_empty
+  end
+
+  it "lets the server generate the id when index has none" do
+    request = call("index", %({"index": "i", "body": {"a": "b"}, "refresh": true}))
+    {request.method, request.path}.should eq({"POST", "i/_doc"})
+    request.params.should eq({"refresh" => "true"})
+    request.body.should eq %({"a":"b"})
+  end
+
+  it "sends a bulk body list as NDJSON" do
+    request = call("bulk", %({"body": [{"index": {"_index": "i"}}, {"a": "b"}]}))
+    request.body.should eq %({"index":{"_index":"i"}}\n{"a":"b"}\n)
+  end
+
+  it "creates with a numeric id" do
+    request = call("create", %({"index": "i", "id": 42, "body": {"a": "b"}}))
+    request.path.should end_with("/42")
+    request.body.should eq %({"a":"b"})
+  end
+
+  it "calls the other document APIs" do
+    {
+      {"update", %({"index": "i", "id": "1", "body": {"doc": {}}}), "POST", "i/_update/1"},
+      {"mget", %({"body": {"docs": []}}), "GET", "_mget"},
+      {"get_source", %({"index": "i", "id": "1"}), "GET", "i/_source/1"},
+      {"exists_source", %({"index": "i", "id": "1"}), "HEAD", "i/_source/1"},
+      {"explain", %({"index": "i", "id": "1", "body": {}}), "GET", "i/_explain/1"},
+      {"termvectors", %({"index": "i", "id": "1"}), "GET", "i/_termvectors/1"},
+      {"delete_by_query", %({"index": "i", "body": {}}), "POST", "i/_delete_by_query"},
+      {"update_by_query", %({"index": "i", "body": {}}), "POST", "i/_update_by_query"},
+      {"indices.refresh", %({}), "POST", "_all/_refresh"},
+      {"indices.refresh", %({"index": "i"}), "POST", "i/_refresh"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "passes term_statistics on mtermvectors" do
+    request = call("mtermvectors", %({"term_statistics": true, "body": {"docs": []}}))
+    {request.method, request.path}.should eq({"GET", "_mtermvectors"})
+    request.params.should eq({"term_statistics" => "true"})
+  end
+
+  it "passes wait_for_completion and scroll on reindex" do
+    request = call("reindex", %({"wait_for_completion": false, "scroll": "10s", "body": {}}))
+    {request.method, request.path}.should eq({"POST", "_reindex"})
+    request.params.should eq({"wait_for_completion" => "false", "scroll" => "10s"})
+  end
+
+  it "sends the rethrottle calls to their task" do
+    args = %({"task_id": "node:7", "requests_per_second": 2})
+    {"reindex_rethrottle" => "_reindex", "delete_by_query_rethrottle" => "_delete_by_query"}.each do |api, prefix|
+      request = call(api, args)
+      {request.method, request.path}.should eq({"POST", "#{prefix}/node%3A7/_rethrottle"})
+      request.params.should eq({"requests_per_second" => "2"})
+    end
+  end
+
+  it "passes ignore on to the client" do
+    request = call("indices.delete", %({"index": "i", "ignore": 404}))
+    request.params.should eq({"ignore" => "404"})
+  end
+
+  it "rejects an argument it does not know" do
+    expect_raises(Elasticsearch::YamlRunner::Failure, %(unsupported argument "nope")) do
+      call("search", %({"nope": 1}))
+    end
+  end
+end
