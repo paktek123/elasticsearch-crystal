@@ -17,6 +17,18 @@ module Elasticsearch
           result.as(JSON::Any).as_h.has_key?("tokens").should be_true
         end
 
+        it "sends text and analyzer in the body" do
+          result = subject.indices.analyze({:text => "Foo Bar", :analyzer => "standard"})
+          tokens = result.as(JSON::Any)["tokens"].as_a.map(&.["token"].as_s)
+          tokens.should eq ["foo", "bar"]
+        end
+
+        it "sends tokenizer and filters in the body" do
+          result = subject.indices.analyze({:text => "The Fox", :tokenizer => "standard", :filters => "lowercase,stop"})
+          tokens = result.as(JSON::Any)["tokens"].as_a.map(&.["token"].as_s)
+          tokens.should eq ["fox"]
+        end
+
         it "index and field" do
           # I seem to be a getting a 503 and no shard available exception
           # subject.indices.create({:index => "test", :body => {"mappings" => {

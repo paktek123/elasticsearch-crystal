@@ -1,6 +1,16 @@
 require "../spec_helper_base"
 require "http/server"
 
+private class ListProvider < Elasticsearch::TokenProvider
+  property? failing = false
+  getter calls = 0
+
+  def token : String
+    raise IO::Error.new("identity provider unavailable") if failing?
+    "token-#{@calls += 1}"
+  end
+end
+
 private def node_json(address : String, roles = ["data", "master"])
   {"roles" => roles, "http" => {"publish_address" => address}}
 end
@@ -80,6 +90,31 @@ describe Elasticsearch::Transport::Sniffer do
       client.perform_request("GET", "_search")
       basic = "Basic #{Base64.strict_encode("u:p")}"
       seen.should eq(["/_nodes/_all/http #{basic}", "/_search #{basic}"])
+      client.close
+    end
+  end
+
+  it "asks the token provider for each sniff, and keeps the nodes when it fails" do
+    seen = [] of String
+    addresses = [] of String
+    with_stub(-> { addresses }, seen: seen) do |port|
+      addresses << "127.0.0.1:#{port}"
+      provider = ListProvider.new
+      client = client_for(port, {:sniff_on_start => true, :sniff_on_node_failure => true, :min_delay_between_sniffing => 0,
+                                 :token_provider => provider, :scheme => "http", :allow_insecure_auth => true})
+      node = client.node_pool.nodes.first
+      seen.should eq(["/_nodes/_all/http Bearer token-1"])
+
+      client.node_pool.mark_dead(node)
+      eventually { seen.size == 2 }
+      seen.last.should eq("/_nodes/_all/http Bearer token-2")
+
+      provider.failing = true
+      addresses << "127.0.0.1:1"
+      client.node_pool.mark_dead(node)
+      sleep 50.milliseconds
+      seen.size.should eq(2)
+      ports(client).should eq([port])
       client.close
     end
   end
