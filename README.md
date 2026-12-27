@@ -741,9 +741,10 @@ store.delete(ids)
 Strategies:
 
 - `DenseVectorStrategy.new(similarity: "cosine", num_candidates: nil, hybrid: false, rank_constant: nil, rank_window_size: nil)`: approximate kNN. `hybrid: true` adds a BM25 match and fuses both with the `rrf` retriever (Elasticsearch 8.16+). RRF needs a paid or trial license; on a basic license the search raises `Elasticsearch::ApiError`.
+- `DenseVectorScriptScoreStrategy.new(similarity: "cosine")`: exact kNN with a `script_score` query on an unindexed `dense_vector` field, with the same similarities as above. Choose it over `DenseVectorStrategy` for small or heavily filtered data sets: it has full recall, but scores every document that passes the filter, so it slows down as that number grows. The vector field name must not contain quotes or backslashes. With `dot_product`, use unit-length vectors: large products all score about 1 and lose their order.
 - `BM25Strategy.new(k1: nil, b: nil)`: full-text search, no embedding service needed. Leave `k1` and `b` nil where custom similarities are not allowed.
 
-Sparse vector (ELSER) and script-score strategies are not included.
+A sparse vector (ELSER) strategy is not included.
 
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
 
