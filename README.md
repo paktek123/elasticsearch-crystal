@@ -966,6 +966,8 @@ written before a failure remain in the target. The scroll is cleared in every ca
 
 ## Common query parameters
 
+A list-valued query parameter can be given as an Array or a comma-separated String: `expand_wildcards: ["open", "closed"]` is sent as `expand_wildcards=open,closed`. Parameters whose name ends in `[]` (Prometheus `match[]`) are sent once per value. For other parameters, an empty Array or one with a blank element raises `ArgumentError`.
+
 A `:body` can be a Hash (or anything with `to_json`), which is encoded as JSON, or a String that already holds JSON, such as the contents of a file, which is sent unchanged.
 
 Every API accepts these arguments without raising `ArgumentError`:

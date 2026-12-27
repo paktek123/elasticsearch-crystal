@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - Index names, ids and other path arguments given as `.` or `..` raise `ArgumentError`. A blank name or id also raises `ArgumentError` in the document, script, async search, EQL, index, alias, template, data stream, snapshot, ingest pipeline and ILM policy APIs that require one, and in `tasks.cancel`, `nodes.reload_secure_settings`, `indices.clear_cache`, `indices.put_mapping` and `ml.delete_expired_data` when it is given (client-side; Elasticsearch 7.x, 8.x and 9.x).
 - `indices.rollover`, `indices.shrink` and `termvectors` percent-encode their path arguments, so date math names such as `<logs-{now/d}-1>` work (client-side; Elasticsearch 7.x, 8.x and 9.x).
+- An Array query parameter, such as `:expand_wildcards` or `:stored_fields`, is sent as a comma-separated list instead of its Crystal text form (Elasticsearch 8.19 and 9.x). ([#447](https://github.com/paktek123/elasticsearch-crystal/issues/447)) ([#452](https://github.com/paktek123/elasticsearch-crystal/pull/452))
+- Validate list arguments: an empty Array, or one with a blank element, given as a query parameter raises `ArgumentError`; `[]` parameters are unchanged. ([#447](https://github.com/paktek123/elasticsearch-crystal/issues/447)) ([#452](https://github.com/paktek123/elasticsearch-crystal/pull/452))
 
 ## [0.17.0] - 2026-12-27
 
