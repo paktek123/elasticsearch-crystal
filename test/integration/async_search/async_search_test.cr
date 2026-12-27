@@ -37,6 +37,24 @@ module Elasticsearch
           subject.async_search.delete({:id => id})
         end
 
+        it "gets results with return_intermediate_results" do
+          skip_unless_es(">= 9.4")
+          subject.indices.create({:index => "async_search_test"})
+
+          submitted = subject.async_search.submit({
+            :index                       => "async_search_test",
+            :body                        => {"query" => {"match_all" => {} of String => String}},
+            :wait_for_completion_timeout => "0s",
+            :keep_on_completion          => true,
+          }).as(JSON::Any)
+          id = submitted["id"].as_s
+
+          results = subject.async_search.get({:id => id, :return_intermediate_results => true}).as(JSON::Any)
+          results["id"].as_s.should eq id
+
+          subject.async_search.delete({:id => id})
+        end
+
         it "raises when id is missing" do
           expect_raises(ArgumentError) { subject.async_search.get }
           expect_raises(ArgumentError) { subject.async_search.status }

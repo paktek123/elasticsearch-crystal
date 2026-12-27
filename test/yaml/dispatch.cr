@@ -8,21 +8,22 @@ module Elasticsearch::YamlRunner
     alias Handler = Proc(Elasticsearch::API::Client, Args, JSON::Any)
 
     # Argument names the tests may use. A method rejects the ones it does not support.
-    ARGUMENTS = [:index, :id, :body, :q, :refresh]
+    ARGUMENTS = [:index, :id, :body, :q, :refresh, :ignore, :requests_per_second, :scroll, :task_id,
+                 :term_statistics, :wait_for_completion]
 
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
       "count"          => Handler.new { |client, args| response(client.count(arguments(args))) },
-      "delete"         => Handler.new { |client, args| response(client.delete(document(args))) },
-      "exists"         => Handler.new { |client, args| JSON::Any.new(client.exists(document(args))) },
-      "get"            => Handler.new { |client, args| response(client.get(document(args))) },
-      "index"          => Handler.new { |client, args| response(client.index(document(args))) },
+      "delete"         => Handler.new { |client, args| response(client.delete(arguments(args))) },
+      "exists"         => Handler.new { |client, args| JSON::Any.new(client.exists(arguments(args))) },
+      "get"            => Handler.new { |client, args| response(client.get(arguments(args))) },
+      "index"          => Handler.new { |client, args| response(client.index(arguments(args))) },
       "indices.create" => Handler.new { |client, args| response(client.indices.create(arguments(args))) },
       "indices.delete" => Handler.new { |client, args| response(client.indices.delete(arguments(args))) },
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
       "ping"           => Handler.new { |client, args| JSON::Any.new(client.ping(arguments(args))) },
       "search"         => Handler.new { |client, args| response(client.search(arguments(args))) },
-    }
+    }.merge(DOCUMENTS)
 
     # The YAML arguments as client arguments. Raises on a name not in `ARGUMENTS`,
     # so that nothing a test asks for is silently dropped.
@@ -38,15 +39,10 @@ module Elasticsearch::YamlRunner
                       else            raw.as(Value)
                       end
       end
-      result
-    end
-
-    # Arguments of a document API: the client still wants a `:type` (#164), and
-    # `index` reads `:id` even when the server is to generate it.
-    private def self.document(args : Args) : Hash(Symbol, Value)
-      result = arguments(args)
-      result[:type] = "_doc"
-      result[:id] = nil unless result.has_key?(:id)
+      # The tests write some ids as numbers; the client wants a String.
+      if (id = result[:id]?).is_a?(Int64)
+        result[:id] = id.to_s
+      end
       result
     end
 
@@ -55,3 +51,5 @@ module Elasticsearch::YamlRunner
     end
   end
 end
+
+require "./dispatch/documents"

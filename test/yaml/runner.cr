@@ -15,10 +15,15 @@ module Elasticsearch::YamlRunner
   record Report, skipped : String?, results : Array(Result)
 
   CATCHES = {
-    "missing"     => Elasticsearch::NotFoundError,
-    "conflict"    => Elasticsearch::ConflictError,
-    "bad_request" => Elasticsearch::BadRequestError,
+    "missing"      => Elasticsearch::NotFoundError,
+    "conflict"     => Elasticsearch::ConflictError,
+    "bad_request"  => Elasticsearch::BadRequestError,
+    "unauthorized" => Elasticsearch::AuthenticationError,
+    "forbidden"    => Elasticsearch::AuthorizationError,
   }
+
+  # A `catch` that is a bare error type, such as `resource_not_found_exception`.
+  ERROR_TYPE = /\A\w+_exception\z/
 
   # `dispatch` maps API names such as "indices.create" to a handler returning the
   # response body. Handlers are called with the `client` given here.
@@ -85,13 +90,16 @@ module Elasticsearch::YamlRunner
         fail("a step must have exactly one key: #{step.to_json}") unless step.as_h.size == 1
         kind, value = step.as_h.first
         case kind
-        when "do"       then run_do(value.as_h)
-        when "match"    then each_pair(value) { |path, expected| match(path, substitute(expected)) }
-        when "length"   then each_pair(value) { |path, expected| length(path, substitute(expected)) }
-        when "set"      then each_pair(value) { |path, name| @stash[name.as_s] = fetch(path) }
-        when "is_true"  then fail("is_true #{value}: value is #{describe(lookup(value.as_s))}") unless truthy?(lookup(value.as_s))
-        when "is_false" then fail("is_false #{value}: value is #{describe(lookup(value.as_s))}") if truthy?(lookup(value.as_s))
-        else                 fail("unknown step #{kind.inspect}")
+        when "do"                     then run_do(value.as_h)
+        when "match"                  then each_pair(value) { |path, expected| match(path, substitute(expected)) }
+        when "length"                 then each_pair(value) { |path, expected| length(path, substitute(expected)) }
+        when "set"                    then each_pair(value) { |path, name| @stash[name.as_s] = fetch(path) }
+        when "is_true"                then fail("is_true #{value}: value is #{describe(lookup(value.as_s))}") unless truthy?(lookup(value.as_s))
+        when "is_false"               then fail("is_false #{value}: value is #{describe(lookup(value.as_s))}") if truthy?(lookup(value.as_s))
+        when "gt", "gte", "lt", "lte" then each_pair(value) { |path, expected| compare(kind, path, substitute(expected)) }
+        when "contains"               then each_pair(value) { |path, expected| contains(path, substitute(expected)) }
+        when "exists"                 then fail("exists #{value}: path not found in #{@response.to_json}") unless lookup(value.as_s)
+        else                               fail("unknown step #{kind.inspect}")
         end
       end
     end
@@ -103,24 +111,50 @@ module Elasticsearch::YamlRunner
     private def run_do(step : Hash(String, JSON::Any))
       step = step.dup
       expected = step.delete("catch").try(&.as_s)
+      headers = step.delete("headers")
       fail("`do` must name exactly one API, got #{step.keys}") unless step.size == 1
       api, args = step.first
       handler = @dispatch[api]? || fail("API #{api.inspect} is not in the dispatch table")
       arguments = args.raw.nil? ? Args.new : substitute(args).as_h
-      return @response = handler.call(@client, arguments) unless expected
+      return @response = call(handler, arguments, headers) unless expected
 
       pattern = regex(expected)
       error_class = CATCHES[expected]?
-      fail("unsupported catch #{expected.inspect}") unless pattern || error_class
+      error_type = expected if ERROR_TYPE.matches?(expected)
+      fail("unsupported catch #{expected.inspect}") unless pattern || error_class || error_type
       begin
-        handler.call(@client, arguments)
+        call(handler, arguments, headers)
       rescue ex : Elasticsearch::ApiError
         body = ex.body
-        matched = pattern ? pattern.matches?("#{ex.message} #{body.to_json}") : ex.class == error_class
+        matched = if pattern
+                    pattern.matches?("#{ex.message} #{body.to_json}")
+                  elsif error_class
+                    ex.class == error_class
+                  else
+                    ex.error_type == error_type
+                  end
         fail("#{api}: expected catch #{expected}, got #{ex.class}: #{ex.message}") unless matched
         return @response = body.is_a?(JSON::Any) ? body : JSON::Any.new(body)
       end
       fail("#{api}: expected catch #{expected}, but no error was raised")
+    end
+
+    # Calls the handler. `headers` from the `do` step apply to this request only,
+    # through a child client that is closed afterwards.
+    private def call(handler : Proc(C, Args, JSON::Any), arguments : Args, headers : JSON::Any?) : JSON::Any
+      return handler.call(@client, arguments) unless headers
+      values = substitute(headers).as_h.to_h { |name, value| {name, value.as_s? || value.to_json} }
+      client = @client
+      if client.responds_to?(:with_options)
+        child = client.with_options(headers: values)
+        begin
+          handler.call(child, arguments)
+        ensure
+          child.close if child.responds_to?(:close)
+        end
+      else
+        fail("`headers` is not supported by this client")
+      end
     end
 
     private def each_pair(value : JSON::Any, &)
@@ -145,6 +179,46 @@ module Elasticsearch::YamlRunner
              when String, Array, Hash then raw.size
              end
       fail("length #{path.inspect}: expected #{expected.to_json}, got #{actual.to_json}") unless size == expected.raw
+    end
+
+    # `gt`, `gte`, `lt` and `lte`: integers and floats may be mixed.
+    private def compare(kind : String, path : String, expected : JSON::Any)
+      actual = fetch(path)
+      left = number(actual)
+      right = number(expected)
+      unless left && right
+        fail("#{kind} #{path.inspect}: expected two numbers, got #{actual.to_json} and #{expected.to_json}")
+      end
+      passed = case kind
+               when "gt"  then left > right
+               when "gte" then left >= right
+               when "lt"  then left < right
+               else            left <= right
+               end
+      fail("#{kind} #{path.inspect}: #{actual.to_json} is not #{kind} #{expected.to_json}") unless passed
+    end
+
+    private def number(value : JSON::Any) : (Int64 | Float64)?
+      case raw = value.raw
+      when Int64, Float64 then raw
+      end
+    end
+
+    # A list has an item with at least the expected fields, or a string contains the text.
+    private def contains(path : String, expected : JSON::Any)
+      actual = fetch(path)
+      found = case raw = actual.raw
+              when Array  then raw.any? { |item| covers?(item, expected) }
+              when String then expected.as_s?.try { |text| raw.includes?(text) }
+              end
+      fail("contains #{path.inspect}: expected #{expected.to_json} in #{actual.to_json}") unless found
+    end
+
+    private def covers?(actual : JSON::Any, expected : JSON::Any) : Bool
+      fields = expected.as_h?
+      values = actual.as_h?
+      return actual == expected unless fields && values
+      fields.all? { |key, value| values.has_key?(key) && covers?(values[key], value) }
     end
 
     private def regex(value : String, options = Regex::Options::None) : Regex?

@@ -14,7 +14,7 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 dependencies:
   elasticsearch-crystal:
     github: paktek123/elasticsearch-crystal
-    version: ~> 0.15
+    version: ~> 0.16
 ```
 
 ## Compatibility
@@ -32,6 +32,13 @@ client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 # create an index
 client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
 client.cat.indices
+
+# documents: without :id the server generates one; :type is not needed (default "_doc")
+client.index({:index => "test_index", :body => {"title" => "foo"}})
+client.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
+client.get({:index => "test_index", :id => "1"})
+client.exists({:index => "test_index", :id => "1"})
+client.delete({:index => "test_index", :id => "1"})
 
 # reindex from one index to another (wait_for_completion=false returns a task id)
 client.reindex({:wait_for_completion => "false", :body => {"source" => {"index" => "src"}, "dest" => {"index" => "dst"}}})
@@ -284,6 +291,18 @@ Streaming endpoints (`stream_completion`, streaming chat completion) are out of 
 client.inference.chat_completion({:inference_id => "my-chat", :body => {"messages" => [{"role" => "user", "content" => "hello"}]}})
 ```
 
+### Trained model upload
+
+To load a PyTorch model (as [eland](https://github.com/elastic/eland) does), create its configuration with `ml.put_trained_model`, then upload the vocabulary and the definition with `ml.put_trained_model_vocabulary` and `ml.put_trained_model_definition_part`. Needs a trial or platinum license (or higher).
+
+```
+client.ml.put_trained_model_vocabulary({:model_id => "my-model", :body => {"vocabulary" => vocabulary}})
+# parts are numbered from 0; `definition` is the base64 encoded part
+client.ml.put_trained_model_definition_part({:model_id => "my-model", :part => 0, :body => {
+  "definition" => definition, "total_definition_length" => total_length, "total_parts" => 1,
+}})
+```
+
 ### Trained model deployments (ELSER)
 
 Deployments need a trial or platinum license (or higher) and a machine learning node.
@@ -299,6 +318,19 @@ client.ml.infer_trained_model({:model_id => "my-elser", :body => {"docs" => [{"t
 client.ml.update_trained_model_deployment({:model_id => "my-elser", :body => {"number_of_allocations" => 2}})
 client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
+```
+
+### ML calendars, filters and maintenance
+
+These need a trial or paid (platinum or higher) license.
+
+- Calendars: `ml.put_calendar`, `get_calendars`, `delete_calendar`, `put_calendar_job`, `delete_calendar_job`, `post_calendar_events`, `get_calendar_events`, `delete_calendar_event`
+- Filters: `ml.put_filter`, `get_filters`, `update_filter`, `delete_filter`
+- Maintenance: `ml.delete_expired_data`, `set_upgrade_mode`, `get_memory_stats` (Elasticsearch 8.2+)
+
+```
+client.ml.put_filter({:filter_id => "safe_domains", :body => {"items" => ["example.com"]}})
+client.ml.get_memory_stats
 ```
 
 ### Security API keys
@@ -813,7 +845,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`.
+`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`, `transform`, `watcher`.
 
 ### Dangling indices and cluster resolution
 
@@ -955,6 +987,23 @@ client.connector.sync_job_cancel({:connector_sync_job_id => job["id"].as_s})
 client.connector.sync_job_delete({:connector_sync_job_id => job["id"].as_s})
 ```
 
+### Watcher
+
+`client.watcher` needs a trial or paid license. It has `put_watch`, `get_watch`, `delete_watch`, `execute_watch`,
+`ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`, and for the service `start`, `stop`, `stats`,
+`get_settings` and `update_settings`.
+
+```
+watch = {
+  "trigger" => {"schedule" => {"interval" => "1h"}},
+  "input"   => {"simple" => {"message" => "hello"}},
+  "actions" => {"log" => {"logging" => {"text" => "{{ctx.payload.message}}"}}},
+}
+client.watcher.put_watch({:id => "hello", :body => watch})
+client.watcher.execute_watch({:id => "hello"})
+client.watcher.stats({:metric => "current_watches"})
+```
+
 ### Synonym sets
 
 `client.synonyms` (Elasticsearch 8.10+) has `put_synonym`, `get_synonym`, `delete_synonym` and `get_synonyms_sets`,
@@ -967,6 +1016,25 @@ client.synonyms.put_synonym({:id => "my-set", :body => {"synonyms_set" => [{"id"
 client.synonyms.get_synonym({:id => "my-set", :size => 100})
 client.synonyms.put_synonym_rule({:set_id => "my-set", :rule_id => "pc", :body => {"synonyms" => "pc, computer"}})
 client.synonyms.delete_synonym_rule({:set_id => "my-set", :rule_id => "pc"})
+```
+
+### Transforms
+
+`client.transform` has `put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`.
+
+```crystal
+definition = {
+  "source" => {"index" => "orders"},
+  "dest"   => {"index" => "orders_by_customer"},
+  "pivot"  => {
+    "group_by"     => {"customer" => {"terms" => {"field" => "customer"}}},
+    "aggregations" => {"total" => {"sum" => {"field" => "price"}}},
+  },
+}
+client.transform.preview_transform({:body => definition})
+client.transform.put_transform({:transform_id => "orders-by-customer", :body => definition})
+client.transform.get_transform({:transform_id => "orders-by-customer"})
+client.transform.delete_transform({:transform_id => "orders-by-customer"})
 ```
 
 ### Encryption (experimental, destructive)
@@ -1240,14 +1308,14 @@ All of these inherit from `Elasticsearch::ApiError` (itself an `Elasticsearch::E
 
 ```crystal
 begin
-  client.get({:index => "test_index", :type => "_doc", :id => "1"})
+  client.get({:index => "test_index", :id => "1"})
 rescue e : Elasticsearch::NotFoundError
   puts e.status, e.error_type, e.reason
 end
 
 # Suppress errors for given statuses and get the response body back
-client.get({:index => "test_index", :type => "_doc", :id => "1", :ignore => 404})
-client.delete({:index => "test_index", :type => "_doc", :id => "1", :ignore => [404, 409]})
+client.get({:index => "test_index", :id => "1", :ignore => 404})
+client.delete({:index => "test_index", :id => "1", :ignore => [404, 409]})
 ```
 
 `exists`, `indices.exists` and the other `exists*` actions, as well as `ping`, keep returning `true`/`false`.
@@ -1282,7 +1350,7 @@ multi.responses.each do |item|
 end
 ```
 
-Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as` or `scroll_as`.
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
 
 ### Async search
 
