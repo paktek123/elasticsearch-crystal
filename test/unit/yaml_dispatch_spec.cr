@@ -77,6 +77,25 @@ describe Elasticsearch::YamlRunner::Dispatch do
     request.params.should eq({"ignore" => "404"})
   end
 
+  it "calls the cat, cluster and nodes APIs" do
+    {
+      {"cat.health", %({"format": "json"}), "GET", "_cat/health"},
+      {"cat.aliases", %({"format": "json", "expand_wildcards": "all"}), "GET", "_cat/aliases"},
+      {"cat.nodes", %({"full_id": true, "h": "id"}), "GET", "_cat/nodes"},
+      {"cluster.health", %({}), "GET", "_cluster/health"},
+      {"cluster.info", %({"target": "_all"}), "GET", "_info/_all"},
+      {"cluster.put_component_template", %({"name": "t", "body": {}}), "PUT", "_component_template/t"},
+      {"cluster.post_voting_config_exclusions", %({"node_ids": "n"}), "POST", "_cluster/voting_config_exclusions"},
+      {"indices.put_alias", %({"index": "i", "name": "a"}), "PUT", "i/_alias/a"},
+      {"nodes.hot_threads", %({"type": "cpu"}), "GET", "_nodes/hot_threads"},
+      {"nodes.clear_repositories_metering_archive", %({"node_id": "n", "max_archive_version": 1}), "DELETE", "_nodes/n/_repositories_metering/1"},
+      {"transform.put_transform", %({"transform_id": "t", "body": {}}), "PUT", "_transform/t"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
   it "calls the management APIs" do
     {
       {"enrich.execute_policy", %({"name": "p"}), "PUT", "_enrich/policy/p/_execute"},
