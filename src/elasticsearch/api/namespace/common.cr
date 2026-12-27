@@ -629,6 +629,15 @@ module Elasticsearch
           end
         end
 
+        # With a path in `:url`, a `.` or `..` segment could lead outside it. Segments
+        # are checked percent-decoded. The message does not quote the request path.
+        private def refuse_dot_segments(url : String) : Nil
+          path = URI.decode(url.partition('?')[0])
+          if path.split(/[\/\\]/).any? { |segment| segment == "." || segment == ".." }
+            raise ArgumentError.new("Request path must not have a \".\" or \"..\" segment when `:url` has a path")
+          end
+        end
+
         # Builds what both forms of `perform_request` send.
         private def prepare_request(method, path, params, body, headers : Hash(String, String)?, opaque_id : String?, ndjson : Bool)
           query_params = {} of String => String | Array(String)
@@ -672,7 +681,11 @@ module Elasticsearch
                       end
           has_body = !send_body.nil?
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
-          target = "/#{Client.build_url(path, query_params)}"
+          url = Client.build_url(path, query_params)
+          prefix = config.path_prefix
+          refuse_dot_segments(url) unless prefix.empty?
+          # A leading slash in `path` must not double the one after the prefix
+          target = prefix.empty? ? "/#{url}" : "#{prefix}/#{url.lstrip('/')}"
 
           apply_authorization(request_headers)
 

@@ -30,10 +30,14 @@ require "elasticsearch-crystal/elasticsearch/api"
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 
 # create an index
-client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
+client.indices.create({:index => "test_index", :body => {"mappings" => {"properties" => {"title" => {"type" => "text"}}}}})
 client.cat.indices
 
-# documents: without :id the server generates one; :type is not needed (default "_doc")
+# documents: without :id the server generates one.
+# Elasticsearch 8 and 9 have no mapping types: a :type argument is ignored, and a
+# warning is logged to the "elasticsearch" Log source.
+# The document APIs raise ArgumentError for a nil, blank, "." or ".." :index or :id
+# (index and create treat a nil :id as no id).
 client.index({:index => "test_index", :body => {"title" => "foo"}})
 client.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
 client.get({:index => "test_index", :id => "1"})
@@ -1579,7 +1583,7 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 
 | Setting     | Description                                                              | Default     |
 |-------------|--------------------------------------------------------------------------|-------------|
-| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win)      |             |
+| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win); may have a [path](#cluster-under-a-path) |             |
 | `:scheme`   | `"http"` or `"https"`                                                    | `"http"`    |
 | `:host`     | Hostname                                                                 | `"localhost"` |
 | `:port`     | Port                                                                     | `9200`      |
@@ -2005,6 +2009,23 @@ client = Elasticsearch::API::Client.new({
 - A response body larger than `:max_response_size` bytes raises `Elasticsearch::ResponseTooLargeError`. The size is counted after decompression, as the body is read, and error responses count too. The request is not retried and the connection is closed. Raise the limit for larger responses, or pass a block to `perform_request`: what the block reads from `body_io` is not limited. For the streaming inference APIs the limit applies to each event. `nil` (or `0`) disables it; other values that are not a whole number of bytes up to 2147483647 raise `ArgumentError`.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
+
+### Cluster under a path
+
+When a reverse proxy publishes the cluster under a path, include it in `:url`:
+
+```crystal
+client = Elasticsearch::API::Client.new({:url => "https://proxy.example.com:443/es"})
+client.search # sent to /es/_search
+```
+
+- The path is put before every request path, streaming requests included; leading and trailing slashes do not matter. `RequestEvent#path` includes it.
+- Percent-encode special characters. A query or fragment in `:url` raises `ArgumentError`.
+- Give the port even when it is 443: without one the client uses 9200.
+- Percent-encode `@` and `/` in a password (`%40`, `%2F`), and `@` in the path.
+- A request path with a `.` or `..` segment, percent-encoded or not, raises `ArgumentError`.
+- It cannot be combined with `:cloud_id`.
+- It cannot be combined with [sniffing](#sniffing), as the addresses nodes publish carry no path, and `:hosts` entries cannot have one.
 
 ### HTTP proxy
 

@@ -32,7 +32,7 @@ describe "Text structure" do
     skip_unless_es(">= 8.15")
     index = "es-crystal-text-structure-index"
     messages.each_with_index do |message, i|
-      client.index({:index => index, :type => "_doc", :id => i.to_s, :refresh => true, :body => {"message" => message}})
+      client.index({:index => index, :id => i.to_s, :refresh => true, :body => {"message" => message}})
     end
     response = client.text_structure.find_field_structure({:index => index, :field => "message"}).as(JSON::Any)
     response["format"].as_s.should eq "semi_structured_text"

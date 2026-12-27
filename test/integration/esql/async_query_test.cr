@@ -10,7 +10,7 @@ module Elasticsearch
 
         submit = -> do
           subject.indices.create({:index => "esql_async_test"})
-          subject.index({:index => "esql_async_test", :type => "_doc", :id => "1", :body => {"n" => 1}})
+          subject.index({:index => "esql_async_test", :id => "1", :body => {"n" => 1}})
           subject.indices.refresh({:index => "esql_async_test"})
 
           subject.esql.async_query({

@@ -18,7 +18,7 @@ describe "Searchable snapshots" do
                                                                             "settings" => {"location" => "es_crystal_searchable_loc"}}})
     client.snapshot.delete(snapshot.dup)
     client.indices.create({:index => index, :body => {"settings" => {"number_of_shards" => 1, "number_of_replicas" => 0}}})
-    client.index({:index => index, :type => "_doc", :id => "1", :refresh => true, :body => {"title" => "crystal"}})
+    client.index({:index => index, :id => "1", :refresh => true, :body => {"title" => "crystal"}})
     client.snapshot.create({:repository => repository, :snapshot => "snap1", :wait_for_completion => true,
                             :body => {"indices" => index, "include_global_state" => false}})
     client.indices.delete({:index => index})

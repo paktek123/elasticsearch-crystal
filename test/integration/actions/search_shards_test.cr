@@ -15,13 +15,12 @@ module Elasticsearch
         it "should get the shards where search query runs" do
           subject.indices.create({:index => "test_index"})
           subject.create({:index => "test_index",
-                          :type  => "_doc",
                           :id    => "1",
                           :body  => {
                             "title" => "Test 1",
                             "tags"  => ["y", "z"],
                           }})
-          subject.search_shards({:index => "test_index", :type => "type_id"})
+          subject.search_shards({:index => "test_index"})
         end
       end
     end

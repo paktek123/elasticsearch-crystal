@@ -15,13 +15,12 @@ module Elasticsearch
         it "should delete a document" do
           subject.indices.create({:index => "test_index"})
           subject.create({:index => "test_index",
-                          :type  => "_doc",
                           :id    => "1",
                           :body  => {
                             "title" => "Test 1",
                             "tags"  => ["y", "z"],
                           }})
-          subject.delete({:index => "test_index", :type => "_doc", :id => "1"})
+          subject.delete({:index => "test_index", :id => "1"})
         end
       end
     end
