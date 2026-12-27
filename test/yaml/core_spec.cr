@@ -29,6 +29,8 @@ ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delet
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
 SKIP = {
+  "license/10_stack.yml"                                 => "the cluster rejects the test license as invalid, #451",
+  "ssl.yml"                                              => "the certificates API needs security enabled, #451",
   "search_application/20_behavioral_analytics.yml"       => "deprecated APIs the client does not have, #451",
   "search_application/30_behavioral_analytics_event.yml" => "deprecated APIs the client does not have, #451",
 }
