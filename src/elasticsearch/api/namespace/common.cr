@@ -295,7 +295,7 @@ module Elasticsearch
         end
 
         # Lazily built pools of persistent connections, one per node, see `:hosts`,
-        # `:pool_size`, `:connect_timeout` and `:request_timeout` settings. Built under
+        # `:pool_size`, `:connect_timeout`, `:request_timeout` and `:max_idle_time` settings. Built under
         # a lock so that parallel first requests all get the same pools.
         def node_pool : Elasticsearch::Transport::NodePool
           sniffer = nil
@@ -322,7 +322,8 @@ module Elasticsearch
             seconds(@settings[:connect_timeout]?),
             seconds(@settings[:request_timeout]?),
             config.tls_context,
-            config.proxy)
+            config.proxy,
+            config.max_idle_time)
         end
 
         # Nil unless one of the sniffing settings is on.

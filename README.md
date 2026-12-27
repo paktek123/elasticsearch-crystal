@@ -1990,13 +1990,15 @@ client = Elasticsearch::API::Client.new({
   :port            => 9200,
   :pool_size       => 10,    # max concurrent connections (default 10)
   :connect_timeout => 5,     # seconds, no default (OS behaviour)
-  :request_timeout => "30.5" # seconds, applies to read and write, no default
+  :request_timeout => "30.5", # seconds, applies to read and write, no default
+  :max_idle_time   => 50     # seconds an idle connection is still reused (default 50)
 })
 ```
 
 - Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
 - A timeout raises `Elasticsearch::ConnectionTimeout`. It is not retried unless `:retry_on_timeout` is set, see [Retries](#retries).
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
+- A pooled connection that has been idle for longer than `:max_idle_time` seconds (default 50) is closed, and the request goes out on a new one, whatever its method. Servers and load balancers close idle connections, often after 60 seconds, and a POST sent on such a connection fails without being resent. Keep the value below the shortest idle timeout between the client and Elasticsearch; `0` disables the check. A negative or non-numeric value raises `ArgumentError` when the client is built.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 
