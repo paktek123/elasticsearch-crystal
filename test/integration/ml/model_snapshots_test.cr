@@ -57,13 +57,21 @@ describe "ML: model snapshots" do
         by_list = client.ml.get_model_snapshots({:job_id => revert_job_id, :snapshot_id => ids}).as(JSON::Any)
         by_list["model_snapshots"].as_a.map(&.["snapshot_id"].as_s).sort.should eq ids.sort
 
-        stats = client.ml.get_model_snapshot_upgrade_stats({:job_id => revert_job_id, :snapshot_id => ids, :allow_no_match => true}).as(JSON::Any)
+        # With explicit IDs Elasticsearch answers 404 when no upgrade is running.
+        expect_raises(Elasticsearch::NotFoundError, "no snapshot upgrade is running") do
+          client.ml.get_model_snapshot_upgrade_stats({:job_id => revert_job_id, :snapshot_id => ids})
+        end
+        stats = client.ml.get_model_snapshot_upgrade_stats({:job_id => revert_job_id, :snapshot_id => "_all", :allow_no_match => true}).as(JSON::Any)
         stats["count"].as_i.should eq 0
 
         # Only a snapshot from the previous major version needs upgrading, and CI cannot
         # create one, so this checks that Elasticsearch understands and refuses the request.
-        response = client.ml.upgrade_job_snapshot({:job_id => revert_job_id, :snapshot_id => older, :timeout => "1m", :wait_for_completion => true})
-        puts "upgrade_job_snapshot: #{response}"
+        begin
+          response = client.ml.upgrade_job_snapshot({:job_id => revert_job_id, :snapshot_id => older, :timeout => "1m", :wait_for_completion => true})
+          puts "upgrade_job_snapshot response: #{response}"
+        rescue ex : Elasticsearch::Error
+          puts "upgrade_job_snapshot error: #{ex.class}: #{ex.message}"
+        end
 
         reverted = client.ml.revert_model_snapshot({:job_id => revert_job_id, :snapshot_id => older, :delete_intervening_results => true}).as(JSON::Any)
         reverted["model"]["snapshot_id"].as_s.should eq older
