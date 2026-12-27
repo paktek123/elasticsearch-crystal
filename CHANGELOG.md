@@ -22,6 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `msearch` and `msearch_template` compile with argument hashes whose values are not all Arrays or Strings, and raise `ArgumentError` for a `:body` that is neither. ([#379](https://github.com/paktek123/elasticsearch-crystal/issues/379))
 - `indices.get_settings`, `put_settings`, `stats`, `segments`, `recovery`, `shard_stores`, `refresh`, `flush`, `forcemerge`, `get_alias` and `exists_alias` no longer raise `KeyError` when `:index` is omitted, nor `get_template` when `:name` is; they then apply to all indices (or return all templates). Note that `put_settings` and `forcemerge` then act on the whole cluster. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))
 - In those `indices` APIs, an `:index` that is given but nil or blank raises `ArgumentError`. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))
+- **Behaviour change:** an `Authorization` entry in `:headers`, or in the `headers` of `perform_request`, follows the same `:scheme` and `:allow_insecure_auth` rules as the other auth settings and as `with_options`: over plain `http` it raises `ArgumentError` unless `:allow_insecure_auth => true` is set (client-side; Elasticsearch 7.x, 8.x and 9.x).
+- `with_options(headers: {"Authorization" => ...})` takes the place of the client's auth settings, as `api_key`, `bearer_token` and `user` do.
+- A request path with whitespace or control characters raises `ArgumentError` before a connection is opened; percent-encode them.
 - APIs no longer modify the caller's arguments hash, so it can be reused. ([#375](https://github.com/paktek123/elasticsearch-crystal/issues/375))
 
 ## [0.16.2] - 2026-12-27

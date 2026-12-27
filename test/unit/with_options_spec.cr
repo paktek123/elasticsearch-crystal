@@ -156,6 +156,27 @@ describe "Client#with_options" do
       client.with_options(headers: {"Authorization" => "Basic zzz"}).should be_a(Elasticsearch::API::Client)
     end
 
+    it "is replaced by an Authorization header, which reaches every namespace" do
+      WithOptionsSpec.with_server do |port, seen|
+        {
+          {:host => "127.0.0.1", :port => port, :scheme => "http", :api_key => "parent"},
+          {:host => "127.0.0.1", :port => port, :scheme => "http", :user => "u", :password => "p"},
+          {:url => "http://u:p@127.0.0.1:#{port}"},
+          {:host => "127.0.0.1", :port => port, :headers => {"authorization" => "Basic parent"}},
+        }.each do |settings|
+          client = Elasticsearch::API::Client.new(settings.merge({:allow_insecure_auth => true}))
+          client.cat.health
+          before = seen.headers.last["Authorization"]
+          child = client.with_options(headers: {"AUTHORIZATION" => "Basic child"})
+          child.perform_request("GET", "")
+          child.cat.health
+          seen.headers.last(2).each { |h| h.get("Authorization").should eq ["Basic child"] }
+          client.cat.health
+          seen.headers.last["Authorization"].should eq before
+        end
+      end
+    end
+
     it "replaces client-level credentials and reaches every namespace" do
       WithOptionsSpec.with_server do |port, seen|
         client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :scheme => "http", :allow_insecure_auth => true, :bearer_token => "old"})
