@@ -4,7 +4,7 @@ module Elasticsearch
       module Actions
         # Execute a specific pipeline against the set of documents provided in the body of the request
         #
-        # @option arguments [String] :id Pipeline ID
+        # @option arguments [String] :id Pipeline ID (optional; the body must define the pipeline without it)
         # @option arguments [Hash] :body The pipeline definition (*Required*)
         # @option arguments [Boolean] :verbose Verbose mode. Display data output for each processor
         #                                                    in executed pipeline
@@ -19,7 +19,7 @@ module Elasticsearch
             :verbose,
           ]
           method = "GET"
-          path = Utils.__pathify "_ingest/pipeline", Utils.__escape(arguments[:id].as(String)), "_simulate"
+          path = Utils.__pathify "_ingest/pipeline", Utils.__escape((arguments[:id]? || "").as(String)), "_simulate"
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = arguments[:body]
 

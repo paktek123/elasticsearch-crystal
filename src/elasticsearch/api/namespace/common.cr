@@ -103,7 +103,7 @@ module Elasticsearch
 
       alias JsonResponse = Response
 
-      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Array(String) | Array(Int32) | Elasticsearch::Instrumentation)
+      alias Settings = Hash(Symbol, String | Int32 | Bool | Hash(String, String) | Array(String) | Array(Int32) | Elasticsearch::Instrumentation | Elasticsearch::TokenProvider)
 
       class Client
         @product_verified = false
@@ -147,7 +147,8 @@ module Elasticsearch
         #
         # `request_timeout` (seconds or a `Time::Span`, rounded up to whole seconds) applies to
         # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request. `api_key` is
-        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials. Over
+        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials, including
+        # `:token_provider`. Over
         # plain `http`, `api_key` and an `Authorization` entry in `headers` are refused unless the
         # client was built with `:allow_insecure_auth => true`.
         def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil)
@@ -184,6 +185,7 @@ module Elasticsearch
             child_settings[:scheme] = @config.scheme unless child_settings[:scheme]? || child_settings[:cloud_id]?
             child_settings.delete(:api_key_id)
             child_settings.delete(:bearer_token)
+            child_settings.delete(:token_provider)
             child_settings.delete(:user)
             child_settings.delete(:password)
             # Credentials in :url would be read again when the child is built.
@@ -277,8 +279,13 @@ module Elasticsearch
         # Nil unless one of the sniffing settings is on.
         private def build_sniffer(nodes : Elasticsearch::Transport::NodePool) : Elasticsearch::Transport::Sniffer?
           return unless config.sniff_on_start? || config.sniff_on_node_failure? || config.sniff_interval
-          headers = build_headers(has_body: false)
-          apply_authorization(headers)
+          base = build_headers(has_body: false)
+          # Called for each sniff request, so that a token is never reused once expired
+          headers = -> do
+            request_headers = base.dup
+            apply_authorization(request_headers)
+            request_headers
+          end
           Elasticsearch::Transport::Sniffer.new(
             nodes, config.nodes, headers, ->(host : String, port : Int32) { build_pool(host, port) },
             config.sniff_timeout, config.min_delay_between_sniffing, config.sniff_on_start?,
@@ -555,9 +562,12 @@ module Elasticsearch
         end
 
         # The configured credentials, basic auth included, win over any `Authorization`
-        # header set so far.
+        # header set so far. A `:token_provider` is asked on every call, so call this
+        # once per request, before anything is sent: its errors are raised here.
         private def apply_authorization(headers : HTTP::Headers) : Nil
-          if auth = config.authorization_header
+          if provider = @settings[:token_provider]?.as?(Elasticsearch::TokenProvider)
+            headers["Authorization"] = Elasticsearch::API::Auth.bearer_header(provider)
+          elsif auth = config.authorization_header
             headers["Authorization"] = auth
           end
         end

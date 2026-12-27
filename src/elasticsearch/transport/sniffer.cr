@@ -6,7 +6,8 @@ module Elasticsearch
     # Replaces the nodes of a `NodePool` with those `GET /_nodes/_all/http` reports.
     #
     # A failed or empty sniff keeps the current nodes. Sniffs do not overlap, nor
-    # start within `min_delay` of the previous one.
+    # start within `min_delay` of the previous one. `headers` is called for each
+    # request; if it raises, that counts as a failed sniff.
     class Sniffer
       PATH = "/_nodes/_all/http"
 
@@ -20,7 +21,7 @@ module Elasticsearch
       # Seeds that had to be asked because no current node answered; they stay nodes.
       @kept = [] of {String, Int32}
 
-      def initialize(@nodes : NodePool, @seeds : Array({String, Int32}), @headers : HTTP::Headers, @new_pool : Proc(String, Int32, Pool),
+      def initialize(@nodes : NodePool, @seeds : Array({String, Int32}), @headers : Proc(HTTP::Headers), @new_pool : Proc(String, Int32, Pool),
                      @timeout : Float64, @min_delay : Float64, @on_start : Bool = false,
                      on_failure : Bool = false, @interval : Float64? = nil)
         @lock = Mutex.new
@@ -114,7 +115,7 @@ module Elasticsearch
         client = pool.new_client(@timeout)
         client.connect_timeout = @timeout.seconds
         begin
-          response = client.exec("GET", PATH, @headers.dup)
+          response = client.exec("GET", PATH, @headers.call)
           raise IO::Error.new("HTTP #{response.status_code}") unless response.success?
           Sniffer.parse(response.body)
         ensure
