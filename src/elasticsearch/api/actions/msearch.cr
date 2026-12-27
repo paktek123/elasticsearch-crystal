@@ -57,7 +57,10 @@ module Elasticsearch
         path = Utils.__pathify Utils.__listify(index.as(String)), "_msearch"
 
         params = Utils.__validate_and_extract_params arguments, valid_params
-        body = Utils.__ndjson(arguments[:body])
+        body = case payload = arguments[:body]
+               when String, Array then Utils.__ndjson(payload)
+               else                    raise ArgumentError.new("msearch :body must be an Array or an NDJSON String, got #{payload.class}")
+               end
 
         perform_request(method, path, params, body, headers: {"Content-Type" => "application/x-ndjson"}).body
       end
