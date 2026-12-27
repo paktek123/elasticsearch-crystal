@@ -1775,6 +1775,28 @@ client = Elasticsearch::API::Client.new({
 - A failed request is retried on the next node, see [Retries](#retries).
 - Which nodes are dead is tracked separately by the client, each of its namespaces (`client.indices`, ...) and each `with_options` child, as connection pools are.
 
+## Sniffing
+
+The client can ask the cluster for its nodes (`GET /_nodes/_all/http`) and use those instead of the configured ones. It is off by default.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :hosts                      => ["http://es1:9200"], # seed nodes; :host/:port works too
+  :sniff_on_start             => true, # before the first request, which waits for it
+  :sniff_on_node_failure      => true, # in the background after a connection error or timeout
+  :sniff_interval             => 60,   # seconds, in the background (default: off)
+  :sniff_timeout              => 1,    # seconds per node asked (default 1)
+  :min_delay_between_sniffing => 10,   # seconds (default 10)
+})
+```
+
+- **Leave sniffing off behind proxies or load balancers:** the addresses the nodes publish are usually not reachable from the client. With `:cloud_id` or `:server_mode => :serverless` it raises `ArgumentError`.
+- **Your credentials are sent to every address the cluster publishes**, so only sniff a cluster you trust. Over plain `http` they travel in cleartext to each of them.
+- Sniffed nodes use the same scheme, credentials, headers and TLS settings as the configured ones. A node publishing `hostname/ip:port` is reached by its hostname, so certificates are verified against it. Dedicated master nodes are skipped.
+- The user needs the `monitor` cluster privilege. A failed or empty sniff keeps the current nodes; a failure also logs a warning. When no current node answers, the configured (seed) nodes are asked, and a seed that answers stays in use alongside the reported nodes. With `:proxy`, sniffs and sniffed nodes go through it.
+- The client, each namespace (`client.indices`, ...) and each `with_options` child sniffs for itself, starting with its first request. `close` stops the interval fiber; close `with_options` children too when `:sniff_interval` is set.
+- Fractions of a second are given as a String, such as `"0.5"`.
+
 ## Retries
 
 A failed request is retried on the next node, immediately and up to 3 times by default. With one node, it is retried on that node.

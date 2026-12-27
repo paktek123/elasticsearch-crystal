@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 **This release has breaking changes** (see "Changed"). While the client is at 0.x they are released as a minor version bump.
 
 ### Added
+- Node sniffing, off by default: settings `:sniff_on_start`, `:sniff_on_node_failure`, `:sniff_interval`, `:sniff_timeout` and `:min_delay_between_sniffing` (Elasticsearch 7.x, 8.x and 9.x). Cannot be combined with `:cloud_id` or `:server_mode => :serverless`; leave it off behind proxies and load balancers. (#46)
 - `watcher.start`, `stop`, `stats`, `get_settings` and `update_settings`. Watcher needs a trial or paid license. (#233)
 - `transform` namespace with `transform.put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`. (#221)
 - `async_search.get` accepts `return_intermediate_results` (Elasticsearch 9.4+), `reindex_rethrottle` accepts `group_by`, `ilm.explain_lifecycle` accepts `expand_wildcards` and `search_template` accepts `ignore_throttled` (deprecated since 7.16). (#280)
