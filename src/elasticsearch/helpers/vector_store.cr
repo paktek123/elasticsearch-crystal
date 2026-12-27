@@ -29,6 +29,39 @@ module Elasticsearch
       abstract def embed_query(text : String) : Array(Float64)
     end
 
+    # Embeds texts with a text embedding model deployed in the cluster, using
+    # `ml.infer_trained_model`. Needs a license that includes machine learning.
+    class ElasticsearchEmbeddings
+      include EmbeddingService
+
+      # `input_field` is the input field name the model expects.
+      def initialize(@client : Elasticsearch::API::Client, *, @model_id : String,
+                     @input_field : String = "text_field")
+      end
+
+      # Sends all texts in one request and returns their vectors in the same order.
+      def embed_documents(texts : Array(String)) : Array(Array(Float64))
+        return [] of Array(Float64) if texts.empty?
+        docs = texts.map { |text| {@input_field => text} }
+        response = @client.ml.infer_trained_model({:model_id => @model_id, :body => {"docs" => docs}})
+        results = response.as(JSON::Any)["inference_results"].as_a
+        unless results.size == texts.size
+          raise Elasticsearch::Error.new("Model '#{@model_id}' returned #{results.size} results for #{texts.size} texts")
+        end
+        results.map do |result|
+          unless vector = result["predicted_value"]?.try(&.as_a?)
+            detail = result["error"]? || result["warning"]? || "no 'predicted_value' vector"
+            raise Elasticsearch::Error.new("Model '#{@model_id}' did not return an embedding: #{detail}")
+          end
+          vector.map { |value| value.as_i64?.try(&.to_f) || value.as_f }
+        end
+      end
+
+      def embed_query(text : String) : Array(Float64)
+        embed_documents([text]).first
+      end
+    end
+
     # How a `VectorStore` maps its index and queries it.
     abstract class VectorStrategy
       # Whether the store must embed texts and queries for this strategy.
@@ -43,6 +76,12 @@ module Elasticsearch
       abstract def search_body(query : String, query_vector : Array(Float64)?, k : Int32,
                                filter : Array(JSON::Any), text_field : String,
                                vector_field : String) : Hash(String, JSON::Any)
+
+      # Called before the store creates its index, to set up what the index needs.
+      # Does nothing by default.
+      def before_index_creation(client : Elasticsearch::API::Client, text_field : String,
+                                vector_field : String) : Nil
+      end
 
       private def json(value) : JSON::Any
         JSON.parse(value.to_json)
@@ -212,6 +251,74 @@ module Elasticsearch
       end
     end
 
+    # Sparse retrieval with a model, by default ELSER, that runs in the cluster: an ingest
+    # pipeline embeds each document and a `sparse_vector` query (Elasticsearch 8.15+)
+    # embeds the search text, so no embedding service is needed.
+    #
+    # The model must already be deployed under `model_id`, which needs a license that
+    # includes machine learning.
+    class SparseVectorStrategy < VectorStrategy
+      TOKENS_FIELD = "tokens"
+
+      getter model_id : String
+
+      def initialize(@model_id : String = ".elser_model_2")
+        raise ArgumentError.new("Argument 'model_id' must not be empty") if @model_id.blank?
+      end
+
+      def needs_embeddings? : Bool
+        false
+      end
+
+      # The field names are part of the name, so that stores with different fields do
+      # not overwrite each other's pipeline.
+      def pipeline_name(text_field : String, vector_field : String) : String
+        "#{@model_id}_#{text_field}_#{vector_field}_sparse_embedding"
+      end
+
+      # Checks the deployment, then creates (or replaces) the ingest pipeline.
+      def before_index_creation(client : Elasticsearch::API::Client, text_field : String,
+                                vector_field : String) : Nil
+        check_deployed(client)
+        processor = {"inference" => {
+          "model_id"     => @model_id,
+          "input_output" => [{"input_field" => text_field, "output_field" => "#{vector_field}.#{TOKENS_FIELD}"}],
+        }}
+        client.ingest.put_pipeline({:id   => pipeline_name(text_field, vector_field),
+                                    :body => {"description" => "Sparse embeddings for VectorStore",
+                                              "processors" => [processor]}})
+      end
+
+      def index_definition(text_field : String, vector_field : String, dimensions : Int32?)
+        {
+          "settings" => {"default_pipeline" => pipeline_name(text_field, vector_field)},
+          "mappings" => {"properties" => {
+            text_field   => json({"type" => "text"}),
+            vector_field => json({"properties" => {TOKENS_FIELD => {"type" => "sparse_vector"}}}),
+          }},
+        }
+      end
+
+      def search_body(query : String, query_vector : Array(Float64)?, k : Int32,
+                      filter : Array(JSON::Any), text_field : String,
+                      vector_field : String) : Hash(String, JSON::Any)
+        sparse = {"field" => "#{vector_field}.#{TOKENS_FIELD}", "inference_id" => @model_id, "query" => query}
+        {"query" => json({"bool" => {"must" => [{"sparse_vector" => sparse}], "filter" => filter}})}
+      end
+
+      # Runs one inference: Elasticsearch answers 404 for a model it does not have and
+      # 409 for one that is not deployed.
+      private def check_deployed(client : Elasticsearch::API::Client) : Nil
+        client.ml.infer_trained_model({:model_id => @model_id,
+                                       :body     => {"docs" => [{"text_field" => "deployment check"}]}})
+      rescue ex : Elasticsearch::NotFoundError | Elasticsearch::ConflictError
+        raise Elasticsearch::Error.new("Model '#{@model_id}' is not deployed. Download it and start " \
+                                       "its deployment before using SparseVectorStrategy (#{ex.message})")
+      rescue Elasticsearch::BadRequestError
+        # Deployed, but it expects another input field name.
+      end
+    end
+
     # Stores texts with their metadata in one index and searches them with a `VectorStrategy`.
     #
     # Each document holds the text in `text_field`, the vector (if the strategy uses one) in
@@ -359,6 +466,7 @@ module Elasticsearch
 
       private def ensure_index(dimensions : Int32?) : Nil
         return if @client.indices.exists({:index => @index})
+        @strategy.before_index_creation(@client, @text_field, @vector_field)
         body = @strategy.index_definition(@text_field, @vector_field, dimensions)
         @client.indices.create({:index => @index, :body => body})
       rescue ex : Elasticsearch::BadRequestError

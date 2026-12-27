@@ -792,7 +792,25 @@ Strategies:
 - `DenseVectorScriptScoreStrategy.new(similarity: "cosine")`: exact kNN with a `script_score` query on an unindexed `dense_vector` field, with the same similarities as above. Choose it over `DenseVectorStrategy` for small or heavily filtered data sets: it has full recall, but scores every document that passes the filter, so it slows down as that number grows. The vector field name must not contain quotes or backslashes. With `dot_product`, use unit-length vectors: large products all score about 1 and lose their order.
 - `BM25Strategy.new(k1: nil, b: nil)`: full-text search, no embedding service needed. Leave `k1` and `b` nil where custom similarities are not allowed.
 
-A sparse vector (ELSER) strategy is not included.
+- `SparseVectorStrategy.new(model_id: ".elser_model_2")`: sparse retrieval (ELSER by default) run by Elasticsearch, no embedding service needed. Before creating the index it checks that the model is deployed and creates (or replaces) the ingest pipeline `<model_id>_<text_field>_<vector_field>_sparse_embedding`, which the index uses as its `default_pipeline`. Searches use the `sparse_vector` query (Elasticsearch 8.15+).
+
+### Models that run in Elasticsearch
+
+`SparseVectorStrategy` and `ElasticsearchEmbeddings` run a model in the cluster. This needs a license that includes machine learning (platinum or trial), ML node capacity, and a model that you have already downloaded and deployed (see the [trained model APIs](https://www.elastic.co/guide/en/elasticsearch/reference/current/ml-df-trained-models-apis.html)); neither helper does that for you. `SparseVectorStrategy` raises `Elasticsearch::Error` when the model is not deployed.
+
+`ElasticsearchEmbeddings` is an embedding service for the dense vector strategies. It sends all texts of a call in one `ml.infer_trained_model` request, so add large data sets in batches. `input_field` is the input name the model expects.
+
+```crystal
+sparse = Elasticsearch::Helpers::VectorStore.new(client, index: "sparse_docs",
+  strategy: Elasticsearch::Helpers::SparseVectorStrategy.new)
+
+dense = Elasticsearch::Helpers::VectorStore.new(client, index: "dense_docs",
+  strategy: Elasticsearch::Helpers::DenseVectorStrategy.new,
+  embedding_service: Elasticsearch::Helpers::ElasticsearchEmbeddings.new(client,
+    model_id: ".multilingual-e5-small", input_field: "text_field"))
+```
+
+A custom strategy can override `before_index_creation(client, text_field, vector_field)` to set up what its index needs.
 
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
 
@@ -1483,7 +1501,21 @@ multi.responses.each do |item|
 end
 ```
 
-Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`, and the [inference variants](#typed-inference-responses). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
+
+### Typed inference responses
+
+`inference.text_embedding_as`, `sparse_embedding_as`, `rerank_as` and `completion_as` take the same arguments as the untyped methods.
+
+```crystal
+resp = client.inference.rerank_as({:inference_id => "my-rerank", :body => {"query" => "crystal", "input" => ["ruby", "crystal"]}})
+resp.rerank.each { |doc| puts "#{doc.index}: #{doc.relevance_score} #{doc.text}" }
+```
+
+- `TextEmbeddingResponse` sets only one of `text_embedding`, `text_embedding_bytes` and `text_embedding_bits` (`Array(Int8)` vectors for the last two), depending on the endpoint.
+- `SparseEmbeddingResponse#sparse_embedding` items have `is_truncated` and `embedding` (token to weight).
+- `RerankResponse#rerank` items have `index`, `relevance_score` and an optional `text`.
+- `CompletionResponse#completion` items have `result`.
 
 ### Async search
 
@@ -1650,6 +1682,16 @@ result = client.esql.async_query_get({:id => id, :wait_for_completion_timeout =>
 result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_running"].as_bool
 client.esql.async_query_delete({:id => id})
 ```
+
+`Elasticsearch::Helpers::ESQL.async_query` does this for you: it takes the client and the arguments of `async_query`, waits until the query has finished and returns the final JSON response:
+
+```crystal
+response = Elasticsearch::Helpers::ESQL.async_query(client,
+  {:body => {"query" => "FROM idx | STATS c = COUNT(*)"}}, timeout: 5.minutes)
+result = Elasticsearch::Helpers::ESQL.to_records(response)
+```
+
+Polls wait on the server (`poll_wait:`, default 10s; keep it below the client's `:request_timeout`, if set). After the optional `timeout`, `AsyncQueryTimeoutError` is raised; its `id` is the query id. The timeout is checked between requests. The stored query is deleted on success, timeout and error, unless `keep_on_completion` was requested. Only the JSON format is supported.
 
 ### Query builder
 

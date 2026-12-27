@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - `with_options(api_key: ...)` no longer raises `ArgumentError` when the client's credentials are in `:url`. ([#350](https://github.com/paktek123/elasticsearch-crystal/issues/350))
 - `indices.analyze` sends `:text`, `:analyzer`, `:tokenizer`, `:filters`, `:char_filters`, `:explain`, `:attributes`, `:field` and `:normalizer` in the request body; as query parameters Elasticsearch rejected them. Combining them with `:body` raises `ArgumentError`, and `:prefer_local`, which the server does not read, is no longer accepted (Elasticsearch 8.19 and 9.x). ([#422](https://github.com/paktek123/elasticsearch-crystal/issues/422))
+- `indices.stats` accepts `:metric` (a String, comma-separated String or Array) and sends it in the path; it raised `ArgumentError` before (Elasticsearch 8.19 and 9.x). ([#423](https://github.com/paktek123/elasticsearch-crystal/issues/423))
+
 ### Added
 - `Elasticsearch::Helpers::ESQL.to_records_as` and `esql.query_records_as` map ES|QL rows to `JSON::Serializable` types (Elasticsearch 8.11+ and 9.x). ([#392](https://github.com/paktek123/elasticsearch-crystal/issues/392))
 - Vector store helper: `SparseVectorStrategy` (ELSER, Elasticsearch 8.15+) and the `ElasticsearchEmbeddings` embedding service, both using a model deployed in the cluster (needs a machine learning license), and a `VectorStrategy#before_index_creation` hook. (#325)
