@@ -284,6 +284,18 @@ Streaming endpoints (`stream_completion`, streaming chat completion) are out of 
 client.inference.chat_completion({:inference_id => "my-chat", :body => {"messages" => [{"role" => "user", "content" => "hello"}]}})
 ```
 
+### Trained model upload
+
+To load a PyTorch model (as [eland](https://github.com/elastic/eland) does), create its configuration with `ml.put_trained_model`, then upload the vocabulary and the definition with `ml.put_trained_model_vocabulary` and `ml.put_trained_model_definition_part`. Needs a trial or platinum license (or higher).
+
+```
+client.ml.put_trained_model_vocabulary({:model_id => "my-model", :body => {"vocabulary" => vocabulary}})
+# parts are numbered from 0; `definition` is the base64 encoded part
+client.ml.put_trained_model_definition_part({:model_id => "my-model", :part => 0, :body => {
+  "definition" => definition, "total_definition_length" => total_length, "total_parts" => 1,
+}})
+```
+
 ### Trained model deployments (ELSER)
 
 Deployments need a trial or platinum license (or higher) and a machine learning node.
