@@ -40,18 +40,14 @@ ENABLED = ["ping", "info_stack.yml",
            "dangling_indices", "features", "graph", "license", "migration",
            "search_application", "searchable_snapshots", "simulate", "snapshot", "ssl.yml", "streams",
            "text_structure", "transform", "xpack_info.yml",
-           "machine_learning"]
+           "machine_learning", "entsearch", "watcher"]
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
 SKIP = {
+  "entsearch/40_connector_secret.yml"                    => "internal secret APIs the client does not have, #60",
   "indices/20_data_lifecycle.yml"                        => "expects a cluster without built-in data streams (9.6), #450",
   "indices/stats.yml"                                    => "expects an index left by other tests, #450",
-  "indices/get_field_mapping.yml"                        => "indices.get_field_mapping fails on these arguments, #401",
-  "indices/recovery.yml"                                 => "needs an Array :index, #448",
-  "indices/resolve_cluster.yml"                          => "needs Array query parameters, #447",
   "license/10_stack.yml"                                 => "the cluster rejects the test license as invalid, #451",
-  "machine_learning/model_snapshots.yml"                 => "indices.refresh needs an Array :index, #472",
-  "machine_learning/upgrade_job_snapshot.yml"            => "indices.refresh needs an Array :index, #472",
   "ssl.yml"                                              => "the certificates API needs security enabled, #451",
   "search_application/20_behavioral_analytics.yml"       => "deprecated APIs the client does not have, #451",
   "search_application/30_behavioral_analytics_event.yml" => "deprecated APIs the client does not have, #451",
