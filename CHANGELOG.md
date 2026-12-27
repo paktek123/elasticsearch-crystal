@@ -42,6 +42,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Behaviour change:** `create` no longer overwrites an existing document: it sends `PUT /{index}/_create/{id}` and raises `Elasticsearch::ConflictError` when the ID exists (Elasticsearch 8.19 and 9.x). Without `:id` it sends `POST /{index}/_doc`. `:type` is ignored, `:op_type` may only be `"create"`, and a missing `:index` or `:body` raises `ArgumentError`. Use `index` to overwrite. ([#374](https://github.com/paktek123/elasticsearch-crystal/issues/374))
 - **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
 
+### Fixed
+
+- API coverage report: macro-generated methods, inline param lists, private helpers and helper-read path arguments are now recognised, so implemented endpoints and params are no longer listed as missing. (#355)
+
 ## [0.15.0] - 2026-12-26
 
 First release since 0.14 (2019).
