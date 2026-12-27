@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `watcher.start`, `stop`, `stats`, `get_settings` and `update_settings`. Watcher needs a trial or paid license. (#233)
+- `transform` namespace with `transform.put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`. (#221)
+- `async_search.get` accepts `return_intermediate_results` (Elasticsearch 9.4+), `reindex_rethrottle` accepts `group_by`, `ilm.explain_lifecycle` accepts `expand_wildcards` and `search_template` accepts `ignore_throttled` (deprecated since 7.16). (#280)
+- Typed responses for `search_template_as`, `msearch_template_as`, `reindex_as` and `async_search.submit_as`, `get_as` and `status_as`. `Types::ByQueryResponse` gains `created`. ([#380](https://github.com/paktek123/elasticsearch-crystal/issues/380))
 - Typed responses for `msearch_as`, `scroll_as`, `field_caps_as` and `esql.query_as`. `Types::SearchResponse` gains `status`, set on `msearch` items. ([#344](https://github.com/paktek123/elasticsearch-crystal/pull/344))
 - `synonyms.get_synonym` accepts `search_after`, to page through a synonym set after a given rule ID (Elasticsearch 9.5+, not with `from`). (#303)
 - `watcher.ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`. Watcher needs a trial or paid license. (#232)
@@ -31,10 +34,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `synonyms.put_synonym_rule`, `get_synonym_rule` and `delete_synonym_rule` for single rules of a synonym set (Elasticsearch 8.10+). `put_synonym_rule` and `delete_synonym_rule` accept `refresh` (9.1+). ([#346](https://github.com/paktek123/elasticsearch-crystal/pull/346))
 - `:proxy` setting to send requests through an HTTP proxy, with optional basic authentication: a `CONNECT` tunnel for `https`, absolute-form requests for `http`. `pp` of a client now prints the same redacted form as `inspect`. ([#191](https://github.com/paktek123/elasticsearch-crystal/issues/191))
 - `connector.update_api_key_id`, `update_configuration`, `update_filtering`, `update_index_name`, `update_name`, `update_native`, `update_pipeline`, `update_scheduling` and `update_service_type` (beta), and `update_active_filtering`, `update_error`, `update_features`, `update_filtering_validation` and `update_status` (experimental). Minimum versions range from Elasticsearch 8.12 to 8.15; see each method. ([#159](https://github.com/paktek123/elasticsearch-crystal/issues/159))
+- `ml.put_trained_model_definition_part` and `ml.put_trained_model_vocabulary`, to upload a PyTorch model (Elasticsearch 8.19 and 9.x). (#305)
+- ML filter and maintenance APIs: `ml.put_filter`, `get_filters`, `update_filter`, `delete_filter`, `delete_expired_data`, `set_upgrade_mode` and `get_memory_stats` (Elasticsearch 8.19 and 9.x). (#284)
+- ML calendar APIs: `ml.put_calendar`, `get_calendars`, `delete_calendar`, `put_calendar_job`, `delete_calendar_job`, `post_calendar_events`, `get_calendar_events` and `delete_calendar_event` (Elasticsearch 8.19 and 9.x). (#283)
+- Data frame analytics job APIs: `ml.put_data_frame_analytics`, `get_data_frame_analytics`, `get_data_frame_analytics_stats`, `update_data_frame_analytics` and `delete_data_frame_analytics` (Elasticsearch 8.19 and 9.x). (#281)
 - Anomaly detection job APIs: `ml.put_job`, `get_jobs`, `get_job_stats`, `update_job` and `delete_job`, and `ml.info` (Elasticsearch 8.19 and 9.x). (#234)
 
 ### Changed
+- `index`, `get`, `exists` and `delete` no longer need `:type`; they use `_doc` (Elasticsearch 8.19 and 9.x). `get` without `:type` now requests `/{index}/_doc/{id}` instead of `/{index}/_all/{id}`, and `get` and `exists` no longer add `:type` to the arguments you pass. `index` without `:id` sends `POST /{index}/_doc`, and without `:body` raises `ArgumentError`. Calls that pass `:type` send the same request as before. ([#373](https://github.com/paktek123/elasticsearch-crystal/issues/373))
+- **Behaviour change:** `create` no longer overwrites an existing document: it sends `PUT /{index}/_create/{id}` and raises `Elasticsearch::ConflictError` when the ID exists (Elasticsearch 8.19 and 9.x). Without `:id` it sends `POST /{index}/_doc`. `:type` is ignored, `:op_type` may only be `"create"`, and a missing `:index` or `:body` raises `ArgumentError`. Use `index` to overwrite. ([#374](https://github.com/paktek123/elasticsearch-crystal/issues/374))
 - **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
+
+### Fixed
+
+- API coverage report: macro-generated methods, inline param lists, private helpers and helper-read path arguments are now recognised, so implemented endpoints and params are no longer listed as missing. (#355)
 
 ## [0.15.0] - 2026-12-26
 

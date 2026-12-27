@@ -84,6 +84,38 @@ module Elasticsearch
       def field_caps_as(arguments = {} of Symbol => String)
         __typed(Types::FieldCapsResponse, field_caps(arguments))
       end
+
+      def search_template_as(type : T.class, arguments = {} of Symbol => String) forall T
+        __typed(Types::SearchResponse(T), search_template(arguments))
+      end
+
+      # Items are as in `msearch_as`.
+      def msearch_template_as(type : T.class, arguments = {} of Symbol => String) forall T
+        __typed(Types::MsearchResponse(T), msearch_template(arguments))
+      end
+
+      # With `wait_for_completion=false` only `task` is set.
+      def reindex_as(arguments = {} of Symbol => String)
+        __typed(Types::ByQueryResponse, reindex(arguments))
+      end
+    end
+
+    module AsyncSearch
+      module Actions
+        include TypedParsing
+
+        def submit_as(type : T.class, arguments = {} of Symbol => String) forall T
+          __typed(Types::AsyncSearchResponse(T), submit(arguments))
+        end
+
+        def get_as(type : T.class, arguments = {} of Symbol => String) forall T
+          __typed(Types::AsyncSearchResponse(T), get(arguments))
+        end
+
+        def status_as(arguments = {} of Symbol => String)
+          __typed(Types::AsyncSearchStatus, status(arguments))
+        end
+      end
     end
 
     module Esql
