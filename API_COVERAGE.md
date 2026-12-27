@@ -52,7 +52,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | tasks | 3 | 0 | 0 | 0 | 0 |
 | text_structure | 4 | 0 | 0 | 0 | 0 |
 | transform | 5 | 8 | 8 | 0 | 0 |
-| watcher | 8 | 5 | 5 | 0 | 0 |
+| watcher | 13 | 0 | 0 | 0 | 1 |
 | xpack | 2 | 0 | 0 | 0 | 0 |
 
 ## _internal
@@ -264,9 +264,11 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 ## watcher
 
-### Missing from client (5)
+### Param differences
 
-`get_settings`, `start`, `stats`, `stop`, `update_settings`
+| Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
+|---|---|---|---|---|
+| stats | `metric` |  |  |  |
 
 ## xpack
 

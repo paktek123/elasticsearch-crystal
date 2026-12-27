@@ -845,7 +845,7 @@ currently accept these arguments but do not send them to Elasticsearch.
 ## API namespaces
 
 Besides the top-level document and search actions, the following namespaces are available on the client:
-`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`, `transform`.
+`autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `eql`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus` (tech preview), `query_rules`, `search_application`, `shutdown`, `simulate`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `searchable_snapshots`, `text_structure`, `transform`, `watcher`.
 
 ### Dangling indices and cluster resolution
 
@@ -985,6 +985,23 @@ client.connector.sync_job_get({:connector_sync_job_id => job["id"].as_s})
 client.connector.sync_job_list({:connector_id => "my-connector", :status => "pending"})
 client.connector.sync_job_cancel({:connector_sync_job_id => job["id"].as_s})
 client.connector.sync_job_delete({:connector_sync_job_id => job["id"].as_s})
+```
+
+### Watcher
+
+`client.watcher` needs a trial or paid license. It has `put_watch`, `get_watch`, `delete_watch`, `execute_watch`,
+`ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`, and for the service `start`, `stop`, `stats`,
+`get_settings` and `update_settings`.
+
+```
+watch = {
+  "trigger" => {"schedule" => {"interval" => "1h"}},
+  "input"   => {"simple" => {"message" => "hello"}},
+  "actions" => {"log" => {"logging" => {"text" => "{{ctx.payload.message}}"}}},
+}
+client.watcher.put_watch({:id => "hello", :body => watch})
+client.watcher.execute_watch({:id => "hello"})
+client.watcher.stats({:metric => "current_watches"})
 ```
 
 ### Synonym sets
