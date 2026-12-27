@@ -12,6 +12,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-stream-apis.html
         #
         def delete_data_stream_options(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           name = Utils.__required_path_list(arguments[:name]?, "name")
           valid_params = [:expand_wildcards, :master_timeout, :timeout]
 

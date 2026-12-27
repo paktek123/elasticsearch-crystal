@@ -72,6 +72,43 @@ describe "Elasticsearch::Helpers::VectorStore" do
     end
   end
 
+  it "maps metadata fields and applies index settings" do
+    client = Elasticsearch::Test.client
+    client.indices.delete({:index => "vector_store_mapped", :ignore => 404})
+    store = Elasticsearch::Helpers::VectorStore.new(client, index: "vector_store_mapped",
+      strategy: Elasticsearch::Helpers::BM25Strategy.new(k1: 1.2, b: 0.75),
+      metadata_mappings: {"kind" => {"type" => "keyword"}}, index_settings: {"number_of_replicas" => 0})
+    store.add_texts(TEXTS, metadata: METADATA, ids: IDS)
+
+    ids_of(store.search("fox", k: 3, filter: {"term" => {"metadata.kind" => "plant"}})).should eq ["c?3"]
+  end
+
+  it "adds and searches with precomputed vectors only" do
+    client = Elasticsearch::Test.client
+    client.indices.delete({:index => "vector_store_vectors", :ignore => 404})
+    store = Elasticsearch::Helpers::VectorStore.new(client, index: "vector_store_vectors",
+      strategy: Elasticsearch::Helpers::DenseVectorStrategy.new)
+    store.add_texts(["x", "y"], ids: ["x", "y"], vectors: [[1.0, 0.0], [0.0, 1.0]])
+
+    ids_of(store.search(query_vector: [0.1, 0.9], k: 2)).should eq ["y", "x"]
+  end
+
+  it "skips a near-duplicate with maximal marginal relevance" do
+    client = Elasticsearch::Test.client
+    client.indices.delete({:index => "vector_store_mmr", :ignore => 404})
+    store = Elasticsearch::Helpers::VectorStore.new(client, index: "vector_store_mmr",
+      strategy: Elasticsearch::Helpers::DenseVectorStrategy.new)
+    store.add_texts(["fox", "fox again", "car"], ids: ["1", "2", "3"],
+      vectors: [[0.9, 0.44], [0.9, 0.45], [0.5, -0.87]])
+
+    query_vector = [1.0, 0.0]
+    ids_of(store.max_marginal_relevance_search(query_vector: query_vector, k: 2, lambda_mult: 1)).should eq ["1", "2"]
+    hits = store.max_marginal_relevance_search(query_vector: query_vector, k: 2, lambda_mult: 0.3)
+    ids_of(hits).should eq ["1", "3"]
+    hits.first["_source"]["vector_field"]?.should be_nil
+    hits.first["fields"]?.should be_nil
+  end
+
   # RRF needs a paid or trial license; CI runs on a basic one.
   it "runs hybrid search, or reports that the license does not allow it" do
     client = Elasticsearch::Test.client

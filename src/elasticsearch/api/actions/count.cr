@@ -55,6 +55,7 @@ module Elasticsearch
       end
 
       private def __count_response(arguments) : Common::Response
+        arguments = arguments.dup
         valid_params = [
           :ignore_unavailable,
           :allow_no_indices,

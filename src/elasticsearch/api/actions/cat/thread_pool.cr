@@ -37,6 +37,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/cat-thread-pool.html
         #
         def thread_pool(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :local,
             :master_timeout,

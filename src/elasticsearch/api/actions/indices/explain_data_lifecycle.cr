@@ -11,6 +11,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-streams-explain-lifecycle.html
         #
         def explain_data_lifecycle(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           index = Utils.__required_path_list(arguments[:index]?, "index")
           valid_params = [
             :include_defaults,

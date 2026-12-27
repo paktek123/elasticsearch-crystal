@@ -14,6 +14,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/reference/elasticsearch/rest-apis/index-disk-usage
         #
         def disk_usage(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:index)
             raise ArgumentError.new("Required argument 'index' missing")
           end

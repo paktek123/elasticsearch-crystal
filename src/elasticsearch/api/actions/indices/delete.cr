@@ -33,6 +33,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-delete-index/
         #
         def delete(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [
             :timeout,
             :master_timeout,

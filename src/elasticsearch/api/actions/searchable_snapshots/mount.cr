@@ -20,6 +20,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-searchable-snapshots-mount
         #
         def mount(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           raise ArgumentError.new("Required argument 'body' missing") unless arguments.has_key?(:body)
           valid_params = [
             :master_timeout,
