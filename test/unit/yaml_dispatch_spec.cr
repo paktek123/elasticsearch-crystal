@@ -183,4 +183,29 @@ describe Elasticsearch::YamlRunner::Dispatch do
       call("search", %({"nope": 1}))
     end
   end
+
+  it "calls the connector APIs" do
+    {
+      {"connector.put", %({"connector_id": "c", "body": {}}), "PUT", "_connector/c"},
+      {"connector.delete", %({"connector_id": "c", "hard": true}), "DELETE", "_connector/c"},
+      {"connector.update_name", %({"connector_id": "c", "body": {}}), "PUT", "_connector/c/_name"},
+      {"connector.sync_job_get", %({"connector_sync_job_id": "j"}), "GET", "_connector/_sync_job/j"},
+      {"connector.sync_job_post", %({"body": {}}), "POST", "_connector/_sync_job"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "calls the watcher and X-Pack usage APIs" do
+    {
+      {"watcher.put_watch", %({"id": "w", "body": {}}), "PUT", "_watcher/watch/w"},
+      {"watcher.deactivate_watch", %({"watch_id": "w"}), "PUT", "_watcher/watch/w/_deactivate"},
+      {"watcher.stop", %({}), "POST", "_watcher/_stop"},
+      {"xpack.usage", %({}), "GET", "_xpack/usage"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
 end

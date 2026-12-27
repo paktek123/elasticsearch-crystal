@@ -232,6 +232,8 @@ module Elasticsearch::YamlRunner
     private def lookup(path : String) : JSON::Any?
       return @response if path.empty?
       segments = path.split(/(?<!\\)\./)
+      # As in the upstream runners, a trailing dot is ignored (some tests have one).
+      segments.pop if segments.size > 1 && segments.last.empty?
       root = @response
       if name = variable(segments.first)
         root = stashed(name)
