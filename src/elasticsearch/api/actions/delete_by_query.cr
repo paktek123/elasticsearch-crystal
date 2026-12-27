@@ -93,7 +93,7 @@ module Elasticsearch
           type = ""
         end
 
-        path = Utils.__pathify Utils.__listify(arguments[:index].as(String)),
+        path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index], "index", required: true)),
           Utils.__listify(type.as(String)),
           "/_delete_by_query"
 

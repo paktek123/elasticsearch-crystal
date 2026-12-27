@@ -41,7 +41,7 @@ module Elasticsearch
             :ignore_unavailable,
           ]
           method = "GET"
-          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_recovery"
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index]?, "index")), "_recovery"
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

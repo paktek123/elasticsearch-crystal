@@ -35,7 +35,9 @@ module Elasticsearch
           method = "GET"
           # The name filter is part of the path: GET _cat/templates/{name}
           path = Utils.__pathify "_cat/templates", Utils.__listify(name)
+          arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
+          params[:h] = Utils.__listify(Utils.__list_names(params[:h], "h")) if params.has_key?(:h)
           body = nil
 
           perform_request(method, path, params, body).body

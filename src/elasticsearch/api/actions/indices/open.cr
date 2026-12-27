@@ -40,7 +40,7 @@ module Elasticsearch
           ]
 
           method = "POST"
-          path = Utils.__pathify Utils.__escape(arguments[:index].as(String)), "_open"
+          path = Utils.__pathify Utils.__escape(Utils.__list_names(arguments[:index], "index", required: true)), "_open"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

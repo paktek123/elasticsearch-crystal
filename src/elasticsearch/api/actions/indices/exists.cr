@@ -40,7 +40,7 @@ module Elasticsearch
           ]
 
           method = "HEAD"
-          path = Utils.__listify(arguments[:index].as(String))
+          path = Utils.__listify(Utils.__list_names(arguments[:index], "index", required: true))
           arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

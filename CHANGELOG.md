@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Vector store helper: `VectorStore#delete(filter:)` deletes the documents that match a metadata filter (Elasticsearch 8.19 and 9.x). ([#445](https://github.com/paktek123/elasticsearch-crystal/issues/445))
 ### Fixed
+- `:index`, `:h`, `:name`, `:fields`, `:node_id` and `:snapshot` accept an Array of names wherever they take a list, and an empty Array raises `ArgumentError` (Elasticsearch 8.19 and 9.x). ([#448](https://github.com/paktek123/elasticsearch-crystal/issues/448))
 - `msearch` and `msearch_template` compile with argument hashes whose values are not all Arrays or Strings, and raise `ArgumentError` for a `:body` that is neither. ([#379](https://github.com/paktek123/elasticsearch-crystal/issues/379))
 - `indices.get_settings`, `put_settings`, `stats`, `segments`, `recovery`, `shard_stores`, `refresh`, `flush`, `forcemerge`, `get_alias` and `exists_alias` no longer raise `KeyError` when `:index` is omitted, nor `get_template` when `:name` is; they then apply to all indices (or return all templates). Note that `put_settings` and `forcemerge` then act on the whole cluster. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))
 - In those `indices` APIs, an `:index` that is given but nil or blank raises `ArgumentError`. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))

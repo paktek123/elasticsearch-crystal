@@ -254,6 +254,28 @@ module Elasticsearch
         end
       end
 
+      # The comma-separated form of a list argument such as `:index`, given as a
+      # String or an Array of names. Raises ArgumentError for an empty Array, a blank
+      # name in an Array, another type, or a missing value when `required`.
+      #
+      # @api private
+      def __list_names(value, argument : String, required : Bool = false) : String
+        case value
+        when String then value
+        when Array
+          names = value.map(&.to_s)
+          if names.empty? || names.any?(&.blank?)
+            raise ArgumentError.new("Argument '#{argument}' must not be empty or contain blank names")
+          end
+          names.join(",")
+        when Nil
+          raise ArgumentError.new("Required argument '#{argument}' missing") if required
+          ""
+        else
+          raise ArgumentError.new("Argument '#{argument}' must be a String or an Array of Strings")
+        end
+      end
+
       # Convert an array of payloads into Elasticsearch `header\ndata` format
       BULK_OPERATIONS = %w(index create delete update)
 

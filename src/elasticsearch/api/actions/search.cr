@@ -208,7 +208,7 @@ module Elasticsearch
         end
 
         # `:q` is a query-string parameter, not a path segment.
-        path = Utils.__pathify(Utils.__listify(index.to_s), "_search")
+        path = Utils.__pathify(Utils.__listify(index.is_a?(Array) ? Utils.__list_names(index, "index") : index.to_s), "_search")
 
         extracted = Utils.__validate_and_extract_params arguments, valid_params
 
