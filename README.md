@@ -962,6 +962,8 @@ written before a failure remain in the target. The scroll is cleared in every ca
 
 ## Common query parameters
 
+A `:body` can be a Hash (or anything with `to_json`), which is encoded as JSON, or a String that already holds JSON, such as the contents of a file, which is sent unchanged.
+
 Every API accepts these arguments without raising `ArgumentError`:
 
 - `:error_trace`: include the stack trace in error responses
