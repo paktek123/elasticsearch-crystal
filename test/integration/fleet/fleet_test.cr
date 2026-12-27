@@ -14,7 +14,7 @@ describe "Fleet APIs" do
 
   it "searches once the checkpoints are visible" do
     client.indices.create({:index => index})
-    client.index({:index => index, :type => "_doc", :id => "1", :refresh => true, :body => {"title" => "fleet"}})
+    client.index({:index => index, :id => "1", :refresh => true, :body => {"title" => "fleet"}})
     checkpoints = client.fleet.global_checkpoints({:index => index}).as(JSON::Any)["global_checkpoints"].as_a.map(&.as_i64)
 
     response = client.fleet.search({:index => index, :wait_for_checkpoints => checkpoints,

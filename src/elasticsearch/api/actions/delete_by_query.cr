@@ -15,7 +15,7 @@ module Elasticsearch
       #     client.delete_by_query index: 'myindex', body: { query: { term: { published: false } } }
       #
       # @option arguments [List] :index A comma-separated list of index names to search; use `_all` or empty string to perform the operation on all indices (*Required*)
-      # @option arguments [List] :type A comma-separated list of document types to search; leave empty to perform the operation on all types
+      # @option arguments [List] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [Hash] :body The search definition using the Query DSL (*Required*)
       # @option arguments [String] :analyzer The analyzer to use for the query string
       # @option arguments [Boolean] :analyze_wildcard Specify whether wildcard and prefix queries should be analyzed (default: false)
@@ -54,6 +54,8 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'index' missing")
         end
 
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :analyzer,
           :analyze_wildcard,
@@ -87,15 +89,7 @@ module Elasticsearch
         ]
 
         method = "POST"
-        if arguments.has_key? :type
-          type = arguments[:type]
-        else
-          type = ""
-        end
-
-        path = Utils.__pathify Utils.__listify(arguments[:index].as(String)),
-          Utils.__listify(type.as(String)),
-          "/_delete_by_query"
+        path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_delete_by_query"
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         if arguments.has_key? :body

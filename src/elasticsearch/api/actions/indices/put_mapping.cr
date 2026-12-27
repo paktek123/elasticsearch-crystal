@@ -6,28 +6,16 @@ module Elasticsearch
         #
         # Pass the mapping definition(s) in the `:body` argument.
         #
-        # @example Create or update a mapping for a specific document type
+        # @example Add a field to the mapping of an index
         #
-        #     client.indices.put_mapping index: 'myindex', type: 'mytype', body: {
-        #       mytype: {
-        #         properties: {
-        #           title: { type: 'string', analyzer: 'snowball' }
-        #         }
-        #       }
-        #     }
-        #
-        # @example Update the mapping for a specific type in all indices
-        #
-        #     client.indices.put_mapping type: 'mytype', body: {
-        #       mytype: {
-        #         dynamic: 'strict'
-        #       }
+        #     client.indices.put_mapping index: 'myindex', body: {
+        #       properties: { title: { type: 'text' } }
         #     }
         #
         # @option arguments [Hash] :body The mapping definition (*Required*)
         # @option arguments [List] :index A comma-separated list of index names; use `_all` or omit to
         #                                 update the mapping for all indices
-        # @option arguments [String] :type The name of the document type (optional, removed in ES 8)
+        # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
         # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into
         #                                               no concrete indices. (This includes `_all` string or when no
         #                                               indices have been specified)
@@ -48,10 +36,7 @@ module Elasticsearch
             raise ArgumentError.new("Required argument 'body' missing")
           end
 
-          # Mapping types are gone in ES 8+: `type` is optional and only used when given.
-          if !arguments.has_key?(:type)
-            arguments[:type] = ""
-          end
+          Utils.__ignore_type(arguments)
 
           valid_params = [
             :ignore_unavailable,
@@ -63,9 +48,9 @@ module Elasticsearch
           ]
 
           method = "PUT"
-          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_mapping", Utils.__escape(arguments[:type].as(String))
+          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_mapping"
 
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:type]
+          params = Utils.__validate_and_extract_params arguments, valid_params
           body = arguments[:body]
 
           perform_request(method, path, params, body).body

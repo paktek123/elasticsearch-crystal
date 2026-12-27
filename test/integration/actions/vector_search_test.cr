@@ -17,9 +17,8 @@ module Elasticsearch
               },
             },
           }})
-          # `:type => "_doc"` is needed until #13 removes the mandatory type segment from `index`.
           {"1" => [1.0, 0.0, 0.0], "2" => [0.0, 1.0, 0.0], "3" => [0.0, 0.0, 1.0]}.each do |id, vec|
-            subject.index({:index => "test_vectors", :type => "_doc", :id => id, :refresh => "true", :body => {"vec" => vec}})
+            subject.index({:index => "test_vectors", :id => id, :refresh => "true", :body => {"vec" => vec}})
           end
         }
 

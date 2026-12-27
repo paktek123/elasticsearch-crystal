@@ -15,7 +15,6 @@ module Elasticsearch
         it "should create a document" do
           subject.indices.create({:index => "test_index"})
           subject.create({:index => "test_index",
-                          :type  => "_doc",
                           :id    => "1",
                           :body  => {
                             "title" => "Test 1",

@@ -15,7 +15,7 @@ module Elasticsearch
         end
 
         it "executes a policy and uses it in a pipeline" do
-          subject.index({:index => "enrich-users", :type => "_doc", :id => "1", :body => {"email" => "a@example.com", "first_name" => "Ada"}})
+          subject.index({:index => "enrich-users", :id => "1", :body => {"email" => "a@example.com", "first_name" => "Ada"}})
           subject.indices.refresh({:index => "enrich-users"})
 
           subject.enrich.put_policy({:name => "enrich-test", :body => {"match" => {

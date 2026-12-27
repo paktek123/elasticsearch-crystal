@@ -17,7 +17,7 @@ describe "Integration: response metadata" do
   it "exposes deprecation warnings (ES 7.x only)" do
     version = subject.info.as(JSON::Any)["version"]["number"].as_s
     if version.starts_with?("7.")
-      r = subject.count_with_meta({:index => "_all", :type => "_doc"})
+      r = subject.count_with_meta({:index => "_all"})
       r.warnings.should_not be_empty
     end
   end

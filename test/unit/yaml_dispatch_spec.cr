@@ -96,6 +96,23 @@ describe Elasticsearch::YamlRunner::Dispatch do
     end
   end
 
+  it "calls the management APIs" do
+    {
+      {"enrich.execute_policy", %({"name": "p"}), "PUT", "_enrich/policy/p/_execute"},
+      {"ilm.get_lifecycle", %({"policy": "p"}), "GET", "_ilm/policy/p"},
+      {"indices.create_data_stream", %({"name": "d"}), "PUT", "_data_stream/d"},
+      {"indices.reload_search_analyzers", %({"index": "i"}), "POST", "i/_reload_search_analyzers"},
+      {"ingest.put_pipeline", %({"id": "p", "body": {}}), "PUT", "_ingest/pipeline/p"},
+      {"logstash.get_pipeline", %({"id": "p"}), "GET", "_logstash/pipeline/p"},
+      {"query_rules.get_rule", %({"ruleset_id": "s", "rule_id": "r"}), "GET", "_query_rules/s/_rule/r"},
+      {"synonyms.get_synonym_rule", %({"set_id": "s", "rule_id": "r"}), "GET", "_synonyms/s/r"},
+      {"tasks.cancel", %({"actions": "a"}), "POST", "_tasks/_cancel"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
   it "calls the search and query-language APIs" do
     {
       {"async_search.submit", %({"index": "i", "q": "a", "keep_on_completion": true}), "POST", "i/_async_search"},
@@ -109,6 +126,11 @@ describe Elasticsearch::YamlRunner::Dispatch do
     end
   end
 
+  it "does not encode a JSON string body twice" do
+    request = call("ilm.put_lifecycle", {"policy" => "p", "body" => %({"policy": {}})}.to_json)
+    request.body.should eq %({"policy":{}})
+  end
+
   it "sends an msearch body list as NDJSON" do
     {"msearch" => "_msearch", "msearch_template" => "_msearch/template"}.each do |api, path|
       request = call(api, %({"body": [{}, {"a": "b"}]}))
@@ -116,6 +138,25 @@ describe Elasticsearch::YamlRunner::Dispatch do
       request.body.should eq %({}\n{"a":"b"}\n)
       expect_raises(ArgumentError) { call(api, %({"body": true})) }
     end
+  end
+
+  it "calls the indices APIs" do
+    {
+      {"indices.add_block", %({"index": "i", "block": "write"}), "PUT", "i/_block/write"},
+      {"indices.clone", %({"index": "i", "target": "t", "body": {}}), "PUT", "i/_clone/t"},
+      {"indices.exists_template", %({"name": "t"}), "HEAD", "_template/t"},
+      {"indices.resolve_index", %({"name": "n"}), "GET", "_resolve/index/n"},
+      {"indices.rollover", %({"alias": "a"}), "POST", "a/_rollover"},
+      {"cluster.health", %({"wait_for_status": "yellow"}), "GET", "_cluster/health"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "passes a list of ignored statuses to the client" do
+    request = call("indices.delete", %({"index": "i", "ignore": [404, 400]}))
+    request.params.should eq({"ignore" => "404,400"})
   end
 
   it "rejects an argument it does not know" do

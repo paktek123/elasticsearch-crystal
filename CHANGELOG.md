@@ -6,7 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** mapping types are removed (Elasticsearch 8.19 and 9.x). A `:type` argument is ignored and a deprecation warning is logged through `Elasticsearch::Log`; `index`, `get`, `exists`, `delete`, `count`, `delete_by_query`, `update_by_query`, `bulk`, `indices.validate_query`, `indices.put_mapping`, `indices.get_mapping`, `indices.get_field_mapping` and `indices.get_settings` no longer put it in the URL path. ([#13](https://github.com/paktek123/elasticsearch-crystal/issues/13), [#164](https://github.com/paktek123/elasticsearch-crystal/issues/164), [#165](https://github.com/paktek123/elasticsearch-crystal/issues/165), [#166](https://github.com/paktek123/elasticsearch-crystal/issues/166))
+- **Breaking:** argument validation: `index`, `create`, `get`, `exists`, `exists_source`, `delete`, `update`, `explain`, `get_source` and `termvectors` raise `ArgumentError` before sending a request when `:index` or `:id` is nil, blank, `.` or `..`. A missing or nil `:id` still means no id for `index`, `create` and `termvectors`. ([#164](https://github.com/paktek123/elasticsearch-crystal/issues/164))
+
 ### Added
+- A path in `:url`, as in `https://proxy.example.com:443/es`, is now put before every request path instead of being dropped, for clusters behind a reverse proxy. A query or fragment in `:url`, an unencoded `@` or `/` in the password of a URL with a path, or a path together with sniffing or `:cloud_id`, raises `ArgumentError`, as does a request path with a `.` or `..` segment when a path is set (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#458](https://github.com/paktek123/elasticsearch-crystal/issues/458))
 - `:max_idle_time` setting (seconds, default 50, `0` disables): a pooled connection idle for longer is reopened before the request is sent, so that a POST after a quiet period does not fail on a connection the server or load balancer has closed (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#459](https://github.com/paktek123/elasticsearch-crystal/issues/459))
 - `with_options` accepts `bearer_token`, and `user` with `password`; like `api_key` they replace every client-level credential (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#439](https://github.com/paktek123/elasticsearch-crystal/issues/439))
 - Vector store helper: `VectorStore#delete(filter:)` deletes the documents that match a metadata filter (Elasticsearch 8.19 and 9.x). ([#445](https://github.com/paktek123/elasticsearch-crystal/issues/445))
@@ -18,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `indices.get_settings`, `put_settings`, `stats`, `segments`, `recovery`, `shard_stores`, `refresh`, `flush`, `forcemerge`, `get_alias` and `exists_alias` no longer raise `KeyError` when `:index` is omitted, nor `get_template` when `:name` is; they then apply to all indices (or return all templates). Note that `put_settings` and `forcemerge` then act on the whole cluster. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))
 - In those `indices` APIs, an `:index` that is given but nil or blank raises `ArgumentError`. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))
 - Setting and decoding errors have a consistent format: a host with an `@` (from `:host`, or from `:url` when the password is not percent-encoded) raises `ArgumentError` when the client is built, `:cloud_id` errors say which part is invalid, and the typed methods (`search_as`, `esql.query_as`, `to_records_as`, ...) name the type and attribute that did not fit. A date that does not parse raises `JSON::ParseException` like other mismatches (client-side; Elasticsearch 7.x, 8.x and 9.x).
+- **Behaviour change:** an `Authorization` entry in `:headers`, or in the `headers` of `perform_request`, follows the same `:scheme` and `:allow_insecure_auth` rules as the other auth settings and as `with_options`: over plain `http` it raises `ArgumentError` unless `:allow_insecure_auth => true` is set (client-side; Elasticsearch 7.x, 8.x and 9.x).
+- `with_options(headers: {"Authorization" => ...})` takes the place of the client's auth settings, as `api_key`, `bearer_token` and `user` do.
+- A request path with whitespace or control characters raises `ArgumentError` before a connection is opened; percent-encode them.
 - APIs no longer modify the caller's arguments hash, so it can be reused. ([#375](https://github.com/paktek123/elasticsearch-crystal/issues/375))
 
 ## [0.16.2] - 2026-12-27

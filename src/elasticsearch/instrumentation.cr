@@ -6,7 +6,7 @@ module Elasticsearch
     # `"indices.create"`; nil for a direct `perform_request` call without `endpoint:`.
     getter endpoint_name : String?
     getter method : String
-    # Request path without the query string.
+    # Request path without the query string, including any path of `:url`.
     getter path : String
     # HTTP status; nil before the request and when no response was received.
     property status : Int32?

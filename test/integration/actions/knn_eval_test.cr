@@ -21,7 +21,7 @@ describe "Action: knn_eval" do
       }})
       20.times do |i|
         vector = Array.new(64) { |d| Math.sin((i + 1) * (d + 1)) }
-        client.index({:index => index, :type => "_doc", :id => i.to_s, :refresh => true, :body => {"vec" => vector}})
+        client.index({:index => index, :id => i.to_s, :refresh => true, :body => {"vec" => vector}})
       end
     rescue ex : Elasticsearch::AuthorizationError
       raise ex unless ex.message.try(&.includes?("license"))
