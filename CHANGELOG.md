@@ -6,19 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `with_options(api_key: ...)` no longer raises `ArgumentError` when the client's credentials are in `:url`. ([#350](https://github.com/paktek123/elasticsearch-crystal/issues/350))
+- `indices.analyze` sends `:text`, `:analyzer`, `:tokenizer`, `:filters`, `:char_filters`, `:explain`, `:attributes`, `:field` and `:normalizer` in the request body; as query parameters Elasticsearch rejected them. Combining them with `:body` raises `ArgumentError`, and `:prefer_local`, which the server does not read, is no longer accepted (Elasticsearch 8.19 and 9.x). ([#422](https://github.com/paktek123/elasticsearch-crystal/issues/422))
 ### Added
-- Application privilege APIs: `security.put_privileges`, `get_privileges` and `delete_privileges`; and the cache-clearing APIs `security.clear_cached_privileges`, `clear_cached_realms`, `clear_cached_roles` and `clear_api_key_cache` (Elasticsearch 8.19 and 9.x). ([#160](https://github.com/paktek123/elasticsearch-crystal/issues/160))
-- `inference.stream_completion` (Elasticsearch 8.16+) and `inference.chat_completion_streaming`, with the alias `chat_completion_unified` (8.18+), which yield server-sent events as `JSON::Any`, and the `Elasticsearch::Helpers::ServerSentEvents` parser. ([#198](https://github.com/paktek123/elasticsearch-crystal/issues/198))
-- GeoIP and IP location database configuration APIs: `ingest.put_geoip_database`, `get_geoip_database`, `delete_geoip_database`, `put_ip_location_database`, `get_ip_location_database` and `delete_ip_location_database` (`geoip`: Elasticsearch 8.15+; `ip_location`: 8.16+; and 9.x). (#279)
-- `Elasticsearch::Helpers::DenseVectorScriptScoreStrategy` for the vector store helper: exact nearest neighbour search with a `script_score` query on an unindexed `dense_vector` field (Elasticsearch 8.x and 9.x). (#324)
-- `Elasticsearch::ESQL` builds the time series, analytics and parsing commands: `ts`, `inline_stats`, `change_point`, `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (Elasticsearch 8.19 for `change_point` and `sample`, 9.1 to 9.5+ depending on the command). (#322)
-- `Elasticsearch::ESQL::Functions` builds escaped ES|QL expressions: `match`, `match_phrase`, `multi_match` (Elasticsearch 9.1 to 9.3 only), `qstr`, `kql`, `knn`, `score`, `count`, `count_distinct`, `sum`, `avg`, `min`, `max`, `median`, `percentile` and `values`. (#390)
 - `Elasticsearch::Helpers::ESQL.to_records_as` and `esql.query_records_as` map ES|QL rows to `JSON::Serializable` types (Elasticsearch 8.11+ and 9.x). ([#392](https://github.com/paktek123/elasticsearch-crystal/issues/392))
 - Vector store helper: `SparseVectorStrategy` (ELSER, Elasticsearch 8.15+) and the `ElasticsearchEmbeddings` embedding service, both using a model deployed in the cluster (needs a machine learning license), and a `VectorStrategy#before_index_creation` hook. (#325)
 - `Elasticsearch::Helpers::ESQL.async_query` runs an async ES|QL query to completion: it polls until the query finishes, with an optional overall `timeout`, and deletes the stored query (Elasticsearch 8.13+). ([#391](https://github.com/paktek123/elasticsearch-crystal/issues/391))
 - Typed responses for `inference.text_embedding_as`, `sparse_embedding_as`, `rerank_as` and `completion_as`. ([#396](https://github.com/paktek123/elasticsearch-crystal/issues/396))
+- ES|QL builder: `ESQL.branch` and `Query#fork`, `fuse`, `rerank`, `completion` and `mmr` for hybrid search and AI commands (Elasticsearch 9.x only; minimum versions are in the README). (#323)
+- ES|QL builder: `Query#set` for `SET` query settings (Elasticsearch 9.3+ preview, 9.4+ GA). (#389)
+- `Elasticsearch::Helpers::VectorStore` accepts `metadata_mappings` and `index_settings` (Elasticsearch 8.19 and 9.x). ([#393](https://github.com/paktek123/elasticsearch-crystal/issues/393))
+- `VectorStore#add_texts` accepts `vectors` and `search` accepts `query_vector`. The constructor no longer requires an `embedding_service`: a call that needs one raises `ArgumentError`. ([#394](https://github.com/paktek123/elasticsearch-crystal/issues/394))
+- `VectorStore#max_marginal_relevance_search` and `Helpers.maximal_marginal_relevance` (Elasticsearch 8.19 and 9.x). ([#395](https://github.com/paktek123/elasticsearch-crystal/issues/395))
+- `:token_provider` setting: an `Elasticsearch::TokenProvider` asked for a bearer token on each request, for short-lived OAuth or JWT tokens (Elasticsearch 8.19+ and 9.x). (#326)
+
+## [0.16.1] - 2026-12-27
+
+**Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
+
+### Added
+- `Elasticsearch::ESQL::Functions` builds escaped ES|QL expressions: `match`, `match_phrase`, `multi_match` (Elasticsearch 9.1 to 9.3 only), `qstr`, `kql`, `knn`, `score`, `count`, `count_distinct`, `sum`, `avg`, `min`, `max`, `median`, `percentile` and `values`. (#390)
+- Node sniffing, off by default: settings `:sniff_on_start`, `:sniff_on_node_failure`, `:sniff_interval`, `:sniff_timeout` and `:min_delay_between_sniffing` (Elasticsearch 7.x, 8.x and 9.x). Cannot be combined with `:cloud_id` or `:server_mode => :serverless`; leave it off behind proxies and load balancers. ([#359](https://github.com/paktek123/elasticsearch-crystal/pull/359))
+- `inference.stream_completion` (Elasticsearch 8.16+) and `inference.chat_completion_streaming` (8.18+, alias `chat_completion_unified`) yield server-sent events as they arrive. ([#343](https://github.com/paktek123/elasticsearch-crystal/pull/343))
+- ES|QL builder commands `ts`, `inline_stats`, `change_point`, `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent`. Minimum Elasticsearch versions, preview status and license needs differ by command. ([#371](https://github.com/paktek123/elasticsearch-crystal/pull/371))
+- `Elasticsearch::Helpers::DenseVectorScriptScoreStrategy` for exact nearest neighbour search with `script_score` (Elasticsearch 8.19 and 9.x). ([#369](https://github.com/paktek123/elasticsearch-crystal/pull/369))
+- `ingest.put_geoip_database`, `get_geoip_database` and `delete_geoip_database` (Elasticsearch 8.15+), and the same three calls for `ip_location_database` (8.16+). ([#368](https://github.com/paktek123/elasticsearch-crystal/pull/368))
+- `security.put_privileges`, `get_privileges`, `delete_privileges`, `clear_cached_privileges`, `clear_cached_realms`, `clear_cached_roles` and `clear_api_key_cache` (Elasticsearch 8.19 and 9.x). ([#334](https://github.com/paktek123/elasticsearch-crystal/pull/334))
 
 ### Fixed
+
+- `ml.get_model_snapshots` and `ml.get_model_snapshot_upgrade_stats` accept an Array of snapshot IDs, sent as a comma-separated list (Elasticsearch 8.19 and 9.x). ([#419](https://github.com/paktek123/elasticsearch-crystal/issues/419))
 - `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
 
 ## [0.16.0] - 2026-12-27
@@ -28,9 +46,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 **This release has breaking changes** (see "Changed"). While the client is at 0.x they are released as a minor version bump.
 
 ### Added
-- Data frame analytics operations: `ml.start_data_frame_analytics`, `stop_data_frame_analytics`, `preview_data_frame_analytics`, `explain_data_frame_analytics` and `evaluate_data_frame` (Elasticsearch 8.19 and 9.x). (#282)
-- Anomaly detection job operations: `ml.open_job`, `close_job`, `reset_job`, `flush_job` (deprecated in 9.x), `post_data` (deprecated), `forecast`, `delete_forecast` and `estimate_model_memory` (Elasticsearch 8.19 and 9.x). (#235)
-- Node sniffing, off by default: settings `:sniff_on_start`, `:sniff_on_node_failure`, `:sniff_interval`, `:sniff_timeout` and `:min_delay_between_sniffing` (Elasticsearch 7.x, 8.x and 9.x). Cannot be combined with `:cloud_id` or `:server_mode => :serverless`; leave it off behind proxies and load balancers. (#46)
 - `watcher.start`, `stop`, `stats`, `get_settings` and `update_settings`. Watcher needs a trial or paid license. (#233)
 - `transform` namespace with `transform.put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`. (#221)
 - `async_search.get` accepts `return_intermediate_results` (Elasticsearch 9.4+), `reindex_rethrottle` accepts `group_by`, `ilm.explain_lifecycle` accepts `expand_wildcards` and `search_template` accepts `ignore_throttled` (deprecated since 7.16). (#280)
@@ -300,6 +315,7 @@ First release since 0.14 (2019).
   - `types`: `stats`
   - `lowercase_expanded_terms`: `validate_query`
 
-[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.14...v0.15.0
