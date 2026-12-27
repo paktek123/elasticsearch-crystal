@@ -1579,7 +1579,7 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 
 | Setting     | Description                                                              | Default     |
 |-------------|--------------------------------------------------------------------------|-------------|
-| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win)      |             |
+| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win); may have a [path](#cluster-under-a-path) |             |
 | `:scheme`   | `"http"` or `"https"`                                                    | `"http"`    |
 | `:host`     | Hostname                                                                 | `"localhost"` |
 | `:port`     | Port                                                                     | `9200`      |
@@ -2003,6 +2003,23 @@ client = Elasticsearch::API::Client.new({
 - A pooled connection that has been idle for longer than `:max_idle_time` seconds (default 50) is closed, and the request goes out on a new one, whatever its method. Servers and load balancers close idle connections, often after 60 seconds, and a POST sent on such a connection fails without being resent. Keep the value below the shortest idle timeout between the client and Elasticsearch; `0` disables the check. A negative or non-numeric value raises `ArgumentError` when the client is built.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
+
+### Cluster under a path
+
+When a reverse proxy publishes the cluster under a path, include it in `:url`:
+
+```crystal
+client = Elasticsearch::API::Client.new({:url => "https://proxy.example.com:443/es"})
+client.search # sent to /es/_search
+```
+
+- The path is put before every request path, streaming requests included; leading and trailing slashes do not matter. `RequestEvent#path` includes it.
+- Percent-encode special characters. A query or fragment in `:url` raises `ArgumentError`.
+- Give the port even when it is 443: without one the client uses 9200.
+- Percent-encode `@` and `/` in a password (`%40`, `%2F`), and `@` in the path.
+- A request path with a `.` or `..` segment, percent-encoded or not, raises `ArgumentError`.
+- It cannot be combined with `:cloud_id`.
+- It cannot be combined with [sniffing](#sniffing), as the addresses nodes publish carry no path, and `:hosts` entries cannot have one.
 
 ### HTTP proxy
 
