@@ -33,6 +33,29 @@ module Elasticsearch
         end.join(",")
       end
 
+      # Like `__encode_name_list` for a required argument: raises ArgumentError when it
+      # is missing, an empty Array, or has a blank name.
+      #
+      # @api private
+      def __required_name_list(value, argument : String) : String
+        names = value.is_a?(Array) ? value.map(&.to_s) : value.to_s.split(',')
+        if names.empty? || names.any?(&.blank?)
+          raise ArgumentError.new("Required argument '#{argument}' missing or blank")
+        end
+        __encode_name_list(names)
+      end
+
+      # Encode the one application name of the get and delete privileges APIs. Raises
+      # ArgumentError when it is missing, blank, an Array or contains a comma.
+      #
+      # @api private
+      def __required_application(value) : String
+        if value.is_a?(Array) || value.to_s.includes?(',')
+          raise ArgumentError.new("Argument 'application' must be a single application name, not a list")
+        end
+        __required_name_list(value, "application")
+      end
+
       # Percent-encode a single URL path segment (`/`, `?`, `#`, `%` and spaces included).
       # `*` is kept literal so index patterns still work.
       #
