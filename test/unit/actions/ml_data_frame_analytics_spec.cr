@@ -61,6 +61,88 @@ describe "ML data frame analytics request construction (fake transport)" do
     r.params.should eq({"force" => "true", "timeout" => "5s"})
   end
 
+  it "starts and stops a job" do
+    client.ml.start_data_frame_analytics({:id => "d1", :timeout => "1m"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ml/data_frame/analytics/d1/_start"
+    r.params.should eq({"timeout" => "1m"})
+    r.body.should be_nil
+
+    client.ml.stop_data_frame_analytics({:id => "d1", :allow_no_match => true, :force => true, :timeout => "1m"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ml/data_frame/analytics/d1/_stop"
+    r.params.should eq({"allow_no_match" => "true", "force" => "true", "timeout" => "1m"})
+    r.body.should be_nil
+  end
+
+  it "accepts an optional body on start and stop" do
+    client.ml.start_data_frame_analytics({:id => "d1", :body => {"timeout" => "1m"}})
+    client.recorder.last.body.should eq %({"timeout":"1m"})
+    client.ml.stop_data_frame_analytics({:id => "d1", :body => {"force" => true}})
+    client.recorder.last.body.should eq %({"force":true})
+  end
+
+  it "previews and explains an existing job with GET" do
+    client.ml.preview_data_frame_analytics({:id => "d1"})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_ml/data_frame/analytics/d1/_preview"
+    r.params.should be_empty
+    r.body.should be_nil
+
+    client.ml.explain_data_frame_analytics({:id => "d1"})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_ml/data_frame/analytics/d1/_explain"
+    r.params.should be_empty
+    r.body.should be_nil
+  end
+
+  it "previews and explains a configuration with POST" do
+    client.ml.preview_data_frame_analytics({:body => {"a" => "b"}})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ml/data_frame/analytics/_preview"
+    r.params.should be_empty
+    r.body.should eq %({"a":"b"})
+
+    client.ml.explain_data_frame_analytics({:body => {"a" => "b"}})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ml/data_frame/analytics/_explain"
+    r.params.should be_empty
+    r.body.should eq %({"a":"b"})
+  end
+
+  it "evaluates a data frame" do
+    client.ml.evaluate_data_frame({:body => {"index" => "i"}})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ml/data_frame/_evaluate"
+    r.params.should be_empty
+    r.body.should eq %({"index":"i"})
+  end
+
+  it "percent-encodes ids on job operations" do
+    client.ml.start_data_frame_analytics({:id => "a/b"})
+    client.recorder.last.path.should eq "_ml/data_frame/analytics/a%2Fb/_start"
+    client.ml.explain_data_frame_analytics({:id => "a/b"})
+    client.recorder.last.path.should eq "_ml/data_frame/analytics/a%2Fb/_explain"
+  end
+
+  it "rejects job operations with a missing id or body" do
+    expect_raises(ArgumentError) { client.ml.start_data_frame_analytics }
+    expect_raises(ArgumentError) { client.ml.stop_data_frame_analytics }
+    expect_raises(ArgumentError) { client.ml.stop_data_frame_analytics({:id => ""}) }
+    expect_raises(ArgumentError) { client.ml.preview_data_frame_analytics }
+    expect_raises(ArgumentError) { client.ml.explain_data_frame_analytics }
+    expect_raises(ArgumentError) { client.ml.explain_data_frame_analytics({:id => ""}) }
+    expect_raises(ArgumentError) { client.ml.evaluate_data_frame }
+    client.recorder.requests.should be_empty
+  end
+
   it "percent-encodes job ids and keeps the caller's arguments" do
     arguments = {:id => "a/b?c#"}
     client.ml.delete_data_frame_analytics(arguments)
