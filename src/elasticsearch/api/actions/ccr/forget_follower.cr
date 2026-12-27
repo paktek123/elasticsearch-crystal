@@ -11,6 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ccr-post-forget-follower.html
         #
         def forget_follower(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:index) || arguments[:body]?.nil?
             raise ArgumentError.new("Required argument 'index' or 'body' missing")
           end

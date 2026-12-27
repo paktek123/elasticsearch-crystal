@@ -13,6 +13,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/indices-reload-analyzers.html
         #
         def reload_search_analyzers(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:index)
             raise ArgumentError.new("Required argument 'index' missing")
           end

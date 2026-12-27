@@ -25,9 +25,14 @@ module Elasticsearch
         #                                    (default: false) (8.x only)
         # @option arguments [Time] :master_timeout Timeout for connection to the master node (9.x only)
         #
+        # Without `:index`, returns matching aliases from all indices.
+        #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-aliases/
         #
         def get_alias(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
+          arguments = arguments.dup
+
           valid_params = [
             :ignore_unavailable,
             :allow_no_indices,
@@ -36,12 +41,8 @@ module Elasticsearch
             :master_timeout,
           ]
 
-          if !arguments.has_key? :name
-            arguments[:name] = ""
-          end
-
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index]), "_alias", Utils.__escape(arguments[:name])
+          path = Utils.__pathify Utils.__listify(arguments[:index]? || ""), "_alias", Utils.__escape(arguments[:name]? || "")
 
           params = Utils.__validate_and_extract_params arguments, valid_params, [:name]
           body = nil

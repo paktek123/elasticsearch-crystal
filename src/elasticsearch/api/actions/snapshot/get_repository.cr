@@ -22,6 +22,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/modules-snapshots.html
         #
         def get_repository(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :master_timeout,
             :local,

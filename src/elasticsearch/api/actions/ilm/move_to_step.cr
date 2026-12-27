@@ -10,6 +10,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-move-to-step.html
         #
         def move_to_step(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:index) || !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'index' or 'body' missing")
           end

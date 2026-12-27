@@ -34,6 +34,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/indices-clearcache.html
         #
         def clear_cache(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [
             :fielddata,
             :fields,
