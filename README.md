@@ -284,11 +284,23 @@ The services are `ai21`, `alibabacloud`, `amazonbedrock`, `amazonsagemaker`, `an
 Available methods: `put`, `put_<service>`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental), `chat_completion` (9.6+), and `decision` and `document_extraction` (9.6+, experimental).
 `chat_completion` is the non-streaming API, named `non_streaming_chat_completion` in the 9.6 specification and elasticsearch-py 9.6.0.
 `put`, `put_<service>` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
-Streaming endpoints (`stream_completion`, streaming chat completion) are out of scope.
 
 ```
 # Elasticsearch 9.6+, against a `chat_completion` endpoint you have created
 client.inference.chat_completion({:inference_id => "my-chat", :body => {"messages" => [{"role" => "user", "content" => "hello"}]}})
+```
+
+`stream_completion` (8.16+) and `chat_completion_streaming` (8.18+, also available as `chat_completion_unified`) yield each server-sent event as a `JSON::Any` while the answer is generated. An HTTP error, or an `error` event in the middle of the stream, raises `Elasticsearch::ApiError` or a subclass. For chat completion errors, `reason` is the error `message`; `error.body` has the provider-specific details (`code`, `type`, `param`). `break` stops reading.
+
+```
+client.inference.stream_completion({:inference_id => "my-completion", :body => {"input" => "What is Crystal?"}}) do |event|
+  event["completion"].as_a.each { |part| print part["delta"].as_s }
+end
+
+body = {"messages" => [{"role" => "user", "content" => "What is Crystal?"}]}
+client.inference.chat_completion_streaming({:inference_id => "my-chat", :body => body}) do |event|
+  print event.dig?("choices", 0, "delta", "content").try(&.as_s?)
+end
 ```
 
 ### Trained model upload
