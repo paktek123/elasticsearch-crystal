@@ -43,6 +43,7 @@ module Elasticsearch
         @created = 0
         @lock = Mutex.new
         @closed = Atomic(Int32).new(0)
+        @retired = Atomic(Int32).new(0)
       end
 
       # Checks out an idle client, creating one while below `size`, otherwise
@@ -67,6 +68,7 @@ module Elasticsearch
           lease.client.close
         else
           @idle.send(lease.client)
+          close_idle if retired?
         end
       rescue Channel::ClosedError
         # closed by another fiber after the check above
@@ -96,6 +98,13 @@ module Elasticsearch
         end
       end
 
+      # For a node that left the cluster: closes idle connections, now and as they
+      # are returned. Requests that already hold this pool can still use it.
+      def retire : Nil
+        @retired.set(1)
+        close_idle
+      end
+
       # A client that is not part of the pool, for one request. `request_timeout`
       # (default: the pool's) is applied before the socket opens, so it is honoured.
       # The caller closes it.
@@ -115,6 +124,28 @@ module Elasticsearch
 
       private def closed? : Bool
         @closed.get == 1
+      end
+
+      private def retired? : Bool
+        @retired.get == 1
+      end
+
+      # Swaps each idle client for a free slot token.
+      private def close_idle : Nil
+        taken = [] of Connection?
+        while taken.size < @size
+          select
+          when slot = @idle.receive
+            taken << slot
+          else
+            break
+          end
+        end
+        taken.each do |slot|
+          slot.try &.close
+          @idle.send(nil)
+        end
+      rescue Channel::ClosedError
       end
 
       private def lease_for(slot : Connection?) : Lease

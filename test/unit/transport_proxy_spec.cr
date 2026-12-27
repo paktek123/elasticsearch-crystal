@@ -156,6 +156,22 @@ describe "Elasticsearch::API::Client :proxy" do
     end
   end
 
+  it "sniffs through the proxy and reaches a sniffed node through it" do
+    body = %({"tagline":"You Know, for Search","nodes":{"a":{"http":{"publish_address":"sniffed.test:9201"}}}})
+    reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n" \
+            "Content-Length: #{body.bytesize}\r\n\r\n#{body}"
+    ProxySpec.with_proxy(reply: reply) do |proxy|
+      client = ProxySpec.client(proxy.url, {:sniff_on_start => "true"})
+      client.perform_request("GET", "_search")
+      client.close
+
+      proxy.seen.map(&.request_line).should eq([
+        "GET http://elasticsearch.test:9200/_nodes/_all/http HTTP/1.1",
+        "GET http://sniffed.test:9201/_search HTTP/1.1",
+      ])
+    end
+  end
+
   describe "retries" do
     it "does not retry a 407 to CONNECT, for any method or form" do
       ProxySpec.with_proxy(status: 407) do |proxy|

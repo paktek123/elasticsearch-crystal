@@ -18,7 +18,14 @@ module Elasticsearch
         end
       end
 
+      # Replaced as a whole by `replace`, never changed in place.
       getter nodes : Array(Node)
+
+      # Called after a node was marked dead.
+      property on_failure : Proc(Nil)?
+
+      # Closed by `close`.
+      getter closed = Channel(Nil).new
 
       # Monotonic time since the pool was built; replaceable in specs.
       property clock : -> Time::Span
@@ -53,6 +60,7 @@ module Elasticsearch
           backoff = Math.min(@backoff_factor * 2.0 ** (node.failures - 1), @max_backoff)
           node.dead_until = @clock.call + backoff.seconds
         end
+        @on_failure.try &.call
       end
 
       def mark_alive(node : Node) : Nil
@@ -62,8 +70,28 @@ module Elasticsearch
         end
       end
 
+      # Makes `addresses` the nodes. The node of an address already present is kept,
+      # with its connections and dead state; the pools of removed nodes are retired,
+      # see `Pool#retire`. Does nothing for an empty list or once closed.
+      def replace(addresses : Array({String, Int32}), new_pool : Proc(String, Int32, Pool)) : Nil
+        removed = @lock.synchronize do
+          next if addresses.empty? || closed?
+          current = @nodes.index_by { |node| {node.pool.host, node.pool.port} }
+          previous = @nodes
+          @nodes = addresses.map { |(host, port)| current[{host, port}]? || Node.new(new_pool.call(host, port)) }
+          @cursor %= @nodes.size
+          previous - @nodes
+        end
+        removed.try &.each &.pool.retire
+      end
+
+      def closed? : Bool
+        @closed.closed?
+      end
+
       # Closes the connections of every node, see `Pool#close`.
       def close : Nil
+        @lock.synchronize { @closed.close }
         @nodes.each &.pool.close
       end
 
