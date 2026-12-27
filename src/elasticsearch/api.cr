@@ -32,7 +32,7 @@ module Elasticsearch
     # Client for the Elasticsearch REST API.
     #
     # Index-level actions are available directly on the client, while the
-    # `autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus`, `query_rules`, `rollup` (deprecated), `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks` and `text_structure`
+    # `autoscaling`, `cat`, `ccr`, `cluster`, `connector`, `dangling_indices`, `encryption`, `enrich`, `fleet`, `graph`, `indices`, `ingest`, `logstash`, `nodes`, `prometheus`, `query_rules`, `rollup` (deprecated), `search_application`, `shutdown`, `searchable_snapshots`, `simulate`, `slm`, `snapshot`, `streams`, `ssl`, `synonyms`, `tasks`, `text_structure` and `transform`
     # namespaces are exposed as methods returning namespace clients.
     #
     # ```
@@ -70,6 +70,7 @@ module Elasticsearch
       include Elasticsearch::API::Synonyms
       include Elasticsearch::API::ILM
       include Elasticsearch::API::Tasks
+      include Elasticsearch::API::Transform
       include Elasticsearch::API::Cat
       include Elasticsearch::API::License
       include Elasticsearch::API::Xpack
@@ -135,6 +136,7 @@ module Elasticsearch
         @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
         @text_structure = Elasticsearch::API::TextStructure::TextStructureClient.new @settings
+        @transform = Elasticsearch::API::Transform::TransformClient.new @settings
         @watcher = Elasticsearch::API::Watcher::WatcherClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
@@ -181,6 +183,7 @@ module Elasticsearch
         @synonyms = Elasticsearch::API::Synonyms::SynonymsClient.new @settings
         @tasks = Elasticsearch::API::Tasks::TasksClient.new @settings
         @text_structure = Elasticsearch::API::TextStructure::TextStructureClient.new @settings
+        @transform = Elasticsearch::API::Transform::TransformClient.new @settings
         @watcher = Elasticsearch::API::Watcher::WatcherClient.new @settings
         @xpack = Elasticsearch::API::Xpack::XpackClient.new @settings
       end
@@ -194,7 +197,7 @@ module Elasticsearch
       # Closes the pooled connections of this client and its namespace clients.
       def close : Nil
         super
-        {@async_search, @autoscaling, @cat, @ccr, @cluster, @connector, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @fleet, @graph, @ilm, @indices, @inference, @ingest, @license, @logstash, @migration, @ml, @nodes, @prometheus, @query_rules, @rollup, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @streams, @ssl, @synonyms, @tasks, @text_structure, @watcher, @xpack}.each &.close_pool
+        {@async_search, @autoscaling, @cat, @ccr, @cluster, @connector, @dangling_indices, @encryption, @enrich, @eql, @esql, @features, @fleet, @graph, @ilm, @indices, @inference, @ingest, @license, @logstash, @migration, @ml, @nodes, @prometheus, @query_rules, @rollup, @search_application, @searchable_snapshots, @security, @shutdown, @simulate, @slm, @snapshot, @sql, @streams, @ssl, @synonyms, @tasks, @text_structure, @transform, @watcher, @xpack}.each &.close_pool
       end
 
       def async_search
@@ -351,6 +354,10 @@ module Elasticsearch
 
       def text_structure
         @text_structure
+      end
+
+      def transform
+        @transform
       end
 
       def watcher

@@ -61,6 +61,8 @@ module Elasticsearch
       property pit_id : String?
       @[JSON::Field(key: "_scroll_id")]
       property scroll_id : String?
+      # Set only on the items of an `msearch` response.
+      property status : Int32?
     end
 
     struct GetResponse(T)
@@ -148,7 +150,7 @@ module Elasticsearch
       property docs : Array(GetResponse(T))
     end
 
-    # Response of `delete_by_query` and `update_by_query`. Every field is optional:
+    # Response of `delete_by_query`, `update_by_query` and `reindex`. Every field is optional:
     # with `wait_for_completion=false` only `task` is returned.
     struct ByQueryResponse
       include JSON::Serializable
@@ -157,6 +159,8 @@ module Elasticsearch
       property took : Int64?
       property timed_out : Bool?
       property total : Int64?
+      # Set by `reindex` only.
+      property created : Int64?
       property deleted : Int64?
       property updated : Int64?
       property batches : Int64?
@@ -206,6 +210,144 @@ module Elasticsearch
       property errors : Bool
       # Each item is a single-key object: {"index" | "create" | "update" | "delete" => BulkItem}
       property items : Array(Hash(String, BulkItem))
+    end
+
+    # A search that failed inside an `msearch` request.
+    struct MsearchError
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property error : BulkItemError
+      property status : Int32?
+    end
+
+    # :nodoc:
+    # Picks the type of each `msearch` item by the presence of an `error` key.
+    # Don't replace this with the stdlib union parser: its parse errors quote the
+    # whole item, search hits included.
+    struct MsearchItems(T)
+      getter items : Array(SearchResponse(T) | MsearchError)
+
+      def initialize(@items : Array(SearchResponse(T) | MsearchError))
+      end
+
+      def self.new(pull : JSON::PullParser)
+        items = [] of SearchResponse(T) | MsearchError
+        pull.read_array do
+          raw = pull.read_raw
+          items << (error?(raw) ? MsearchError.from_json(raw) : SearchResponse(T).from_json(raw))
+        end
+        new(items)
+      end
+
+      def to_json(json : JSON::Builder)
+        @items.to_json(json)
+      end
+
+      private def self.error?(raw : String) : Bool
+        pull = JSON::PullParser.new(raw)
+        return false unless pull.kind.begin_object?
+        pull.read_object do |key|
+          return true if key == "error"
+          pull.skip
+        end
+        false
+      end
+    end
+
+    struct MsearchResponse(T)
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property took : Int64
+      @[JSON::Field(key: "responses")]
+      @items : MsearchItems(T)
+
+      # One item per search, in request order.
+      def responses : Array(SearchResponse(T) | MsearchError)
+        @items.items
+      end
+
+      def responses=(responses : Array(SearchResponse(T) | MsearchError))
+        @items = MsearchItems(T).new(responses)
+      end
+    end
+
+    # Response of `async_search.submit` and `async_search.get`.
+    struct AsyncSearchResponse(T)
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      # Absent when the search completed in time and its results were not stored.
+      property id : String?
+      property is_partial : Bool
+      property is_running : Bool
+      property start_time_in_millis : Int64
+      property expiration_time_in_millis : Int64
+      property completion_time_in_millis : Int64?
+      # Partial results while the search is running.
+      property response : SearchResponse(T)
+    end
+
+    # Response of `async_search.status`.
+    struct AsyncSearchStatus
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property id : String?
+      property is_partial : Bool
+      property is_running : Bool
+      property start_time_in_millis : Int64
+      property expiration_time_in_millis : Int64
+      property completion_time_in_millis : Int64?
+      @[JSON::Field(key: "_shards")]
+      property shards : ShardStatistics
+      # HTTP status of the search; set once it has completed.
+      property completion_status : Int32?
+    end
+
+    struct FieldCapability
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property type : String
+      property searchable : Bool
+      property aggregatable : Bool
+      property metadata_field : Bool?
+      # The following lists are set only when the indices disagree about the field.
+      property indices : Array(String)?
+      property non_searchable_indices : Array(String)?
+      property non_aggregatable_indices : Array(String)?
+      property meta : Hash(String, JSON::Any)?
+    end
+
+    struct FieldCapsResponse
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property indices : Array(String)
+      # Field name => field type => capabilities.
+      property fields : Hash(String, Hash(String, FieldCapability))
+    end
+
+    struct EsqlColumn
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property name : String
+      property type : String
+    end
+
+    # The JSON response of `esql.query`.
+    struct EsqlResponse
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property took : Int64?
+      property is_partial : Bool?
+      property columns : Array(EsqlColumn)
+      # One array per row, or one per column with `"columnar": true`.
+      property values : Array(Array(JSON::Any))
     end
   end
 end

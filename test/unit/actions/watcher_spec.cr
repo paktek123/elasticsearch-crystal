@@ -108,4 +108,124 @@ describe "Watcher (fake transport)" do
     args.should eq({:id => "w1", :body => {"record_execution" => true}})
     id_only.should eq({:id => "w1"})
   end
+
+  it "ack_watch sends PUT with no, one or several action ids" do
+    client.watcher.ack_watch({:watch_id => "w1"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_watcher/watch/w1/_ack"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.watcher.ack_watch({:watch_id => "w1", :action_id => "log"})
+    client.recorder.last.path.should eq "_watcher/watch/w1/_ack/log"
+    client.watcher.ack_watch({:watch_id => "w1", :action_id => ["log", "a/b"]})
+    client.recorder.last.path.should eq "_watcher/watch/w1/_ack/log,a%2Fb"
+  end
+
+  it "activate_watch and deactivate_watch send PUT without params or body" do
+    client.watcher.activate_watch({:watch_id => "w1"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_watcher/watch/w1/_activate"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.watcher.deactivate_watch({:watch_id => "a/b"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_watcher/watch/a%2Fb/_deactivate"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+  end
+
+  it "query_watches sends POST with an optional body" do
+    client.watcher.query_watches
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_watcher/_query/watches"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.watcher.query_watches({:body => {"size" => 1}})
+    client.recorder.last.body.should eq %({"size":1})
+  end
+
+  it "raises on missing or blank watch and action ids without sending a request" do
+    expect_raises(ArgumentError) { client.watcher.ack_watch }
+    expect_raises(ArgumentError) { client.watcher.activate_watch }
+    expect_raises(ArgumentError) { client.watcher.deactivate_watch }
+    ["", "..", nil].each do |id|
+      expect_raises(ArgumentError) { client.watcher.ack_watch({:watch_id => id}) }
+      expect_raises(ArgumentError) { client.watcher.ack_watch({:watch_id => "w1", :action_id => id}) }
+      expect_raises(ArgumentError) { client.watcher.activate_watch({:watch_id => id}) }
+      expect_raises(ArgumentError) { client.watcher.deactivate_watch({:watch_id => id}) }
+    end
+    client.recorder.requests.empty?.should be_true
+  end
+  it "start and stop send POST with :master_timeout and no body" do
+    client.watcher.start
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_watcher/_start"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.watcher.stop({:master_timeout => "30s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_watcher/_stop"
+    r.params.should eq({"master_timeout" => "30s"})
+    r.body.should be_nil
+  end
+
+  it "stats sends GET, with :metric in the path" do
+    client.watcher.stats
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_watcher/stats"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.watcher.stats({:metric => "current_watches", :emit_stacktraces => true})
+    r = client.recorder.last
+    r.path.should eq "_watcher/stats/current_watches"
+    r.params.should eq({"emit_stacktraces" => "true"})
+
+    client.watcher.stats({:metric => ["current_watches", "queued_watches"]})
+    client.recorder.last.path.should eq "_watcher/stats/current_watches,queued_watches"
+    client.watcher.stats({:metric => "a/b"})
+    client.recorder.last.path.should eq "_watcher/stats/a%2Fb"
+  end
+
+  it "stats rejects a blank or dot metric without sending a request" do
+    ["", " ", "..", nil].each do |metric|
+      expect_raises(ArgumentError) { client.watcher.stats({:metric => metric}) }
+    end
+    client.recorder.requests.empty?.should be_true
+  end
+
+  it "get_settings sends GET with :master_timeout" do
+    client.watcher.get_settings({:master_timeout => "30s"})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_watcher/settings"
+    r.params.should eq({"master_timeout" => "30s"})
+    r.body.should be_nil
+  end
+
+  it "update_settings sends PUT with the body and the timeouts" do
+    client.watcher.update_settings({:body => {"index.auto_expand_replicas" => "0-4"}, :master_timeout => "30s", :timeout => "10s"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_watcher/settings"
+    r.params.should eq({"master_timeout" => "30s", "timeout" => "10s"})
+    r.body.should eq %({"index.auto_expand_replicas":"0-4"})
+  end
+
+  it "update_settings requires a body" do
+    expect_raises(ArgumentError) { client.watcher.update_settings }
+    expect_raises(ArgumentError) { client.watcher.update_settings({:body => nil}) }
+    client.recorder.requests.empty?.should be_true
+  end
 end
