@@ -69,10 +69,22 @@ module Elasticsearch::YamlRunner
       "ml.update_data_frame_analytics"          => Handler.new { |client, args| response(client.ml.update_data_frame_analytics(platform_arguments(args))) },
       "ml.update_datafeed"                      => Handler.new { |client, args| response(client.ml.update_datafeed(platform_arguments(args))) },
       "ml.update_filter"                        => Handler.new { |client, args| response(client.ml.update_filter(platform_arguments(args))) },
-      "ml.update_job"                           => Handler.new { |client, args| response(client.ml.update_job(platform_arguments(args))) },
+      "ml.update_job"                           => Handler.new { |client, args| retry_conflicts { response(client.ml.update_job(platform_arguments(args))) } },
       "ml.update_model_snapshot"                => Handler.new { |client, args| response(client.ml.update_model_snapshot(platform_arguments(args))) },
       "ml.update_trained_model_deployment"      => Handler.new { |client, args| response(client.ml.update_trained_model_deployment(platform_arguments(args))) },
       "ml.upgrade_job_snapshot"                 => Handler.new { |client, args| response(client.ml.upgrade_job_snapshot(platform_arguments(args))) },
     }
+
+    # A job that was just closed may still be saving itself, so an update right
+    # after `ml.close_job` can hit a version conflict in Elasticsearch.
+    private def self.retry_conflicts(&)
+      attempts = 0
+      loop do
+        return yield
+      rescue ex : Elasticsearch::ConflictError
+        raise ex if (attempts += 1) >= 5
+        sleep 1.second
+      end
+    end
   end
 end
