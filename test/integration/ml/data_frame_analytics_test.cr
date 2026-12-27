@@ -74,7 +74,38 @@ describe "ML: data frame analytics" do
         client.indices.delete({:index => "#{run_source},#{run_dest}", :ignore_unavailable => true, :ignore => [404]})
       end
     end
+
+    it "previews a job by body and by ID, then starts and stops it" do
+      stop_id = "es_crystal_test_analytics_stop"
+      stop_source = "es_crystal_test_analytics_stop_source"
+      stop_dest = "es_crystal_test_analytics_stop_dest"
+      job = {
+        "source"   => {"index" => stop_source},
+        "dest"     => {"index" => stop_dest},
+        "analysis" => {"outlier_detection" => {} of String => String},
+      }
+
+      begin
+        (1..5).each { |i| client.index({:index => stop_source, :id => i.to_s, :body => {"x" => i, "y" => i}, :refresh => true}) }
+
+        preview = client.ml.preview_data_frame_analytics({:body => {"config" => job}}).as(JSON::Any)
+        preview["feature_values"].as_a.should_not be_empty
+
+        client.ml.put_data_frame_analytics({:id => stop_id, :body => job})
+        preview = client.ml.preview_data_frame_analytics({:id => stop_id}).as(JSON::Any)
+        preview["feature_values"].as_a.should_not be_empty
+
+        client.ml.start_data_frame_analytics({:id => stop_id})
+        client.ml.stop_data_frame_analytics({:id => stop_id, :timeout => "1m"}).as(JSON::Any)["stopped"].as_bool.should be_true
+        stats = client.ml.get_data_frame_analytics_stats({:id => stop_id}).as(JSON::Any)
+        stats["data_frame_analytics"][0]["state"].as_s.should eq "stopped"
+      ensure
+        client.ml.delete_data_frame_analytics({:id => stop_id, :force => true, :ignore => [403, 404]})
+        client.indices.delete({:index => "#{stop_source},#{stop_dest}", :ignore_unavailable => true, :ignore => [404]})
+      end
+    end
   else
+    pending "previews a job by body and by ID, then starts and stops it (needs a trial or paid license; set ES_TEST_TRIAL=1)" { }
     pending "explains, starts and evaluates an outlier detection job (needs a trial or paid license; set ES_TEST_TRIAL=1)" { }
     pending "puts, gets, updates and deletes an outlier detection job (needs a trial or paid license; set ES_TEST_TRIAL=1)" { }
   end

@@ -118,6 +118,28 @@ module Elasticsearch
       end
     end
 
+    module Inference
+      module Actions
+        include TypedParsing
+
+        def text_embedding_as(arguments = {} of Symbol => String)
+          __typed(Types::TextEmbeddingResponse, text_embedding(arguments))
+        end
+
+        def sparse_embedding_as(arguments = {} of Symbol => String)
+          __typed(Types::SparseEmbeddingResponse, sparse_embedding(arguments))
+        end
+
+        def rerank_as(arguments = {} of Symbol => String)
+          __typed(Types::RerankResponse, rerank(arguments))
+        end
+
+        def completion_as(arguments = {} of Symbol => String)
+          __typed(Types::CompletionResponse, completion(arguments))
+        end
+      end
+    end
+
     module Esql
       module Actions
         include TypedParsing

@@ -79,8 +79,22 @@ module Elasticsearch
         # See `Elasticsearch::Helpers::ESQL.to_records`.
         def query_records(arguments = {} of Symbol => String)
           response = query(arguments)
-          columnar = Esql.body_fields(arguments[:body]?).try(&.["columnar"]?).try(&.text) == "true"
-          Elasticsearch::Helpers::ESQL.to_records(response, columnar: columnar)
+          Elasticsearch::Helpers::ESQL.to_records(response, columnar: columnar?(arguments))
+        end
+
+        # Runs a JSON ES|QL query and returns one `T` per row. Takes the same
+        # arguments as `query`; a `"columnar": true` body is handled.
+        #
+        # As with `query_records`, partial results are not detected.
+        #
+        # See `Elasticsearch::Helpers::ESQL.to_records_as`.
+        def query_records_as(type : T.class, arguments = {} of Symbol => String) : Array(T) forall T
+          response = query(arguments)
+          Elasticsearch::Helpers::ESQL.to_records_as(T, response, columnar: columnar?(arguments))
+        end
+
+        private def columnar?(arguments) : Bool
+          Esql.body_fields(arguments[:body]?).try(&.["columnar"]?).try(&.text) == "true"
         end
       end
     end

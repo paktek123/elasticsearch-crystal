@@ -18,49 +18,30 @@ module Elasticsearch
         #
         # @example Get statistics about documents and disk size for multiple indices
         #
-        #     client.indices.stats index: ['foo', 'bar'], docs: true, store: true
+        #     client.indices.stats({:index => ["foo", "bar"], :metric => ["docs", "store"]})
         #
-        # @example Get statistics about filter cache and field data for all fields
+        # @example Get statistics about field data for specific fields
         #
-        #     client.indices.stats fielddata: true, filter_cache: true
-        #
-        # @example Get statistics about filter cache and field data for specific fields
-        #
-        #     client.indices.stats fielddata: true, filter_cache: true, fields: 'created_at,tags'
-        #
-        # @example Get statistics about filter cache and field data per field for all fields
-        #
-        #     client.indices.stats fielddata: true, filter_cache: true, fields: '*'
+        #     client.indices.stats({:index => "foo", :metric => "fielddata", :fields => "created_at,tags"})
         #
         # @example Get statistics about searches, with segmentation for different search groups
         #
-        #     client.indices.stats search: true, groups: ['groupA', 'groupB']
+        #     client.indices.stats({:index => "foo", :metric => "search", :groups => "groupA,groupB"})
         #
-        # @option arguments [Boolean] :docs Return information about indexed and deleted documents
-        # @option arguments [Boolean] :fielddata Return information about field data
-        # @option arguments [Boolean] :fields A comma-separated list of fields for `fielddata` metric (supports wildcards)
-        # @option arguments [Boolean] :filter_cache Return information about filter cache
-        # @option arguments [Boolean] :flush Return information about flush operations
-        # @option arguments [Boolean] :get Return information about get operations
-        # @option arguments [Boolean] :groups A comma-separated list of search groups for `search` statistics
-        # @option arguments [Boolean] :id_cache Return information about ID cache
         # @option arguments [List] :index A comma-separated list of index names; use `_all` or empty string
         #                                 to perform the operation on all indices
-        # @option arguments [Boolean] :indexing Return information about indexing operations
+        # @option arguments [String,Array] :metric Limit the information returned to these metrics: _all, bulk,
+        #                                          completion, dense_vector, docs, fielddata, flush, get,
+        #                                          indexing, mappings, merge, query_cache, recovery, refresh,
+        #                                          request_cache, search, segments, shard_stats,
+        #                                          sparse_vector, store, translog, warmer
+        # @option arguments [String] :fields A comma-separated list of fields for the `fielddata` and `completion`
+        #                                    metrics (supports wildcards)
+        # @option arguments [String] :completion_fields Like `:fields`, for the `completion` metric only
+        # @option arguments [String] :fielddata_fields Like `:fields`, for the `fielddata` metric only
+        # @option arguments [String] :groups A comma-separated list of search groups to include in the `search` statistics
         # @option arguments [String] :level Return stats aggregated at cluster, index or shard level
         #                                   (Options: cluster, indices, shards)
-        # @option arguments [Boolean] :merge Return information about merge operations
-        # @option arguments [List] :metric Limit the information returned the specific metrics
-        #                                  (_all, completion, docs, fielddata, filter_cache, flush, get,
-        #                                  id_cache, indexing, merge, percolate, refresh, search, segments,
-        #                                  store, warmer, suggest)
-        # @option arguments [Boolean] :refresh Return information about refresh operations
-        # @option arguments [Boolean] :search Return information about search operations; use the `groups` parameter to
-        #                                     include information for specific search groups
-        # @option arguments [List] :groups A comma-separated list of search groups to include in the `search` statistics
-        # @option arguments [Boolean] :suggest Return information about suggest statistics
-        # @option arguments [Boolean] :store Return information about the size of the index
-        # @option arguments [Boolean] :warmer Return information about warmers
         # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that
         #                                              are open, closed or both. (options: open, closed)
         #
@@ -81,22 +62,6 @@ module Elasticsearch
           Utils.__check_optional_index(arguments)
           arguments = arguments.dup
 
-          valid_parts = [
-            :docs,
-            :fielddata,
-            :filter_cache,
-            :flush,
-            :get,
-            :indexing,
-            :merge,
-            :metric,
-            :refresh,
-            :search,
-            :suggest,
-            :store,
-            :warmer,
-          ]
-
           valid_params = [
             :fields,
             :completion_fields,
@@ -113,9 +78,13 @@ module Elasticsearch
             :ignore_unavailable,
           ]
 
+          arguments = arguments.dup
+          # Only an absent :metric means all statistics; a blank one is an error.
+          metric = arguments.has_key?(:metric) ? Utils.__name_list(arguments.delete(:metric), "metric") : ""
+
           method = "GET"
 
-          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_stats"
+          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_stats", metric
 
           params = Utils.__validate_and_extract_params arguments, valid_params
 

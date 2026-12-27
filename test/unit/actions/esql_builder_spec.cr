@@ -53,6 +53,74 @@ describe Elasticsearch::ESQL do
     }.each { |query, command| query.to_s.should eq "FROM i\n| #{command}" }
   end
 
+  it "renders a hybrid search" do
+    query = Q.from("books", metadata: ["_id", "_index", "_score"])
+      .fork(
+        Q.branch.where(%(title : "crystal")).sort("_score DESC").limit(10),
+        Q.branch.where(%(body : "crystal")).limit(10))
+      .fuse.sort("_score DESC").limit(5)
+    query.to_s.should eq "FROM books METADATA _id, _index, _score\n" \
+                         "| FORK (WHERE title : \"crystal\" | SORT _score DESC | LIMIT 10) (WHERE body : \"crystal\" | LIMIT 10)\n" \
+                         "| FUSE\n| SORT _score DESC\n| LIMIT 5"
+  end
+
+  it "rejects bad forks" do
+    base = Q.from("i")
+    branch = Q.branch.limit(1)
+    expect_raises(ArgumentError) { base.fork([] of Q::Query) }
+    expect_raises(ArgumentError) { base.fork(Array.new(9, branch)) }
+    expect_raises(ArgumentError) { base.fork(Q.branch) }
+    expect_raises(ArgumentError) { base.fork(Q.from("j").limit(1)) }
+    expect_raises(ArgumentError) { base.fork(branch).fork(branch) }
+    expect_raises(ArgumentError) { base.fork(Q.branch.fork(branch)) }
+    base.fork(Array.new(8, branch)).to_s.scan("(LIMIT 1)").size.should eq 8
+  end
+
+  it "renders fuse, rerank, completion and mmr" do
+    base = Q.from("i")
+    {
+      base.fuse("rrf") => "FUSE RRF",
+      base.fuse(:linear, score_by: "s", group_by: "g", key_by: ["a b", "c"],
+        with: {weights: {"fork1" => 0.7}, normalizer: "minmax"}) => %(FUSE LINEAR SCORE BY s GROUP BY g KEY BY `a b`, c WITH {"weights": {"fork1": 0.7}, "normalizer": "minmax"}),
+      base.fuse(key_by: :_id, with: {"rank_constant" => 20}) => %(FUSE KEY BY _id WITH {"rank_constant": 20}),
+      base.rerank(%(say "hi"), on: "title") => %(RERANK "say \\"hi\\"" ON title),
+      base.rerank("q", on: ["a", "b c"], inference_id: %(x"y), column: "my score", timeout: "1m") => %(RERANK `my score` = "q" ON a, `b c` WITH {"inference_id": "x\\"y", "timeout": "1m"}),
+      base.completion("question", inference_id: "llm") => %(COMPLETION question WITH {"inference_id": "llm"}),
+      base.completion(%(CONCAT("a", b)), inference_id: "llm", column: "the answer", timeout: "30s") => %(COMPLETION `the answer` = CONCAT("a", b) WITH {"inference_id": "llm", "timeout": "30s"}),
+      base.mmr("vec", limit: 3) => "MMR ON vec LIMIT 3",
+      base.mmr("vec", limit: 3, query_vector: [0.1, 0.2], lambda: 0.5) => %(MMR [0.1, 0.2] ON vec LIMIT 3 WITH {"lambda": 0.5}),
+      base.mmr("vec", limit: 3, query_vector: "qv") => "MMR qv ON vec LIMIT 3",
+    }.each { |query, command| query.to_s.should eq "FROM i\n| #{command}" }
+  end
+
+  it "rejects bad fuse, rerank and mmr arguments" do
+    base = Q.from("i")
+    expect_raises(ArgumentError) { base.fuse("max") }
+    expect_raises(ArgumentError) { base.fuse(key_by: [] of String) }
+    expect_raises(ArgumentError) { base.rerank("q", on: [] of String) }
+    expect_raises(ArgumentError) { base.mmr("v", limit: -1) }
+    expect_raises(ArgumentError) { base.mmr("v", limit: 1, lambda: 2) }
+  end
+
+  it "renders SET directives before the source command" do
+    base = Q.from("i")
+    base.limit(1).set(time_zone: "+05:00").to_s.should eq %(SET time_zone = "+05:00";\nFROM i\n| LIMIT 1)
+    base.set(time_zone: %(a"; b), approximation: {"rows" => 10000}).limit(2).to_s.should eq(
+      %(SET time_zone = "a\\"; b";\nSET approximation = {"rows": 10000};\nFROM i\n| LIMIT 2))
+    base.set({"approximation" => true}).set({unmapped_fields: "load"}).to_s.should eq(
+      %(SET approximation = true;\nSET unmapped_fields = "load";\nFROM i))
+    base.to_s.should eq "FROM i"
+  end
+
+  it "rejects bad SET directives" do
+    base = Q.from("i")
+    expect_raises(ArgumentError) { base.set }
+    expect_raises(ArgumentError) { base.set({} of String => String) }
+    expect_raises(ArgumentError) { base.set({"a = 1; b" => 1}) }
+    expect_raises(ArgumentError) { base.set(time_zone: nil) }
+    expect_raises(ArgumentError) { Q.branch.set(time_zone: "UTC") }
+  end
+
   it "is immutable" do
     base = Q.from("i")
     one = base.limit(1)
