@@ -349,6 +349,12 @@ client.ml.close_job({:job_id => "requests"})
 
 Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`.
 
+Read the results with `ml.get_buckets`, `get_records`, `get_influencers`, `get_overall_buckets` and `get_categories`:
+
+```
+client.ml.get_records({:job_id => "requests", :record_score => 75, :sort => "record_score", :desc => true})
+```
+
 ### Data frame analytics
 
 Data frame analytics needs a trial or paid (platinum or higher) license and a machine learning node.
