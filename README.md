@@ -1113,6 +1113,9 @@ client.transform.get_transform({:transform_id => "orders-by-customer"})
 client.transform.delete_transform({:transform_id => "orders-by-customer"})
 ```
 
+For cluster administration, `client.transform` also has `get_node_stats`, `upgrade_transforms` and `set_upgrade_mode`.
+`set_upgrade_mode({:enabled => true})` pauses all transform tasks on the cluster until called with `:enabled => false`.
+
 ### Encryption (experimental, destructive)
 
 Elasticsearch 9.5+ only. `client.encryption.reset` destroys the project encryption key and generates a new one.
