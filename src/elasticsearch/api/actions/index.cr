@@ -57,7 +57,7 @@ module Elasticsearch
         __index_response(arguments)
       end
 
-      private def __index_response(arguments, endpoint : String = "index") : Common::Response
+      private def __index_response(arguments) : Common::Response
         if !arguments.has_key?(:index) || !arguments[:body]?
           raise ArgumentError.new("Required argument 'index' or 'body' missing")
         end
@@ -88,7 +88,7 @@ module Elasticsearch
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = arguments[:body]
 
-        perform_request(method, path, params, body, endpoint: endpoint)
+        perform_request(method, path, params, body, endpoint: "index")
       end
     end
   end

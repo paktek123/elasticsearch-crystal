@@ -22,6 +22,12 @@ module Elasticsearch
                             "tags"  => ["y", "z"],
                           }})
         end
+
+        it "should raise a conflict when the document already exists" do
+          args = {:index => "test_index", :id => "1", :body => {"title" => "Test"}}
+          subject.create(args)
+          expect_raises(Elasticsearch::ConflictError) { subject.create(args) }
+        end
       end
     end
   end
