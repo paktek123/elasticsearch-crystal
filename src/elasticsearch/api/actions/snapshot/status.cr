@@ -21,6 +21,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/modules-snapshots.html#_snapshot_status
         #
         def status(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [
             :ignore_unavailable,
             :master_timeout,

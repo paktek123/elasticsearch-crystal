@@ -16,9 +16,11 @@ module Elasticsearch
         #
         #     client.indices.get_field_mapping index: 'foo', field: ['bar', 'bam']
         #
-        # @option arguments [List] :index A comma-separated list of index names
+        # @option arguments [List] :index A comma-separated list of index names; all indices when omitted
         # @option arguments [List] :type  A comma-separated list of document types
-        # @option arguments [List] :field A comma-separated list of fields (*Required*)
+        # @option arguments [List] :fields A comma-separated list of fields, as a String or an Array
+        #                                  (*Required*, unless `:field` is given)
+        # @option arguments [List] :field Alias of `:fields`
         # @option arguments [Boolean] :include_defaults Whether default mapping values should be returned as well
         # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into
         #                                               no concrete indices. (This includes `_all` string or when no
@@ -31,13 +33,19 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/current/indices-get-field-mapping.html
         #
         def get_field_mapping(arguments = {} of Symbol => String)
-          arguments = arguments.clone
+          arguments = arguments.dup
 
-          if !arguments.has_key?(:field) || !arguments.has_key?(:index)
-            raise ArgumentError.new("Required argument 'field' or 'index' missing")
+          field = arguments.delete(:field)
+          fields = arguments.delete(:fields)
+          names = Utils.__list_argument(field || fields)
+
+          if names.empty?
+            raise ArgumentError.new("Required argument 'fields' or 'field' missing")
           end
 
-          field = arguments.delete(:field) || arguments.delete(:fields)
+          if arguments.has_key?(:type) && !arguments.has_key?(:index)
+            raise ArgumentError.new("Required argument 'index' missing")
+          end
 
           valid_params = [
             :include_defaults,
@@ -46,17 +54,16 @@ module Elasticsearch
             :expand_wildcards,
           ]
 
-          if !arguments.has_key? :type
-            type = ""
-          end
+          # A given :type still fails, as before; see issue #13.
+          type = arguments.has_key?(:type) ? nil : ""
 
           method = "GET"
           path = Utils.__pathify(
-            Utils.__listify(arguments[:index].as(String)),
+            Utils.__listify(Utils.__list_argument(arguments[:index]?)),
             "_mapping",
             Utils.__listify(type.as(String)),
             "field",
-            Utils.__listify(field.as(Array(String)))
+            Utils.__listify(names)
           )
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

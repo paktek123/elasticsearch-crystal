@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- `indices.get_field_mapping` accepts `:fields` or `:field` as a String or an Array and works without `:index`, `indices.get_mapping` and `indices.validate_query` work without `:index`, and `cat.*`, `cluster.health`, `snapshot.get`, `snapshot.status`, `indices.exists`, `close` and `clear_cache` accept argument hashes holding `nil`, `Int64` or `Float64`, without modifying them. ([#401](https://github.com/paktek123/elasticsearch-crystal/issues/401))
 - `with_options(api_key: ...)` no longer raises `ArgumentError` when the client's credentials are in `:url`. ([#350](https://github.com/paktek123/elasticsearch-crystal/issues/350))
 - `indices.analyze` sends `:text`, `:analyzer`, `:tokenizer`, `:filters`, `:char_filters`, `:explain`, `:attributes`, `:field` and `:normalizer` in the request body; as query parameters Elasticsearch rejected them. Combining them with `:body` raises `ArgumentError`, and `:prefer_local`, which the server does not read, is no longer accepted (Elasticsearch 8.19 and 9.x). ([#422](https://github.com/paktek123/elasticsearch-crystal/issues/422))
 ### Added

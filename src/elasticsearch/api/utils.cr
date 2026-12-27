@@ -195,12 +195,15 @@ module Elasticsearch
         URI.encode_www_form(string, space_to_plus: false)
       end
 
-      def __sort_booleans(arg_hash)
-        new_hash = {} of Symbol => String | Bool | Int32 | Array(String) | Array(Int32)
+      # Copies the arguments, keeping their value types and also allowing the ones
+      # that actions assign to the copy afterwards (e.g. a listified `:h`).
+      #
+      # @api private
+      def __sort_booleans(arg_hash : Hash(Symbol, V)) forall V
+        new_hash = {} of Symbol => V | String | Bool | Int32 | Array(String) | Array(Int32)
         arg_hash.each do |k, v|
           new_hash[k] = v
         end
-        # puts "THIS IS THE NEW HASH #{new_hash}"
         new_hash
       end
 
