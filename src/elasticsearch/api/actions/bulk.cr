@@ -30,13 +30,12 @@ module Elasticsearch
       #     ]})
       #
       # @option arguments [String] :index Default index for items which don't provide one
-      # @option arguments [String] :type (Deprecated: mapping types were removed in 8.x) Default document type for items which don't provide one
+      # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [Hash] :body The operation definition and data (action-data pairs), separated by newlines (*Required*)
       # @option arguments [String] :wait_for_active_shards Sets the number of shard copies that must be active before proceeding with the bulk operation. Defaults to 1, meaning the primary shard only. Set to `all` for all shard copies, otherwise set to any non-negative value less than or equal to the total number of copies for the shard (number of replicas + 1)
       # @option arguments [String] :refresh If `true` then refresh the effected shards to make this operation visible to search, if `wait_for` then wait for a refresh to make this operation visible to search, if `false` (the default) then do nothing with refreshes. (options: true, false, wait_for)
       # @option arguments [String] :routing Specific routing value
       # @option arguments [Time] :timeout Explicit operation timeout
-      # @option arguments [String] :type (Deprecated: mapping types were removed in 8.x) Default document type for items which don't provide one
       # @option arguments [List] :_source True or false to return the _source field or not, or default list of fields to return, can be overridden on each sub-request
       # @option arguments [String] :pipeline The pipeline ID to preprocess incoming documents with
       # @option arguments [Boolean] :include_source_on_error Include the document source in parsing error messages
@@ -62,8 +61,9 @@ module Elasticsearch
       private def __bulk_response(arguments) : Common::Response
         arguments = arguments.clone
 
-        type = arguments.delete(:type) || ""
         index = arguments.delete(:index) || ""
+
+        Utils.__ignore_type(arguments)
 
         valid_params = [
           :include_source_on_error,
@@ -81,7 +81,7 @@ module Elasticsearch
         ]
 
         method = "POST"
-        path = Utils.__pathify Utils.__escape(index), Utils.__escape(type), "_bulk"
+        path = Utils.__pathify Utils.__escape(index), "_bulk"
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = arguments[:body]

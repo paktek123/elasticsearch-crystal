@@ -14,7 +14,6 @@ module Elasticsearch
           subject.indices.create({:index => "test_scroll_index"})
           (1..total).each do |i|
             subject.index({:index => "test_scroll_index",
-                           :type  => "_doc",
                            :id    => i.to_s,
                            :body  => {"title" => "Test #{i}"}})
           end

@@ -19,15 +19,15 @@ module Elasticsearch
       #                             }
       #                           }
       #
-      #     client.index index: 'my_index', type: 'my_type', id: '1', body: { text: 'Foo Bar Fox' }
+      #     client.index index: 'my_index', id: '1', body: { text: 'Foo Bar Fox' }
       #
-      #     client.termvectors index: 'my_index', type: 'my_type', id: '1'
+      #     client.termvectors index: 'my_index', id: '1'
       #     # => { ..., "term_vectors" => { "text" => { "field_statistics" => { ... }, "terms" => { "bar" => ... } } }
       #
       #
       # @example Get statistics for an arbitrary document
       #
-      #     client.termvector index: 'my_index', type: 'my_type',
+      #     client.termvector index: 'my_index',
       #                       body: {
       #                         doc: {
       #                           text: 'Foo Bar Fox'
@@ -36,7 +36,7 @@ module Elasticsearch
       #     # => { ..., "term_vectors" => { "text" => { "field_statistics" => { ... }, "terms" => { "bar" => ... } } }
       #
       # @option arguments [String] :index The name of the index (*Required*)
-      # @option arguments [String] :type The type of the document (*Required*)
+      # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [String] :id The document ID
       # @option arguments [Hash] :body The request definition
       # @option arguments [Boolean] :term_statistics Whether total term frequency and
@@ -63,6 +63,8 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'index' missing")
         end
 
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :term_statistics,
           :field_statistics,
@@ -81,9 +83,7 @@ module Elasticsearch
         endpoint = arguments.delete(:endpoint) || "_termvectors"
 
         # ES 8+ has no mapping types: GET <index>/_termvectors[/<id>]
-        path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          endpoint,
-          (arguments[:id]? || "").as(String)
+        path = Utils.__document_path(arguments[:index], endpoint.to_s, arguments[:id]?)
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         if arguments.has_key? :body

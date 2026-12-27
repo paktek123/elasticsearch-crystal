@@ -15,13 +15,12 @@ module Elasticsearch
         it "should get multiple term vectors" do
           subject.indices.create({:index => "test_index"})
           subject.create({:index => "test_index",
-                          :type  => "_doc",
                           :id    => "1",
                           :body  => {
                             "title" => "Test 1",
                             "tags"  => ["y", "z"],
                           }})
-          subject.mtermvectors({:index => "test_index", :type => "type_id", :body => {"ids" => ["1", "2", "3"]}})
+          subject.mtermvectors({:index => "test_index", :body => {"ids" => ["1", "2", "3"]}})
         end
       end
     end
