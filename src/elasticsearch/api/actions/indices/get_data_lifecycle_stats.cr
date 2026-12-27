@@ -7,6 +7,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-streams-get-lifecycle-stats.html
         #
         def get_data_lifecycle_stats(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [] of Symbol
 
           method = "GET"

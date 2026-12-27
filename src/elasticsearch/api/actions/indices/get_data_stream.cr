@@ -17,6 +17,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/data-stream-apis.html
         #
         def get_data_stream(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key? :name
             arguments[:name] = ""
           end

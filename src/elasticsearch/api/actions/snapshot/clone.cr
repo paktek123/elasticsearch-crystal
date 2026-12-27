@@ -18,6 +18,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-snapshot-clone
         #
         def clone(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           [:repository, :snapshot, :target_snapshot, :body].each do |key|
             raise ArgumentError.new("Required argument '#{key}' missing") unless arguments.has_key?(key)
           end

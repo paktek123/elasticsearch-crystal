@@ -24,6 +24,7 @@ module Elasticsearch
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-snapshot-repository-verify-integrity
         #
         def repository_verify_integrity(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:repository)
             raise ArgumentError.new("Required argument 'repository' missing")
           end

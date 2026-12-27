@@ -78,6 +78,49 @@ describe "ES|QL query builder" do
     else
       pending "INLINE STATS needs ES >= 9.2"
     end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 2)
+      it "runs a hybrid query with fork and fuse" do
+        client.indices.delete({:index => "esql_fork_test", :ignore => 404})
+        client.indices.create({:index => "esql_fork_test", :body => {
+          "mappings" => {"properties" => {"title" => {"type" => "text"}, "body" => {"type" => "text"}}},
+        }})
+        {"1" => {"crystal", "language"}, "2" => {"ruby", "crystal"}, "3" => {"go", "gopher"}}.each do |id, doc|
+          client.index({:index => "esql_fork_test", :type => "_doc", :id => id, :body => {"title" => doc[0], "body" => doc[1]}})
+        end
+        client.indices.refresh({:index => "esql_fork_test"})
+
+        esql = Elasticsearch::ESQL
+        functions = Elasticsearch::ESQL::Functions
+        query = esql.from("esql_fork_test", metadata: ["_id", "_index", "_score"])
+          .fork(
+            esql.branch.where(functions.match("title", "crystal")).sort("_score DESC").limit(10),
+            esql.branch.where(functions.match("body", "crystal")).sort("_score DESC").limit(10))
+          .fuse(:rrf, with: {rank_constant: 20}).sort("_score DESC").keep("title").limit(5)
+        # FUSE needs a paid or trial license; CI runs on a basic one.
+        begin
+          response = client.esql.query({:query => query}).as(JSON::Any)
+          response["values"].as_a.map { |row| row[0].as_s }.sort.should eq ["crystal", "ruby"]
+        rescue ex : Elasticsearch::ApiError
+          ex.message.to_s.downcase.should contain("license")
+        end
+        client.indices.delete({:index => "esql_fork_test"})
+      end
+    else
+      pending "FORK and FUSE need ES >= 9.2"
+    end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 4)
+      it "applies a SET time_zone directive" do
+        query = Elasticsearch::ESQL.row(d: "2020-02-28T23:00:00.000Z")
+          .eval(hour: %(DATE_EXTRACT("hour_of_day", d::datetime))).keep("hour")
+          .set(time_zone: "+07:00")
+        response = client.esql.query({:query => query}).as(JSON::Any)
+        response["values"][0][0].as_i.should eq 6
+      end
+    else
+      pending "SET needs ES >= 9.4"
+    end
   else
     pending "the ES|QL builder specs need ES >= 8.19"
   end

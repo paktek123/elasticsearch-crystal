@@ -4,6 +4,8 @@ module Elasticsearch
       module Actions
         # Create or update a composable index template (ES 7.8+). Replaces the deprecated put_template.
         def put_index_template(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:name) || !arguments.has_key?(:body)
             raise ArgumentError.new("Required argument 'name' or 'body' missing")
           end

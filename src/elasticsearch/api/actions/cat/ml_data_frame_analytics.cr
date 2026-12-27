@@ -17,6 +17,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cat-ml-data-frame-analytics.html
         #
         def ml_data_frame_analytics(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :format,
             :h,

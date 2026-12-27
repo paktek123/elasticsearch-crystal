@@ -147,6 +147,22 @@ module Elasticsearch
         URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
+      # For APIs where leaving `:index` out means all indices: raises ArgumentError
+      # when the key is given but is not a non-blank String or Array of Strings.
+      #
+      # @api private
+      def __check_optional_index(arguments)
+        return unless arguments.has_key?(:index)
+        value = arguments[:index]
+        names = case value
+                when String        then value.split(',')
+                when Array(String) then value.flat_map(&.split(','))
+                end
+        if names.nil? || names.empty? || names.any?(&.strip.empty?)
+          raise ArgumentError.new("Argument 'index' must not be nil or blank")
+        end
+      end
+
       # Create a "list" of values from arguments, ignoring nil values and encoding special characters.
       #
       # @example Create a list from array
@@ -379,6 +395,7 @@ module Elasticsearch
       end
 
       private def __extract_params(arguments, params = [] of Symbol, exclude = [] of Symbol) # : Hash(Symbol, String | Bool)
+        arguments = arguments.dup
         # result = {} of Symbol | Char => Char | String | Bool | Array(String)
 
         action_params = params - exclude

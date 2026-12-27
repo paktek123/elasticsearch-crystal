@@ -418,6 +418,45 @@ describe "Elasticsearch transport retries" do
     end
   end
 
+  it "has no delay between retries unless both backoff settings are above 0" do
+    [{} of Symbol => Int32, {:retry_backoff_base => 1}, {:retry_backoff_cap => 1},
+     {:retry_backoff_base => 1, :retry_backoff_cap => 0}].each do |settings|
+      client_for([down_url], settings).config.retry_delay(1).should be_nil
+    end
+  end
+
+  it "picks a random delay up to min(cap, base * 2 ** (n - 1))" do
+    config = Elasticsearch::Test::Client.new({:retry_backoff_base => "0.5", :retry_backoff_cap => 3}).config
+    random = Random.new(1)
+    {1 => 0.5, 2 => 1.0, 3 => 2.0, 4 => 3.0, 5000 => 3.0}.each do |retry, limit|
+      delays = Array.new(200) { config.retry_delay(retry, random).not_nil!.total_seconds }
+      delays.min.should be >= 0
+      delays.max.should be <= limit
+      delays.max.should be > limit * 0.9
+    end
+  end
+
+  it "retries after a delay, in both forms" do
+    hits = [] of String
+    with_node("a", hits, status: 503) do |url|
+      client = Elasticsearch::Test::Client.new({:hosts => [url], :max_retries => 1, :retry_backoff_base => 0.001, :retry_backoff_cap => 0.001})
+      expect_raises(Elasticsearch::ApiError) { client.perform_request("GET", "a") }
+      expect_raises(Elasticsearch::ApiError) { client.perform_request("GET", "b") { } }
+    end
+    hits.size.should eq(4)
+  end
+
+  it "rejects invalid backoff settings" do
+    [:retry_backoff_base, :retry_backoff_cap].each do |key|
+      [-1, "soon", "Infinity", false].each do |value|
+        expect_raises(ArgumentError, key.to_s) { Elasticsearch::Test::Client.new({key => value}) }
+      end
+    end
+    expect_raises(ArgumentError, "retry_backoff_cap") do
+      Elasticsearch::Test::Client.new({:retry_backoff_base => 2, :retry_backoff_cap => 1})
+    end
+  end
+
   it "rejects invalid settings" do
     url = "http://localhost:9200"
     [-1, "many", true].each do |value|

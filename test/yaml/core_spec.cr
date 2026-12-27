@@ -9,7 +9,23 @@ ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delet
            "mtermvectors", "delete_by_query", "update_by_query", "reindex",
            "cat",
            "cluster",
-           "nodes"]
+           "nodes",
+           "async_search",
+           "eql",
+           "esql",
+           "field_caps",
+           "msearch.yml",
+           "msearch_template.yml",
+           "point_in_time",
+           "rank_eval.yml",
+           "script",
+           "scroll",
+           "search_mvt",
+           "search_shards.yml",
+           "search_template",
+           "sql",
+           "terms_enum",
+           "validate_query"]
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
 SKIP = {} of String => String

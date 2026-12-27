@@ -10,7 +10,9 @@ module Elasticsearch::YamlRunner
     # Argument names the tests may use. A method rejects the ones it does not support.
     ARGUMENTS = [:index, :id, :body, :q, :refresh, :ignore, :requests_per_second, :scroll, :task_id,
                  :term_statistics, :wait_for_completion, :format, :expand_wildcards, :full_id, :h,
-                 :name, :target, :node_id, :node_ids, :max_archive_version, :type, :transform_id]
+                 :name, :target, :node_id, :node_ids, :max_archive_version, :type, :transform_id,
+                 :keep_on_completion, :wait_for_completion_timeout, :fields, :field, :x, :y,
+                 :zoom, :routing, :keep_alive]
 
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
@@ -24,7 +26,7 @@ module Elasticsearch::YamlRunner
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
       "ping"           => Handler.new { |client, args| JSON::Any.new(client.ping(arguments(args))) },
       "search"         => Handler.new { |client, args| response(client.search(arguments(args))) },
-    }.merge(DOCUMENTS).merge(CLUSTER)
+    }.merge(DOCUMENTS).merge(CLUSTER).merge(SEARCH)
 
     # The YAML arguments as client arguments. Raises on a name not in `ARGUMENTS`,
     # so that nothing a test asks for is silently dropped.
@@ -55,3 +57,4 @@ end
 
 require "./dispatch/documents"
 require "./dispatch/cluster"
+require "./dispatch/search"
