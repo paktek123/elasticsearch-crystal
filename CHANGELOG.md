@@ -6,27 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-27
+
+**Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
+
 ### Added
-- A path in `:url`, as in `https://proxy.example.com:443/es`, is now put before every request path instead of being dropped, for clusters behind a reverse proxy. A query or fragment in `:url`, an unencoded `@` or `/` in the password of a URL with a path, or a path together with sniffing or `:cloud_id`, raises `ArgumentError`, as does a request path with a `.` or `..` segment when a path is set (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#458](https://github.com/paktek123/elasticsearch-crystal/issues/458))
-- `:max_idle_time` setting (seconds, default 50, `0` disables): a pooled connection idle for longer is reopened before the request is sent, so that a POST after a quiet period does not fail on a connection the server or load balancer has closed (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#459](https://github.com/paktek123/elasticsearch-crystal/issues/459))
-- `with_options` accepts `bearer_token`, and `user` with `password`; like `api_key` they replace every client-level credential (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#439](https://github.com/paktek123/elasticsearch-crystal/issues/439))
-- Vector store helper: `VectorStore#delete(filter:)` deletes the documents that match a metadata filter (Elasticsearch 8.19 and 9.x). ([#445](https://github.com/paktek123/elasticsearch-crystal/issues/445))
+- `:max_idle_time` setting (seconds, default 50, `0` disables): a pooled connection idle for longer is reopened before the request is sent, so that a POST after a quiet period does not fail on a connection the server or load balancer has closed (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#459](https://github.com/paktek123/elasticsearch-crystal/issues/459)) ([#461](https://github.com/paktek123/elasticsearch-crystal/pull/461))
+- `with_options` accepts `bearer_token`, and `user` with `password`; like `api_key` they replace every client-level credential (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#439](https://github.com/paktek123/elasticsearch-crystal/issues/439)) ([#456](https://github.com/paktek123/elasticsearch-crystal/pull/456))
+- Vector store helper: `VectorStore#delete(filter:)` deletes the documents that match a metadata filter (Elasticsearch 8.19 and 9.x). ([#445](https://github.com/paktek123/elasticsearch-crystal/issues/445)) ([#446](https://github.com/paktek123/elasticsearch-crystal/pull/446))
+- `with_options` accepts `ignore`, `max_retries`, `retry_on_status`, `retry_on_timeout`, `retry_backoff_base` and `retry_backoff_cap` (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#438](https://github.com/paktek123/elasticsearch-crystal/issues/438)) ([#442](https://github.com/paktek123/elasticsearch-crystal/pull/442))
+- `RequestEvent#host`, `#port` and `#retries` tell `:instrumentation` hooks the node of the last attempt and how often the request was retried (Elasticsearch 7.x, 8.x and 9.x). ([#440](https://github.com/paktek123/elasticsearch-crystal/issues/440)) ([#441](https://github.com/paktek123/elasticsearch-crystal/pull/441))
+
+### Changed
+- **Breaking:** A path in `:url`, as in `https://proxy.example.com:443/es`, is now put before every request path instead of being dropped, for clusters behind a reverse proxy. A query or fragment in `:url`, an unencoded `@` or `/` in the password of a URL with a path, or a path together with sniffing or `:cloud_id`, raises `ArgumentError`, as does a request path with a `.` or `..` segment when a path is set (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#458](https://github.com/paktek123/elasticsearch-crystal/issues/458)) ([#460](https://github.com/paktek123/elasticsearch-crystal/pull/460))
+- **Breaking:** `indices.get_mapping`, `indices.validate_query` and `indices.get_field_mapping` raise `ArgumentError` for a blank `:index`. ([#433](https://github.com/paktek123/elasticsearch-crystal/pull/433))
+- **Breaking:** In those `indices` APIs, an `:index` that is given but nil or blank raises `ArgumentError`. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361)) ([#366](https://github.com/paktek123/elasticsearch-crystal/pull/366))
+- The YAML test runner covers the search, query-language, cat, cluster, nodes, enrich, ILM, ingest, logstash, query rules, synonyms and tasks tests. ([#434](https://github.com/paktek123/elasticsearch-crystal/pull/434)) ([#435](https://github.com/paktek123/elasticsearch-crystal/pull/435)) ([#436](https://github.com/paktek123/elasticsearch-crystal/pull/436))
+
 ### Fixed
-- A String `:body` is sent unchanged instead of being JSON-encoded a second time, which Elasticsearch rejected (Elasticsearch 8.19 and 9.x). ([#449](https://github.com/paktek123/elasticsearch-crystal/issues/449))
-- `indices.get_field_mapping` accepts `:fields` or `:field` as a String or an Array and works without `:index`, `indices.get_mapping` and `indices.validate_query` work without `:index`, and `cat.*`, `cluster.health`, `snapshot.get`, `snapshot.status`, `indices.exists`, `close` and `clear_cache` accept argument hashes holding `nil`, `Int64` or `Float64`, without modifying them. ([#401](https://github.com/paktek123/elasticsearch-crystal/issues/401))
-- `indices.get_mapping`, `indices.validate_query` and `indices.get_field_mapping` raise `ArgumentError` for a blank `:index`.
-- `msearch` and `msearch_template` compile with argument hashes whose values are not all Arrays or Strings, and raise `ArgumentError` for a `:body` that is neither. ([#379](https://github.com/paktek123/elasticsearch-crystal/issues/379))
-- `indices.get_settings`, `put_settings`, `stats`, `segments`, `recovery`, `shard_stores`, `refresh`, `flush`, `forcemerge`, `get_alias` and `exists_alias` no longer raise `KeyError` when `:index` is omitted, nor `get_template` when `:name` is; they then apply to all indices (or return all templates). Note that `put_settings` and `forcemerge` then act on the whole cluster. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))
-- In those `indices` APIs, an `:index` that is given but nil or blank raises `ArgumentError`. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361))
-- APIs no longer modify the caller's arguments hash, so it can be reused. ([#375](https://github.com/paktek123/elasticsearch-crystal/issues/375))
+- A String `:body` is sent unchanged instead of being JSON-encoded a second time, which Elasticsearch rejected (Elasticsearch 8.19 and 9.x). ([#449](https://github.com/paktek123/elasticsearch-crystal/issues/449)) ([#454](https://github.com/paktek123/elasticsearch-crystal/pull/454))
+- `indices.get_field_mapping` accepts `:fields` or `:field` as a String or an Array and works without `:index`, `indices.get_mapping` and `indices.validate_query` work without `:index`, and `cat.*`, `cluster.health`, `snapshot.get`, `snapshot.status`, `indices.exists`, `close` and `clear_cache` accept argument hashes holding `nil`, `Int64` or `Float64`, without modifying them. ([#401](https://github.com/paktek123/elasticsearch-crystal/issues/401)) ([#433](https://github.com/paktek123/elasticsearch-crystal/pull/433))
+- `msearch` and `msearch_template` compile with argument hashes whose values are not all Arrays or Strings, and raise `ArgumentError` for a `:body` that is neither. ([#379](https://github.com/paktek123/elasticsearch-crystal/issues/379)) ([#436](https://github.com/paktek123/elasticsearch-crystal/pull/436))
+- `indices.get_settings`, `put_settings`, `stats`, `segments`, `recovery`, `shard_stores`, `refresh`, `flush`, `forcemerge`, `get_alias` and `exists_alias` no longer raise `KeyError` when `:index` is omitted, nor `get_template` when `:name` is; they then apply to all indices (or return all templates). Note that `put_settings` and `forcemerge` then act on the whole cluster. ([#361](https://github.com/paktek123/elasticsearch-crystal/issues/361)) ([#366](https://github.com/paktek123/elasticsearch-crystal/pull/366))
+- APIs no longer modify the caller's arguments hash, so it can be reused. ([#375](https://github.com/paktek123/elasticsearch-crystal/issues/375)) ([#366](https://github.com/paktek123/elasticsearch-crystal/pull/366))
 
 ## [0.16.2] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
 
 ### Added
-- `with_options` accepts `ignore`, `max_retries`, `retry_on_status`, `retry_on_timeout`, `retry_backoff_base` and `retry_backoff_cap` (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#438](https://github.com/paktek123/elasticsearch-crystal/issues/438))
-- `RequestEvent#host`, `#port` and `#retries` tell `:instrumentation` hooks the node of the last attempt and how often the request was retried (Elasticsearch 7.x, 8.x and 9.x). ([#440](https://github.com/paktek123/elasticsearch-crystal/issues/440))
 - `:retry_backoff_base` and `:retry_backoff_cap` settings: an optional random, exponentially growing delay between retries, off by default (Elasticsearch 7.x, 8.x and 9.x). ([#349](https://github.com/paktek123/elasticsearch-crystal/issues/349))
 - `Elasticsearch::Helpers::ESQL.to_records_as` and `esql.query_records_as` map ES|QL rows to `JSON::Serializable` types (Elasticsearch 8.11+ and 9.x). ([#392](https://github.com/paktek123/elasticsearch-crystal/issues/392)) ([#398](https://github.com/paktek123/elasticsearch-crystal/pull/398))
 - Vector store helper: `SparseVectorStrategy` (ELSER, Elasticsearch 8.15+) and the `ElasticsearchEmbeddings` embedding service, both using a model deployed in the cluster (needs a machine learning license), and a `VectorStrategy#before_index_creation` hook. (#325) ([#410](https://github.com/paktek123/elasticsearch-crystal/pull/410))
@@ -343,7 +351,8 @@ First release since 0.14 (2019).
   - `types`: `stats`
   - `lowercase_expanded_terms`: `validate_query`
 
-[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.2...v0.17.0
 [0.16.2]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.0...v0.16.0
