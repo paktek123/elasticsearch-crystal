@@ -1,4 +1,5 @@
 require "http/client"
+require "./limited_body"
 
 module Elasticsearch
   module Transport
@@ -20,6 +21,9 @@ module Elasticsearch
       getter? unsent = false
       # When the pool got this connection back, on `NodePool.monotonic`.
       property idle_since : Time::Span?
+      # Bytes a response body may have when it is read in full, nil for no limit. Not
+      # applied to the block form of `exec`, where the caller reads the body.
+      property max_response_size : Int32?
       @opened = false
       @closed = false
       @once = false
@@ -61,15 +65,25 @@ module Elasticsearch
         super
       end
 
-      {% unless LIMIT_RESEND %}
-        # 1.7 to 1.20 resend after swallowing the error, so keep it to raise from `io`.
-        private def exec_internal_single(request, implicit_compression = false)
-          super
-        rescue ex : IO::Error
-          @failure = ex
-          raise ex
+      # Used by the non-block `exec`. Reads the body here, instead of in the stdlib, to
+      # apply `max_response_size`. The options differ between Crystal versions.
+      private def exec_internal_single(request, **options)
+        exec_internal_single(request, **options) do |response|
+          return unless response
+          if limit = @max_response_size
+            return LimitedBody.consume(response, limit)
+          end
+          response.consume_body_io
+          return response
         end
-      {% end %}
+        nil
+      rescue ex : IO::Error
+        {% unless LIMIT_RESEND %}
+          # 1.7 to 1.20 resend after swallowing the error, so keep it to raise from `io`.
+          @failure = ex
+        {% end %}
+        raise ex
+      end
 
       # Opens the socket when there is none, before `HTTP::Client` would. Does nothing
       # here, so the stdlib connects to the target; `ProxiedClient` overrides it.

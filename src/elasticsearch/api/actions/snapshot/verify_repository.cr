@@ -11,6 +11,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/modules-snapshots.html
         #
         def verify_repository(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :repository)
           arguments = arguments.dup
           if !arguments.has_key?(:repository)
             raise ArgumentError.new("Required argument 'repository' missing")

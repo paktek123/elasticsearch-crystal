@@ -15,6 +15,7 @@ module Elasticsearch
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/tasks-cancel.html
         #
         def cancel(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :task_id)
           valid_params = [
             :actions,
             :nodes,

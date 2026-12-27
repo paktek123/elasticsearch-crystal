@@ -30,6 +30,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-put-mapping/
         #
         def put_mapping(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :index)
           arguments = arguments.dup
 
           if !arguments.has_key?(:body)

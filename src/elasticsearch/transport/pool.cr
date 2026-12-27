@@ -20,6 +20,8 @@ module Elasticsearch
       getter proxy : Proxy?
       # Seconds a connection may stay idle and still be reused, 0 for no limit.
       getter max_idle_time : Float64
+      # Bytes a response body may have when it is read in full, nil for no limit.
+      getter max_response_size : Int32?
 
       # A checked out connection. `fresh` is true when it has not served a request yet.
       record Lease, client : Connection, fresh : Bool
@@ -40,7 +42,8 @@ module Elasticsearch
       def initialize(@host : String, @port : Int32, @size : Int32 = 10,
                      @connect_timeout : Float64? = nil, @request_timeout : Float64? = nil,
                      @tls : OpenSSL::SSL::Context::Client? = nil,
-                     @proxy : Proxy? = nil, @max_idle_time : Float64 = 0.0)
+                     @proxy : Proxy? = nil, @max_idle_time : Float64 = 0.0,
+                     @max_response_size : Int32? = nil)
         raise ArgumentError.new("pool_size must be at least 1") if @size < 1
         @idle = Channel(Connection?).new(@size)
         @created = 0
@@ -118,6 +121,7 @@ module Elasticsearch
                  else
                    Connection.new(@host, @port, tls: @tls)
                  end
+        client.max_response_size = @max_response_size
         @connect_timeout.try { |t| client.connect_timeout = t.seconds }
         request_timeout.try do |t|
           client.read_timeout = t.seconds

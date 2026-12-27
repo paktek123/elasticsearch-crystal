@@ -20,6 +20,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-templates/
         #
         def put_template(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :name)
           arguments = arguments.dup
 
           if !arguments.has_key?(:name) || !arguments.has_key?(:body)

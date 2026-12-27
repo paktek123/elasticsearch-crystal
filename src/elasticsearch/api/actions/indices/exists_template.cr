@@ -14,6 +14,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/indices-templates.html
         #
         def exists_template(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :name)
           arguments = arguments.dup
 
           if !arguments.has_key?(:name)

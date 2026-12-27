@@ -25,6 +25,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/indices-get-index.html
         #
         def get(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :index)
           arguments = arguments.dup
 
           if !arguments.has_key?(:index)

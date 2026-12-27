@@ -24,6 +24,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/modules-snapshots.html#_snapshot
         #
         def create(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :repository, :snapshot)
           arguments = arguments.dup
           if !arguments.has_key?(:repository) || !arguments.has_key?(:snapshot)
             raise ArgumentError.new("Required argument 'repository' or 'snapshot' missing")

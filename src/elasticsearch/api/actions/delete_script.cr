@@ -10,6 +10,7 @@ module Elasticsearch
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/modules-scripting.html
       #
       def delete_script(arguments = {} of Symbol => String)
+        Utils.__check_path_arguments(arguments, :id)
         if !arguments.has_key?(:id)
           raise ArgumentError.new("Required argument 'id' missing")
         end

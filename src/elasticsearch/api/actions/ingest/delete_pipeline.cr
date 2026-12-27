@@ -11,6 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/plugins/master/ingest.html
         #
         def delete_pipeline(arguments = {} of Symbol => String)
+          Utils.__check_path_arguments(arguments, :id)
           if !arguments.has_key?(:id)
             raise ArgumentError.new("Required argument 'id' missing")
           end
