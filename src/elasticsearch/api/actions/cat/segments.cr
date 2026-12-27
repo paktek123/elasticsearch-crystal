@@ -27,6 +27,7 @@ module Elasticsearch
         #
         def segments(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             :bytes,
             :h,

@@ -9,10 +9,13 @@ module Elasticsearch::YamlRunner
 
     # Argument names the tests may use. A method rejects the ones it does not support.
     ARGUMENTS = [:index, :id, :body, :q, :refresh, :ignore, :requests_per_second, :scroll, :task_id,
-                 :term_statistics, :wait_for_completion, :keep_on_completion,
-                 :wait_for_completion_timeout, :name, :fields, :field, :x, :y, :zoom, :routing,
-                 :keep_alive, :format,
-                 :alias, :block, :target, :target_index, :status, :include_defaults, :flat_settings, :master_timeout, :wait_for_active_shards, :max_num_segments, :run_expensive_tasks, :fielddata, :request, :human, :wait_for_status, :expand_wildcards, :rest_total_hits_as_int]
+                 :term_statistics, :wait_for_completion, :format, :expand_wildcards, :full_id, :h,
+                 :name, :target, :node_id, :node_ids, :max_archive_version, :type, :transform_id,
+                 :keep_on_completion, :wait_for_completion_timeout, :fields, :field, :x, :y, :zoom,
+                 :routing, :keep_alive, :policy, :rule_id, :ruleset_id, :set_id, :actions, :alias,
+                 :block, :target_index, :status, :include_defaults, :flat_settings, :master_timeout,
+                 :wait_for_active_shards, :max_num_segments, :run_expensive_tasks, :fielddata,
+                 :request, :human, :wait_for_status, :rest_total_hits_as_int]
 
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
@@ -26,7 +29,7 @@ module Elasticsearch::YamlRunner
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
       "ping"           => Handler.new { |client, args| JSON::Any.new(client.ping(arguments(args))) },
       "search"         => Handler.new { |client, args| response(client.search(arguments(args))) },
-    }.merge(DOCUMENTS).merge(SEARCH).merge(INDICES)
+    }.merge(DOCUMENTS).merge(CLUSTER).merge(MANAGEMENT).merge(SEARCH).merge(INDICES)
 
     # The YAML arguments as client arguments. Raises on a name not in `ARGUMENTS`,
     # so that nothing a test asks for is silently dropped.
@@ -56,5 +59,7 @@ module Elasticsearch::YamlRunner
 end
 
 require "./dispatch/documents"
+require "./dispatch/cluster"
+require "./dispatch/management"
 require "./dispatch/search"
 require "./dispatch/indices"
