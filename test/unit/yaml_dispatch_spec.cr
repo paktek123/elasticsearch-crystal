@@ -77,6 +77,28 @@ describe Elasticsearch::YamlRunner::Dispatch do
     request.params.should eq({"ignore" => "404"})
   end
 
+  it "calls the management APIs" do
+    {
+      {"enrich.execute_policy", %({"name": "p"}), "PUT", "_enrich/policy/p/_execute"},
+      {"ilm.get_lifecycle", %({"policy": "p"}), "GET", "_ilm/policy/p"},
+      {"indices.create_data_stream", %({"name": "d"}), "PUT", "_data_stream/d"},
+      {"indices.reload_search_analyzers", %({"index": "i"}), "POST", "i/_reload_search_analyzers"},
+      {"ingest.put_pipeline", %({"id": "p", "body": {}}), "PUT", "_ingest/pipeline/p"},
+      {"logstash.get_pipeline", %({"id": "p"}), "GET", "_logstash/pipeline/p"},
+      {"query_rules.get_rule", %({"ruleset_id": "s", "rule_id": "r"}), "GET", "_query_rules/s/_rule/r"},
+      {"synonyms.get_synonym_rule", %({"set_id": "s", "rule_id": "r"}), "GET", "_synonyms/s/r"},
+      {"tasks.cancel", %({"actions": "a"}), "POST", "_tasks/_cancel"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "does not encode a JSON string body twice" do
+    request = call("ilm.put_lifecycle", {"policy" => "p", "body" => %({"policy": {}})}.to_json)
+    request.body.should eq %({"policy":{}})
+  end
+
   it "rejects an argument it does not know" do
     expect_raises(Elasticsearch::YamlRunner::Failure, %(unsupported argument "nope")) do
       call("search", %({"nope": 1}))
