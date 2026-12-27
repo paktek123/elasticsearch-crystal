@@ -186,6 +186,12 @@ module Elasticsearch
             child_settings.delete(:bearer_token)
             child_settings.delete(:user)
             child_settings.delete(:password)
+            # Credentials in :url would be read again when the child is built.
+            if url = child_settings[:url]?
+              uri = URI.parse(url.to_s)
+              uri.user = uri.password = nil
+              child_settings[:url] = uri.to_s
+            end
             child_settings[:api_key] = api_key
           end
 
