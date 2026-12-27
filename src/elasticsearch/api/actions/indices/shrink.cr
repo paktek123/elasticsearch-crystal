@@ -14,6 +14,8 @@ module Elasticsearch
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/indices-shrink-index.html
         #
         def shrink(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:index) || !arguments.has_key?(:target)
             raise ArgumentError.new("Required argument 'index' or 'target' missing")
           end

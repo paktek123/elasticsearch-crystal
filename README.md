@@ -14,7 +14,7 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 dependencies:
   elasticsearch-crystal:
     github: paktek123/elasticsearch-crystal
-    version: ~> 0.16.1
+    version: ~> 0.16.2
 ```
 
 ## Compatibility
@@ -813,6 +813,14 @@ dense = Elasticsearch::Helpers::VectorStore.new(client, index: "dense_docs",
 A custom strategy can override `before_index_creation(client, text_field, vector_field)` to set up what its index needs.
 
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
+
+`delete(filter:)` deletes every document that matches a query clause, or all clauses of an array, and returns how many were deleted, for example all chunks of one source:
+
+```crystal
+store.delete(filter: {"term" => {"metadata.source.keyword" => "a.pdf"}})
+```
+
+A nil or empty filter raises `ArgumentError`. It runs `delete_by_query`, and raises if Elasticsearch reports failures or a timeout; other matching documents may already be deleted by then. Pass `refresh: false` to skip the index refresh.
 
 Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping; see below to map fields yourself). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
 
@@ -1871,7 +1879,7 @@ data sources and `reload_secure_settings` are redacted, and a body that is not v
 `[N bytes]`. Bodies of successful streamed responses are not logged.
 
 For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same
-`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`),
+`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`),
 so an OpenTelemetry span can be opened in one and closed in the other:
 
 ```crystal
@@ -1909,6 +1917,11 @@ end
 `endpoint_name` is the API name from the Elasticsearch specification. One event covers a request
 including its connection retry, and for the block form of `perform_request` it includes the time
 spent in the block.
+
+In `after_request`, `host` and `port` name the node of the last attempt (both nil in
+`before_request`), e.g. for the OpenTelemetry attributes `server.address` and `server.port`.
+`retries` is the number of retries counted in `:max_retries`, 0 when the first attempt is final.
+Resending on a new socket after a broken pooled connection is not counted.
 
 ## Custom headers and X-Opaque-Id
 

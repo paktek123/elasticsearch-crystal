@@ -510,6 +510,31 @@ module Elasticsearch
         result.success_count
       end
 
+      # Deletes the documents that match `filter`, a query clause or an array of clauses
+      # as in `search`, and returns how many were deleted.
+      #
+      # A nil or empty filter raises `ArgumentError`, so this never deletes everything.
+      # Raises `Elasticsearch::Error` when Elasticsearch reports failures or a timeout;
+      # other matching documents may already be deleted by then.
+      def delete(*, filter, refresh : Bool = true) : Int32
+        clauses = filter_clauses(filter)
+        if clauses.empty? || clauses.any?(&.as_h.empty?)
+          raise ArgumentError.new("Argument 'filter' must not be empty")
+        end
+        body = {"query" => {"bool" => {"filter" => clauses}}}
+        arguments = {:index => @index, :body => body}
+        response = refresh ? @client.delete_by_query(arguments.merge({:refresh => true})) : @client.delete_by_query(arguments)
+        result = response.as(JSON::Any)
+        failures = result["failures"].as_a
+        timed_out = result["timed_out"].as_bool
+        if timed_out || !failures.empty?
+          reason = failures.empty? ? "it timed out" : "#{failures.size} failures, the first: #{failures.first.to_json}"
+          raise Elasticsearch::Error.new("Delete by query on '#{@index}' was incomplete after deleting " \
+                                         "#{result["deleted"]} documents: #{reason}")
+        end
+        result["deleted"].as_i
+      end
+
       private def check_ids(ids : Array(String)) : Nil
         raise ArgumentError.new("Argument 'ids' must not contain empty ids") if ids.any?(&.empty?)
       end

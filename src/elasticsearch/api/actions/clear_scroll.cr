@@ -27,6 +27,7 @@ module Elasticsearch
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/clear-scroll-api.html
       #
       def clear_scroll(arguments = {} of Symbol => String)
+        arguments = arguments.dup
         if !arguments.has_key?(:scroll_id) && !arguments.has_key?(:body)
           raise ArgumentError.new("Required argument 'scroll_id' or 'body' missing")
         end

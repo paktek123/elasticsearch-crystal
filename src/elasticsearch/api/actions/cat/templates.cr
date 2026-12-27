@@ -18,6 +18,7 @@ module Elasticsearch
         # @see http://www.elastic.co/guide/en/elasticsearch/reference/master/cat-templates.html
         #
         def templates(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :format,
             :local,

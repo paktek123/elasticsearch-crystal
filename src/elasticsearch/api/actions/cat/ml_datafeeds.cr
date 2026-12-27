@@ -17,6 +17,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cat-ml-datafeeds.html
         #
         def ml_datafeeds(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :format,
             :h,

@@ -21,6 +21,7 @@ module Elasticsearch
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/point-in-time-api.html
       #
       def open_point_in_time(arguments = {} of Symbol => String)
+        arguments = arguments.dup
         if !arguments.has_key?(:index)
           raise ArgumentError.new("Required argument 'index' missing")
         end

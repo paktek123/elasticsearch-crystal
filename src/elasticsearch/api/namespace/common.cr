@@ -433,7 +433,7 @@ module Elasticsearch
           target, request_headers, wire_body, request_timeout, ignore, send_body = prepare_request(method, path, params, body, headers, opaque_id, ndjson)
 
           instrument(endpoint || endpoint_name(caller_path), method.to_s, target, send_body) do |event|
-            response = exchange_with_retries(method.to_s, target, request_headers, wire_body, request_timeout, ignore, delivery_for(method.to_s, retry))
+            response = exchange_with_retries(event, method.to_s, target, request_headers, wire_body, request_timeout, ignore, delivery_for(method.to_s, retry))
             event.status = response.status_code
             trace_body("response", event.path, response.body)
 
@@ -473,7 +473,7 @@ module Elasticsearch
               from_block = false
               retrying = false
               begin
-                result = exchange_stream(method.to_s, target, request_headers, wire_body, request_timeout, delivery) do |response|
+                result = exchange_stream(event, method.to_s, target, request_headers, wire_body, request_timeout, delivery) do |response|
                   if retries < config.max_retries && retry_status?(response.status_code, ignore, delivery)
                     retrying = true
                     skip_body(response)
@@ -507,7 +507,7 @@ module Elasticsearch
                   raise transport_error(e)
                 end
               end
-              retries += 1
+              event.retries = retries += 1
               # the failed attempt's connection has been released by now
               back_off(retries)
             end
@@ -770,16 +770,16 @@ module Elasticsearch
 
         # `exchange`, repeated on the next node while the failure is one to retry and
         # `:max_retries` is not used up.
-        private def exchange_with_retries(method : String, target : String, headers, body, request_timeout : Float64?, ignore : Array(Int32), delivery) : HTTP::Client::Response
+        private def exchange_with_retries(event : Elasticsearch::RequestEvent, method : String, target : String, headers, body, request_timeout : Float64?, ignore : Array(Int32), delivery) : HTTP::Client::Response
           retries = 0
           loop do
             begin
-              response = exchange(method, target, headers, body, request_timeout, delivery)
+              response = exchange(event, method, target, headers, body, request_timeout, delivery)
               return response unless retries < config.max_retries && retry_status?(response.status_code, ignore, delivery)
             rescue ex : IO::Error | OpenSSL::SSL::Error
               raise ex unless retries < config.max_retries && retry_error?(ex, delivery)
             end
-            retries += 1
+            event.retries = retries += 1
             back_off(retries)
           end
         end
@@ -813,11 +813,19 @@ module Elasticsearch
         rescue Elasticsearch::ConnectionError
         end
 
+        # The node for the next attempt, recorded on `event`.
+        private def next_node_for(event : Elasticsearch::RequestEvent, nodes : Elasticsearch::Transport::NodePool) : Elasticsearch::Transport::NodePool::Node
+          node = nodes.next_node
+          event.host = node.pool.host
+          event.port = node.pool.port
+          node
+        end
+
         # Runs one request on the next node, which is marked dead when it fails with
         # a connection error or a timeout, and live when it answers.
-        private def exchange(method : String, target : String, headers, body, request_timeout : Float64?, delivery) : HTTP::Client::Response
+        private def exchange(event : Elasticsearch::RequestEvent, method : String, target : String, headers, body, request_timeout : Float64?, delivery) : HTTP::Client::Response
           nodes = node_pool
-          node = nodes.next_node
+          node = next_node_for(event, nodes)
           response = begin
             exchange_on(node.pool, method, target, headers, body, request_timeout, delivery)
           rescue ex : IO::Error | OpenSSL::SSL::Error
@@ -881,9 +889,9 @@ module Elasticsearch
 
         # Streaming counterpart of `exchange`. The node is judged on whether it answered
         # and whether reading the body failed, never on errors of the caller's block.
-        private def exchange_stream(method : String, target : String, headers, body, request_timeout : Float64?, delivery, &)
+        private def exchange_stream(event : Elasticsearch::RequestEvent, method : String, target : String, headers, body, request_timeout : Float64?, delivery, &)
           nodes = node_pool
-          node = nodes.next_node
+          node = next_node_for(event, nodes)
           answered = false
           stream = nil.as(Elasticsearch::Transport::StreamBody?)
           begin
