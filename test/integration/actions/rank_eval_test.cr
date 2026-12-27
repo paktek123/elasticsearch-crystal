@@ -9,7 +9,7 @@ describe "Action: rank_eval" do
   end
 
   it "scores the ranking of a query" do
-    client.index({:index => index, :type => "_doc", :id => "1", :refresh => true, :body => {"title" => "foo"}})
+    client.index({:index => index, :id => "1", :refresh => true, :body => {"title" => "foo"}})
 
     response = client.rank_eval({:index => index, :body => {
       "requests" => [{

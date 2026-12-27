@@ -30,10 +30,14 @@ require "elasticsearch-crystal/elasticsearch/api"
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 
 # create an index
-client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
+client.indices.create({:index => "test_index", :body => {"mappings" => {"properties" => {"title" => {"type" => "text"}}}}})
 client.cat.indices
 
-# documents: without :id the server generates one; :type is not needed (default "_doc")
+# documents: without :id the server generates one.
+# Elasticsearch 8 and 9 have no mapping types: a :type argument is ignored, and a
+# warning is logged to the "elasticsearch" Log source.
+# The document APIs raise ArgumentError for a nil, blank, "." or ".." :index or :id
+# (index and create treat a nil :id as no id).
 client.index({:index => "test_index", :body => {"title" => "foo"}})
 client.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
 client.get({:index => "test_index", :id => "1"})

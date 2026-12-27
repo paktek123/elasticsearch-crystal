@@ -147,6 +147,24 @@ module Elasticsearch
         URI.encode_www_form(string.to_s, space_to_plus: false)
       end
 
+      # Path of a document API: `<index>/<endpoint>[/<id>]`, each segment escaped.
+      # A nil `id` is left out. Raises ArgumentError for a nil, blank, `.` or `..`
+      # index, and for a blank, `.` or `..` id.
+      #
+      # @api private
+      def __document_path(index, endpoint : String, id = nil) : String
+        path = "#{__path_segment(index, "index")}/#{endpoint}"
+        id.nil? ? path : "#{path}/#{__path_segment(id, "id")}"
+      end
+
+      # Mapping types were removed in Elasticsearch 8: warns that a given `:type` is ignored.
+      #
+      # @api private
+      def __ignore_type(arguments) : Nil
+        return unless arguments.has_key?(:type)
+        Elasticsearch::Log.warn { "The :type argument is ignored: Elasticsearch 8 and 9 have no mapping types" }
+      end
+
       # For APIs where leaving `:index` out means all indices: raises ArgumentError
       # when the key is given but is not a non-blank String or Array of Strings.
       #

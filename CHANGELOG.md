@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** mapping types are removed (Elasticsearch 8.19 and 9.x). A `:type` argument is ignored and a deprecation warning is logged through `Elasticsearch::Log`; `index`, `get`, `exists`, `delete`, `count`, `delete_by_query`, `update_by_query`, `bulk`, `indices.validate_query`, `indices.put_mapping`, `indices.get_mapping`, `indices.get_field_mapping` and `indices.get_settings` no longer put it in the URL path. ([#13](https://github.com/paktek123/elasticsearch-crystal/issues/13), [#164](https://github.com/paktek123/elasticsearch-crystal/issues/164), [#165](https://github.com/paktek123/elasticsearch-crystal/issues/165), [#166](https://github.com/paktek123/elasticsearch-crystal/issues/166))
+- **Breaking:** argument validation: `index`, `create`, `get`, `exists`, `exists_source`, `delete`, `update`, `explain`, `get_source` and `termvectors` raise `ArgumentError` before sending a request when `:index` or `:id` is nil, blank, `.` or `..`. A missing or nil `:id` still means no id for `index`, `create` and `termvectors`. ([#164](https://github.com/paktek123/elasticsearch-crystal/issues/164))
+
 ### Added
 - A path in `:url`, as in `https://proxy.example.com:443/es`, is now put before every request path instead of being dropped, for clusters behind a reverse proxy. A query or fragment in `:url`, an unencoded `@` or `/` in the password of a URL with a path, or a path together with sniffing or `:cloud_id`, raises `ArgumentError`, as does a request path with a `.` or `..` segment when a path is set (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#458](https://github.com/paktek123/elasticsearch-crystal/issues/458))
 - `:max_idle_time` setting (seconds, default 50, `0` disables): a pooled connection idle for longer is reopened before the request is sent, so that a POST after a quiet period does not fail on a connection the server or load balancer has closed (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#459](https://github.com/paktek123/elasticsearch-crystal/issues/459))

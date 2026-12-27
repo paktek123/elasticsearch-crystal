@@ -17,7 +17,7 @@ describe "Transform" do
     }
 
     begin
-      client.index({:index => source, :type => "_doc", :id => "1", :body => {"customer" => "a", "price" => 2}, :refresh => true})
+      client.index({:index => source, :id => "1", :body => {"customer" => "a", "price" => 2}, :refresh => true})
 
       preview = client.transform.preview_transform({:body => definition}).as(JSON::Any)
       preview["preview"][0]["customer"].as_s.should eq "a"
@@ -47,8 +47,8 @@ describe "Transform" do
     }
 
     begin
-      client.index({:index => source, :type => "_doc", :id => "1", :body => {"customer" => "a", "price" => 2}})
-      client.index({:index => source, :type => "_doc", :id => "2", :body => {"customer" => "a", "price" => 3}, :refresh => true})
+      client.index({:index => source, :id => "1", :body => {"customer" => "a", "price" => 2}})
+      client.index({:index => source, :id => "2", :body => {"customer" => "a", "price" => 3}, :refresh => true})
 
       client.transform.put_transform({:transform_id => id, :body => definition})
       client.transform.start_transform({:transform_id => id}).as(JSON::Any)["acknowledged"].as_bool.should be_true

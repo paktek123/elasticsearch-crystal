@@ -10,7 +10,7 @@ module Elasticsearch
 
         before_each do
           subject.indices.create({:index => "test", :body => {"settings" => {"number_of_replicas" => 0}}})
-          subject.index({:index => "test", :type => "_doc", :id => "1", :body => {"title" => "hello"}, :refresh => true})
+          subject.index({:index => "test", :id => "1", :body => {"title" => "hello"}, :refresh => true})
         end
 
         after_each do

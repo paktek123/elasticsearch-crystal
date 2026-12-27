@@ -31,6 +31,8 @@ module Elasticsearch
         arguments = arguments.clone
         index = arguments.delete(:index) || ""
 
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :search_type,
           :max_concurrent_searches,

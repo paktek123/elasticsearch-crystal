@@ -17,7 +17,7 @@ module Elasticsearch
         #     client.indices.get_field_mapping index: 'foo', field: ['bar', 'bam']
         #
         # @option arguments [List] :index A comma-separated list of index names; all indices when omitted
-        # @option arguments [List] :type  A comma-separated list of document types
+        # @option arguments [List] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
         # @option arguments [List] :fields A comma-separated list of fields, as a String or an Array
         #                                  (*Required*, unless `:field` is given)
         # @option arguments [List] :field Alias of `:fields`
@@ -44,9 +44,7 @@ module Elasticsearch
             raise ArgumentError.new("Required argument 'fields' or 'field' missing")
           end
 
-          if arguments.has_key?(:type) && !arguments.has_key?(:index)
-            raise ArgumentError.new("Required argument 'index' missing")
-          end
+          Utils.__ignore_type(arguments)
 
           valid_params = [
             :include_defaults,
@@ -55,14 +53,10 @@ module Elasticsearch
             :expand_wildcards,
           ]
 
-          # A given :type still fails, as before; see issue #13.
-          type = arguments.has_key?(:type) ? nil : ""
-
           method = "GET"
           path = Utils.__pathify(
             Utils.__listify(Utils.__list_argument(arguments[:index]?)),
             "_mapping",
-            Utils.__listify(type.as(String)),
             "field",
             Utils.__listify(names)
           )
