@@ -349,6 +349,20 @@ client.ml.close_job({:job_id => "requests"})
 
 Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`.
 
+### Data frame analytics
+
+Data frame analytics needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+job = {"source" => {"index" => "requests"}, "dest" => {"index" => "requests-outliers"},
+       "analysis" => {"outlier_detection" => {} of String => String}}
+client.ml.explain_data_frame_analytics({:body => job})
+client.ml.put_data_frame_analytics({:id => "outliers", :body => job})
+client.ml.start_data_frame_analytics({:id => "outliers"})
+```
+
+Also: `ml.preview_data_frame_analytics`, `stop_data_frame_analytics` and `evaluate_data_frame`.
+
 ### ML calendars, filters and maintenance
 
 These need a trial or paid (platinum or higher) license.
