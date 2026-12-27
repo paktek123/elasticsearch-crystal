@@ -14,6 +14,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/indices-resolve-index-api.html
         #
         def resolve_index(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'name' missing")
           end

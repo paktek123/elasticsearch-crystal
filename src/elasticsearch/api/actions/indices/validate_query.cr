@@ -66,6 +66,8 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/validate/
         #
         def validate_query(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           valid_params = [
             :rewrite,
             :explain,

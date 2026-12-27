@@ -16,6 +16,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/indices-split-index.html
         #
         def split(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:index) || !arguments.has_key?(:target)
             raise ArgumentError.new("Required argument 'index' or 'target' missing")
           end

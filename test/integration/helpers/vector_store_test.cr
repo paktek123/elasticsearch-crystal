@@ -39,6 +39,9 @@ private def exercise(store : Elasticsearch::Helpers::VectorStore)
 
   store.delete(["a/1", "missing"]).should eq 1
   ids_of(store.search("fox", k: 3)).includes?("a/1").should be_false
+
+  store.delete(filter: {"term" => {"metadata.kind.keyword" => "vehicle"}}).should eq 1
+  ids_of(store.search("fox car tree", k: 3)).should eq ["c?3"]
 end
 
 describe "Elasticsearch::Helpers::VectorStore" do

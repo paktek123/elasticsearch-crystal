@@ -4,6 +4,8 @@ module Elasticsearch
       module Actions
         # Return true if the composable index template exists.
         def exists_index_template(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'name' missing")
           end

@@ -54,9 +54,14 @@ module Elasticsearch
         # @option arguments [Boolean] :include_auto_calibration Include auto-calibration information (9.6+ only)
         # @option arguments [Boolean] :include_unloaded_segments Include segments that are not loaded into memory
         #
+        # Without `:index`, returns statistics for all indices.
+        #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/current/indices-stats.html
         #
         def stats(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
+          arguments = arguments.dup
+
           valid_params = [
             :fields,
             :completion_fields,
@@ -79,7 +84,7 @@ module Elasticsearch
 
           method = "GET"
 
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_stats", metric
+          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_stats", metric
 
           params = Utils.__validate_and_extract_params arguments, valid_params
 
