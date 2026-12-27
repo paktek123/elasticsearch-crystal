@@ -677,7 +677,10 @@ module Elasticsearch
                       end
           has_body = !send_body.nil?
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
-          target = "/#{Client.build_url(path, query_params)}"
+          url = Client.build_url(path, query_params)
+          prefix = config.path_prefix
+          # A leading slash in `path` must not double the one after the prefix
+          target = prefix.empty? ? "/#{url}" : "#{prefix}/#{url.lstrip('/')}"
 
           apply_authorization(request_headers)
 

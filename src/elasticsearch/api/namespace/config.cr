@@ -52,7 +52,9 @@ module Elasticsearch
       #
       # Supported settings:
       #
-      # * `:url`      - full URL, e.g. `https://user:pass@host:9200`
+      # * `:url`      - full URL, e.g. `https://user:pass@host:9200`. A path, as in
+      #   `https://host/es`, is put before every request path; a query or fragment
+      #   is rejected, and a path cannot be combined with sniffing
       # * `:scheme`   - `"http"` (default) or `"https"`
       # * `:host`     - defaults to `"localhost"`
       # * `:port`     - defaults to `9200`
@@ -123,6 +125,8 @@ module Elasticsearch
         getter scheme : String
         getter host : String
         getter port : Int32
+        # Path of `:url` without its trailing slash, e.g. `"/es"`; empty when there is none.
+        getter path_prefix : String
         # `{host, port}` of every node; `host` and `port` are those of the first.
         getter nodes : Array({String, Int32})
         getter dead_node_backoff_factor : Float64
@@ -176,6 +180,7 @@ module Elasticsearch
           url_password = nil
           hosts_scheme = nil
           hosts = nil
+          path_prefix = ""
 
           if settings.has_key?(:hosts)
             hosts_scheme, hosts = parse_hosts(settings)
@@ -186,6 +191,7 @@ module Elasticsearch
             url_scheme = uri.scheme
             url_host = uri.hostname
             url_port = uri.port
+            path_prefix = path_prefix_from(uri)
             # URI.parse already form-decodes user/password (turning "+" into a
             # space), so read the raw userinfo and percent-decode it (RFC 3986).
             if info = uri.userinfo
@@ -228,6 +234,7 @@ module Elasticsearch
                      [{effective[:host].to_s, port_from(effective[:port]?) || 9200}]
                    end
           @host, @port = @nodes.first
+          @path_prefix = path_prefix
           @dead_node_backoff_factor = backoff_from(effective, :dead_node_backoff_factor, 1.0)
           @max_dead_node_backoff = backoff_from(effective, :max_dead_node_backoff, 30.0)
           @max_retries = max_retries_from(effective[:max_retries]?)
@@ -250,6 +257,9 @@ module Elasticsearch
           @serverless = serverless_from(effective[:server_mode]?)
           if (@sniff_on_start || @sniff_on_node_failure || @sniff_interval) && (@serverless || effective.has_key?(:cloud_id))
             raise ArgumentError.new("Sniffing cannot be used with `:cloud_id` or `:server_mode => :serverless`")
+          end
+          if !@path_prefix.empty? && (@sniff_on_start || @sniff_on_node_failure || @sniff_interval)
+            raise ArgumentError.new("Sniffing cannot be used with a path in `:url`, as published node addresses carry none")
           end
           @proxy = effective[:proxy]?.try { |value| Elasticsearch::Transport::Proxy.parse(value) }
           @ca_fingerprint = fingerprint_from(effective[:ca_fingerprint]?)
@@ -447,6 +457,21 @@ module Elasticsearch
             raise ArgumentError.new("Invalid :ca_fingerprint (expected 64 hex digits, colons optional)")
           end
           hex.hexbytes
+        end
+
+        # The normalized path of `:url`. Messages never quote the URL, which may
+        # contain credentials.
+        private def path_prefix_from(uri : URI) : String
+          if uri.query || uri.fragment
+            raise ArgumentError.new(":url must not have a query or fragment")
+          end
+          # Without a host (`"localhost"`), what parses as a path is not one
+          return "" if uri.host.to_s.empty?
+          path = uri.path.strip('/')
+          if path.each_char.any? { |char| char.whitespace? || char.control? }
+            raise ArgumentError.new(":url path must be percent-encoded")
+          end
+          path.empty? ? "" : "/#{path}"
         end
 
         # The scheme and `{host, port}` pairs of `:hosts`. Messages name an entry by
