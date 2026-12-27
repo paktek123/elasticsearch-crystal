@@ -18,22 +18,23 @@ module TypedResponsesSpec
     include JSON::Serializable
   end
 
-  # Raises the exception named by the first word, with the whole value as its message.
+  # Accepts "ok" only. Raises the exception named by the first word otherwise, with
+  # the whole value as its message.
   module RaisingConverter
     def self.from_json(pull : JSON::PullParser) : String
       value = pull.read_string
-      case value
-      when .starts_with?("key")      then raise KeyError.new(value)
-      when .starts_with?("argument") then raise Exception.new(value, cause: Exception.new(value))
-      else                                raise JSON::ParseException.new(value, 1, 1)
-      end
+      return value if value == "ok"
+      raise KeyError.new(value) if value.starts_with?("key")
+      raise Exception.new(value, cause: Exception.new(value)) if value.starts_with?("nested")
+      raise JSON::ParseException.new(value, 1, 1)
     end
   end
 
-  record Converted, code : String do
+  struct Converted
     include JSON::Serializable
+
     @[JSON::Field(converter: TypedResponsesSpec::RaisingConverter)]
-    @code : String
+    getter code : String
   end
 
   # All values below are fake. Shapes follow ES 8.19 / 9.x responses.
@@ -180,7 +181,9 @@ describe Elasticsearch::Types do
     error.inspect_with_backtrace.should_not contain("sample")
     error.cause.should be_nil
 
-    ["key sample", "argument sample", "sample", "Expected date but was sample", "Couldn't parse sample from the field"].each do |value|
+    get.call(%({"code":"ok"})).get_as(TypedResponsesSpec::Converted, {:index => "b", :id => "1"}).source.not_nil!.code.should eq "ok"
+
+    ["key sample", "nested sample", "sample", "Expected date but was sample", "Couldn't parse sample from the field"].each do |value|
       error = expect_raises(JSON::ParseException, /declared type/) do
         get.call({"code" => value}.to_json).get_as(TypedResponsesSpec::Converted, {:index => "b", :id => "1"})
       end
