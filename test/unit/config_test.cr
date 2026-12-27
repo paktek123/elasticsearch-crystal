@@ -61,6 +61,13 @@ describe "Elasticsearch::API::Common::Config" do
     config.authorization_header.should eq "Basic #{Base64.strict_encode("x:y")}"
   end
 
+  it "requires a host without @, in :host and in :url" do
+    [Settings{:url => "https://user:fa@ke@es.local:9200"}, Settings{:host => "user:fake@es.local"}].each do |settings|
+      error = expect_raises(ArgumentError, /percent-encode/) { Config.new(settings) }
+      error.message.to_s.should_not contain("ke@")
+    end
+  end
+
   it "defaults the port to 9200 for a url without one" do
     Config.new(Settings{:url => "https://es.local"}).port.should eq 9200
   end

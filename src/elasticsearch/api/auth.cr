@@ -136,18 +136,22 @@ module Elasticsearch
                           "{" + value.keys.map { |name| "#{name.to_s.inspect} => \"[REDACTED]\"" }.join(", ") + "}"
                         elsif (key == :client_cert || key == :client_key) && pem_text?(value.to_s)
                           "[REDACTED]"
-                        elsif key == :proxy
-                          # Up to the last "@": an unencoded password may contain "@" or "/".
-                          value.to_s.sub(/\A([a-z][a-z0-9+.-]*:\/\/)?[\s\S]*@/i, "\\1[REDACTED]@")
+                        elsif key == :url || key == :proxy
+                          redact_userinfo(value.to_s)
+                        elsif key == :hosts
+                          value.is_a?(Array) ? value.map { |url| redact_userinfo(url.to_s) }.to_s : redact_userinfo(value.to_s)
                         elsif value.is_a?(Elasticsearch::Instrumentation)
                           value.class.name
-                        elsif key == :url || key == :hosts
-                          value.to_s.gsub(/\/\/[^\/@]*@/, "//[REDACTED]@")
                         else
                           value.to_s
                         end
         end
         result
+      end
+
+      # The URL without its userinfo, which is all between the scheme and the last "@".
+      private def self.redact_userinfo(url : String) : String
+        url.sub(/\A([a-z][a-z0-9+.-]*:\/\/)?[\s\S]*@/i, "\\1[REDACTED]@")
       end
 
       # True when a setting that expects a file path holds PEM text instead.
@@ -176,33 +180,33 @@ module Elasticsearch
       def self.parse_cloud_id(cloud_id : String) : {String, Int32}
         values = cloud_id.split(':')
         if values.size != 2 || values[1].empty?
-          raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, expected \"name:base64_data\"")
+          raise ArgumentError.new("Invalid :cloud_id, expected \"name:base64_data\"")
         end
 
         decoded = begin
           String.new(Base64.decode(values[1]))
         rescue Base64::Error
-          raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, data is not valid base64")
+          raise ArgumentError.new("Invalid :cloud_id, data is not valid base64")
         end
 
         parts = decoded.split('$')
         if parts.size < 2 || parts[0].empty? || parts[1].empty?
-          raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, expected host$es_uuid in the decoded data")
+          raise ArgumentError.new("Invalid :cloud_id, expected host$es_uuid in the decoded data")
         end
 
         host, _, host_port = parts[0].partition(':')
         uuid, _, uuid_port = parts[1].partition(':')
 
         unless host.matches?(/\A[A-Za-z0-9.-]+\z/) && uuid.matches?(/\A[A-Za-z0-9_-]+\z/)
-          raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, host or es_uuid contains invalid characters")
+          raise ArgumentError.new("Invalid :cloud_id, host or es_uuid contains invalid characters")
         end
 
         port = host_port.empty? ? uuid_port : host_port
         port_number = DEFAULT_CLOUD_PORT
         unless port.empty?
-          port_number = port.to_i? || raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, port #{port.inspect} is not a number")
+          port_number = port.to_i? || raise ArgumentError.new("Invalid :cloud_id, port is not a number")
           unless (1..65535).includes?(port_number)
-            raise ArgumentError.new("Invalid :cloud_id #{cloud_id.inspect}, port #{port_number} is out of range")
+            raise ArgumentError.new("Invalid :cloud_id, port #{port_number} is out of range")
           end
         end
 
