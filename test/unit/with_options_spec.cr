@@ -15,7 +15,7 @@ module WithOptionsSpec
     end
   end
 
-  def self.with_server(delay : Time::Span = 0.seconds, &)
+  def self.with_server(delay : Time::Span = 0.seconds, host : String = "127.0.0.1", &)
     seen = Seen.new
     server = HTTP::Server.new do |context|
       seen.headers << context.request.headers.dup
@@ -23,7 +23,7 @@ module WithOptionsSpec
       context.response.content_type = "application/json"
       context.response.print "{}" unless context.request.method == "HEAD"
     end
-    address = server.bind_tcp "127.0.0.1", 0
+    address = server.bind_tcp host, 0
     spawn { server.listen }
     Fiber.yield
     begin
@@ -169,6 +169,37 @@ describe "Client#with_options" do
     it "refuses api_key together with an Authorization header in the same call" do
       client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => 1, :scheme => "https"})
       expect_raises(ArgumentError, /not both/) { client.with_options(api_key: "abc123", headers: {"Authorization" => "Basic zzz"}) }
+    end
+
+    {"127.0.0.1" => "127.0.0.1", "::1" => "[::1]"}.each do |bind, url_host|
+      it "replaces credentials in :url on #{url_host}, leaving the parent's" do
+        WithOptionsSpec.with_server(host: bind) do |port, seen|
+          client = Elasticsearch::API::Client.new({:url => "http://user:pass@#{url_host}:#{port}", :allow_insecure_auth => true})
+          child = client.with_options(api_key: "abc123")
+          child.cat.health
+          child.indices.exists({:index => "x"})
+          seen.headers.map { |h| h["Authorization"] }.should eq ["ApiKey abc123", "ApiKey abc123"]
+
+          basic = "Basic #{Base64.strict_encode("user:pass")}"
+          client.cat.health
+          seen.headers.last["Authorization"].should eq basic
+          client.with_options(opaque_id: "req-1").cat.health
+          seen.headers.last["Authorization"].should eq basic
+        end
+      end
+    end
+
+    it "keeps the scheme, host and default port of a :url without a port" do
+      client = Elasticsearch::API::Client.new({:url => "https://user:pass@es.example"})
+      child = client.with_options(api_key: "abc123")
+      child.@config.base_url.should eq "https://es.example:9200"
+      child.@config.user.should be_nil
+    end
+
+    it "still refuses a client built with both userinfo in :url and :api_key" do
+      expect_raises(ArgumentError, /cannot be combined/) do
+        Elasticsearch::API::Client.new({:url => "https://user:pass@localhost:9200", :api_key => "abc123"})
+      end
     end
 
     it "never appears in inspect or to_s output" do
