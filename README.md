@@ -1677,6 +1677,26 @@ result = Elasticsearch::Helpers::ESQL.to_records(response, columnar: true)
 csv = client.esql.query({:format => "csv", :delimiter => ";", :body => {"query" => "FROM idx | LIMIT 10"}}).as(String)
 ```
 
+To get your own types instead of hashes, pass a `JSON::Serializable` type:
+
+```crystal
+struct Host
+  include JSON::Serializable
+
+  @[JSON::Field(key: "host.name")] # dotted column names are plain keys
+  getter name : String
+  getter requests : Int64?
+end
+
+# Run the query and map each row (a "columnar" => true body is handled)
+hosts = client.esql.query_records_as(Host, {:body => {"query" => "FROM logs | STATS requests = COUNT(*) BY host.name"}})
+
+# Or map a response you already have (add columnar: true for a columnar one)
+hosts = Elasticsearch::Helpers::ESQL.to_records_as(Host, response)
+```
+
+A nilable property accepts a null or missing column, and extra columns are ignored. A multi-valued field comes back as an array. A row that does not fit the type raises `Elasticsearch::Helpers::ESQL::RowError` (an `ArgumentError`) with the zero-based row index and the cause. The notes below on partial, columnar and async results apply to these methods too.
+
 URL parameters: `format`, `delimiter`, `drop_null_columns`, `allow_partial_results`. Body fields: `query`, `params`, `filter`, `columnar`, `locale`, `include_ccs_metadata`. The `arrow` format is not supported, and `to_records` needs a JSON response (it raises `ArgumentError` for csv/tsv/txt). With `drop_null_columns`, records hold only the columns listed in `columns`. `client.esql.to_hashes` returns just the rows of a non-`columnar` response.
 
 Things to watch for with `to_records` and `query_records`:
