@@ -26,7 +26,7 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | fleet | 3 | 0 | 0 | 0 | 1 |
 | graph | 1 | 0 | 0 | 0 | 0 |
 | ilm | 11 | 0 | 0 | 0 | 0 |
-| indices | 71 | 0 | 0 | 0 | 12 |
+| indices | 71 | 0 | 0 | 0 | 11 |
 | inference | 43 | 1 | 1 | 1 | 1 |
 | ingest | 12 | 0 | 0 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
@@ -137,7 +137,6 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| analyze |  | `analyzer`, `attributes`, `char_filters`, `explain`, `field`, `filter`, `filters`, `format`, `prefer_local`, `text`, `token_filters`, `tokenizer` |  |  |
 | exists_alias |  | `local` |  |  |
 | get |  |  |  | `feature` |
 | get_alias |  | `local` |  |  |
