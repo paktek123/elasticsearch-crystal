@@ -27,6 +27,8 @@ ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delet
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
 SKIP = {
+  "indices/20_data_lifecycle.yml" => "expects a cluster without built-in data streams (9.6), #450",
+  "indices/stats.yml"             => "expects an index left by other tests, #450",
   "indices/get_field_mapping.yml" => "indices.get_field_mapping fails on these arguments, #401",
   "indices/recovery.yml"          => "needs an Array :index, #448",
   "indices/resolve_cluster.yml"   => "needs Array query parameters, #447",

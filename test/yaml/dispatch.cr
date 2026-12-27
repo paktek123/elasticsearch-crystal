@@ -12,7 +12,7 @@ module Elasticsearch::YamlRunner
                  :term_statistics, :wait_for_completion, :keep_on_completion,
                  :wait_for_completion_timeout, :name, :fields, :field, :x, :y, :zoom, :routing,
                  :keep_alive, :format,
-                 :alias, :block, :target, :target_index, :status, :include_defaults, :flat_settings, :master_timeout, :wait_for_active_shards, :max_num_segments, :run_expensive_tasks, :fielddata, :request, :human, :wait_for_status, :expand_wildcards]
+                 :alias, :block, :target, :target_index, :status, :include_defaults, :flat_settings, :master_timeout, :wait_for_active_shards, :max_num_segments, :run_expensive_tasks, :fielddata, :request, :human, :wait_for_status, :expand_wildcards, :rest_total_hits_as_int]
 
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
