@@ -161,7 +161,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 | put_mapping |  |  |  | `type` |
 | resolve_cluster | `ignore_throttled` |  |  |  |
 | segments |  | `verbose` |  |  |
-| stats |  | `allow_no_indices`, `ignore_unavailable` | `metric` |  |
+| stats |  | `allow_no_indices`, `ignore_unavailable` |  |  |
 | validate_query |  |  |  | `type` |
 
 ## inference

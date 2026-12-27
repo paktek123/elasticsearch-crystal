@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `indices.stats` accepts `:metric` (a String, comma-separated String or Array) and sends it in the path; it raised `ArgumentError` before (Elasticsearch 8.19 and 9.x). ([#423](https://github.com/paktek123/elasticsearch-crystal/issues/423))
 - `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
 
 ## [0.16.0] - 2026-12-27
