@@ -18,7 +18,8 @@ module Elasticsearch
         # @note If you want to explicitly set the shard allocation to a certain node, you might
         #       want to look at the `allocation.*` cluster settings.
         #
-        # @option arguments [Hash] :body The definition of `commands` to perform (`move`, `cancel`, `allocate`)
+        # @option arguments [Hash] :body The definition of `commands` to perform (`move`, `cancel`, `allocate`);
+        #                                  optional, no body is sent without it
         # @option arguments [Boolean] :dry_run Simulate the operation only and return the resulting state
         # @option arguments [Boolean] :explain Return an explanation for why the commands can or cannot be executed
         # @option arguments [Boolean] :metric Limit the information returned to the specified metrics.
@@ -37,7 +38,7 @@ module Elasticsearch
           path = "_cluster/reroute"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
-          body = arguments[:body] || ""
+          body = arguments[:body]?
 
           perform_request(method, path, params, body).body
         end
