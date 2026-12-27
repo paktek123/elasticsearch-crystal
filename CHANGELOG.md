@@ -6,23 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Fixed
-- `with_options(api_key: ...)` no longer raises `ArgumentError` when the client's credentials are in `:url`. ([#350](https://github.com/paktek123/elasticsearch-crystal/issues/350))
-- `indices.analyze` sends `:text`, `:analyzer`, `:tokenizer`, `:filters`, `:char_filters`, `:explain`, `:attributes`, `:field` and `:normalizer` in the request body; as query parameters Elasticsearch rejected them. Combining them with `:body` raises `ArgumentError`, and `:prefer_local`, which the server does not read, is no longer accepted (Elasticsearch 8.19 and 9.x). ([#422](https://github.com/paktek123/elasticsearch-crystal/issues/422))
-- `indices.stats` accepts `:metric` (a String, comma-separated String or Array) and sends it in the path; it raised `ArgumentError` before (Elasticsearch 8.19 and 9.x). ([#423](https://github.com/paktek123/elasticsearch-crystal/issues/423))
+## [0.16.2] - 2026-12-27
+
+**Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
 
 ### Added
 - `:retry_backoff_base` and `:retry_backoff_cap` settings: an optional random, exponentially growing delay between retries, off by default (Elasticsearch 7.x, 8.x and 9.x). ([#349](https://github.com/paktek123/elasticsearch-crystal/issues/349))
-- `Elasticsearch::Helpers::ESQL.to_records_as` and `esql.query_records_as` map ES|QL rows to `JSON::Serializable` types (Elasticsearch 8.11+ and 9.x). ([#392](https://github.com/paktek123/elasticsearch-crystal/issues/392))
-- Vector store helper: `SparseVectorStrategy` (ELSER, Elasticsearch 8.15+) and the `ElasticsearchEmbeddings` embedding service, both using a model deployed in the cluster (needs a machine learning license), and a `VectorStrategy#before_index_creation` hook. (#325)
-- `Elasticsearch::Helpers::ESQL.async_query` runs an async ES|QL query to completion: it polls until the query finishes, with an optional overall `timeout`, and deletes the stored query (Elasticsearch 8.13+). ([#391](https://github.com/paktek123/elasticsearch-crystal/issues/391))
-- Typed responses for `inference.text_embedding_as`, `sparse_embedding_as`, `rerank_as` and `completion_as`. ([#396](https://github.com/paktek123/elasticsearch-crystal/issues/396))
-- ES|QL builder: `ESQL.branch` and `Query#fork`, `fuse`, `rerank`, `completion` and `mmr` for hybrid search and AI commands (Elasticsearch 9.x only; minimum versions are in the README). (#323)
-- ES|QL builder: `Query#set` for `SET` query settings (Elasticsearch 9.3+ preview, 9.4+ GA). (#389)
-- `Elasticsearch::Helpers::VectorStore` accepts `metadata_mappings` and `index_settings` (Elasticsearch 8.19 and 9.x). ([#393](https://github.com/paktek123/elasticsearch-crystal/issues/393))
-- `VectorStore#add_texts` accepts `vectors` and `search` accepts `query_vector`. The constructor no longer requires an `embedding_service`: a call that needs one raises `ArgumentError`. ([#394](https://github.com/paktek123/elasticsearch-crystal/issues/394))
-- `VectorStore#max_marginal_relevance_search` and `Helpers.maximal_marginal_relevance` (Elasticsearch 8.19 and 9.x). ([#395](https://github.com/paktek123/elasticsearch-crystal/issues/395))
-- `:token_provider` setting: an `Elasticsearch::TokenProvider` asked for a bearer token on each request, for short-lived OAuth or JWT tokens (Elasticsearch 8.19+ and 9.x). (#326)
+- `Elasticsearch::Helpers::ESQL.to_records_as` and `esql.query_records_as` map ES|QL rows to `JSON::Serializable` types (Elasticsearch 8.11+ and 9.x). ([#392](https://github.com/paktek123/elasticsearch-crystal/issues/392)) ([#398](https://github.com/paktek123/elasticsearch-crystal/pull/398))
+- Vector store helper: `SparseVectorStrategy` (ELSER, Elasticsearch 8.15+) and the `ElasticsearchEmbeddings` embedding service, both using a model deployed in the cluster (needs a machine learning license), and a `VectorStrategy#before_index_creation` hook. (#325) ([#410](https://github.com/paktek123/elasticsearch-crystal/pull/410))
+- `Elasticsearch::Helpers::ESQL.async_query` runs an async ES|QL query to completion: it polls until the query finishes, with an optional overall `timeout`, and deletes the stored query (Elasticsearch 8.13+). ([#391](https://github.com/paktek123/elasticsearch-crystal/issues/391)) ([#409](https://github.com/paktek123/elasticsearch-crystal/pull/409))
+- Typed responses for `inference.text_embedding_as`, `sparse_embedding_as`, `rerank_as` and `completion_as`. ([#396](https://github.com/paktek123/elasticsearch-crystal/issues/396)) ([#408](https://github.com/paktek123/elasticsearch-crystal/pull/408))
+- ES|QL builder: `ESQL.branch` and `Query#fork`, `fuse`, `rerank`, `completion` and `mmr` for hybrid search and AI commands (Elasticsearch 9.x only; minimum versions are in the README). (#323) ([#416](https://github.com/paktek123/elasticsearch-crystal/pull/416))
+- ES|QL builder: `Query#set` for `SET` query settings (Elasticsearch 9.3+ preview, 9.4+ GA). (#389) ([#416](https://github.com/paktek123/elasticsearch-crystal/pull/416))
+- `Elasticsearch::Helpers::VectorStore` accepts `metadata_mappings` and `index_settings` (Elasticsearch 8.19 and 9.x). ([#393](https://github.com/paktek123/elasticsearch-crystal/issues/393)) ([#417](https://github.com/paktek123/elasticsearch-crystal/pull/417))
+- `VectorStore#add_texts` accepts `vectors` and `search` accepts `query_vector`. The constructor no longer requires an `embedding_service`: a call that needs one raises `ArgumentError`. ([#394](https://github.com/paktek123/elasticsearch-crystal/issues/394)) ([#417](https://github.com/paktek123/elasticsearch-crystal/pull/417))
+- `VectorStore#max_marginal_relevance_search` and `Helpers.maximal_marginal_relevance` (Elasticsearch 8.19 and 9.x). ([#395](https://github.com/paktek123/elasticsearch-crystal/issues/395)) ([#417](https://github.com/paktek123/elasticsearch-crystal/pull/417))
+- `:token_provider` setting: an `Elasticsearch::TokenProvider` asked for a bearer token on each request, for short-lived OAuth or JWT tokens (Elasticsearch 8.19+ and 9.x). (#326) ([#370](https://github.com/paktek123/elasticsearch-crystal/pull/370))
+
+### Changed
+- ML integration specs cover the calls CI did not run before. ([#431](https://github.com/paktek123/elasticsearch-crystal/pull/431))
+- CI runs the machine learning integration specs against a trial-license cluster. ([#421](https://github.com/paktek123/elasticsearch-crystal/pull/421))
+- The API coverage report no longer lists feature-flagged parameters or path arguments the client already handles. ([#427](https://github.com/paktek123/elasticsearch-crystal/pull/427))
+
+### Fixed
+- `with_options(api_key: ...)` no longer raises `ArgumentError` when the client's credentials are in `:url`. ([#350](https://github.com/paktek123/elasticsearch-crystal/issues/350)) ([#412](https://github.com/paktek123/elasticsearch-crystal/pull/412))
+- `indices.analyze` sends `:text`, `:analyzer`, `:tokenizer`, `:filters`, `:char_filters`, `:explain`, `:attributes`, `:field` and `:normalizer` in the request body; as query parameters Elasticsearch rejected them. Combining them with `:body` raises `ArgumentError`, and `:prefer_local`, which the server does not read, is no longer accepted (Elasticsearch 8.19 and 9.x). ([#422](https://github.com/paktek123/elasticsearch-crystal/issues/422)) ([#425](https://github.com/paktek123/elasticsearch-crystal/pull/425))
+- `indices.stats` accepts `:metric` (a String, comma-separated String or Array) and sends it in the path; it raised `ArgumentError` before (Elasticsearch 8.19 and 9.x). ([#423](https://github.com/paktek123/elasticsearch-crystal/issues/423)) ([#426](https://github.com/paktek123/elasticsearch-crystal/pull/426))
+- `ml.get_model_snapshots` and `ml.get_model_snapshot_upgrade_stats` accept an Array of snapshot IDs, sent as a comma-separated list (Elasticsearch 8.19 and 9.x). ([#419](https://github.com/paktek123/elasticsearch-crystal/issues/419)) ([#420](https://github.com/paktek123/elasticsearch-crystal/pull/420))
 
 ## [0.16.1] - 2026-12-27
 
@@ -39,7 +49,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- `ml.get_model_snapshots` and `ml.get_model_snapshot_upgrade_stats` accept an Array of snapshot IDs, sent as a comma-separated list (Elasticsearch 8.19 and 9.x). ([#419](https://github.com/paktek123/elasticsearch-crystal/issues/419))
 - `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
 
 ## [0.16.0] - 2026-12-27
@@ -318,7 +327,8 @@ First release since 0.14 (2019).
   - `types`: `stats`
   - `lowercase_expanded_terms`: `validate_query`
 
-[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.1...HEAD
+[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.2...HEAD
+[0.16.2]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.14...v0.15.0
