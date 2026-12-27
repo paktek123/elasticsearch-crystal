@@ -7,13 +7,12 @@ module Elasticsearch
       #
       # @example Get a document
       #
-      #     client.get index: 'myindex', type: 'mytype', id: '1'
+      #     client.get({:index => "myindex", :id => "1"})
       #
       # @option arguments [String] :id The document ID (*Required*)
       # @option arguments [Number,List] :ignore The list of HTTP errors to ignore; only `404` supported at the moment
       # @option arguments [String] :index The name of the index (*Required*)
-      # @option arguments [String] :type The type of the document; use `_all` to fetch the first document
-      #                                  matching the ID across all types) (*Required*)
+      # @option arguments [String] :type The type of the document (optional, default `_doc`)
       # @option arguments [String] :preference Specify the node or shard the operation should be performed on
       #                                        (default: random)
       # @option arguments [Boolean] :realtime Specify whether to perform the operation in realtime or search mode
@@ -41,10 +40,10 @@ module Elasticsearch
       end
 
       private def __get_response(arguments) : Common::Response
-        if !arguments.has_key?(:id) || !arguments.has_key?(:index) || !arguments.has_key?(:id)
-          raise ArgumentError.new("Required argument 'id' or 'index' or 'id' missing")
+        if !arguments.has_key?(:id) || !arguments.has_key?(:index)
+          raise ArgumentError.new("Required argument 'id' or 'index' missing")
         end
-        arguments[:type] ||= "_all"
+        type = (arguments[:type]? || "_doc").as(String)
 
         valid_params = [
           :force_synthetic_source,
@@ -63,7 +62,7 @@ module Elasticsearch
 
         method = "GET"
         path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          Utils.__escape(arguments[:type].as(String)),
+          Utils.__escape(type),
           Utils.__escape(arguments[:id].as(String))
 
         params = Utils.__validate_and_extract_params arguments, valid_params
