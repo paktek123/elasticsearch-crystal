@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Anomaly detection job operations: `ml.open_job`, `close_job`, `reset_job`, `flush_job` (deprecated in 9.x), `post_data` (deprecated), `forecast`, `delete_forecast` and `estimate_model_memory` (Elasticsearch 8.19 and 9.x). (#235)
+- Typed responses for `search_template_as`, `msearch_template_as`, `reindex_as` and `async_search.submit_as`, `get_as` and `status_as`. `Types::ByQueryResponse` gains `created`. ([#380](https://github.com/paktek123/elasticsearch-crystal/issues/380))
 - Typed responses for `msearch_as`, `scroll_as`, `field_caps_as` and `esql.query_as`. `Types::SearchResponse` gains `status`, set on `msearch` items. ([#344](https://github.com/paktek123/elasticsearch-crystal/pull/344))
 - `synonyms.get_synonym` accepts `search_after`, to page through a synonym set after a given rule ID (Elasticsearch 9.5+, not with `from`). (#303)
 - `watcher.ack_watch`, `activate_watch`, `deactivate_watch` and `query_watches`. Watcher needs a trial or paid license. (#232)
@@ -39,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - `index`, `get`, `exists` and `delete` no longer need `:type`; they use `_doc` (Elasticsearch 8.19 and 9.x). `get` without `:type` now requests `/{index}/_doc/{id}` instead of `/{index}/_all/{id}`, and `get` and `exists` no longer add `:type` to the arguments you pass. `index` without `:id` sends `POST /{index}/_doc`, and without `:body` raises `ArgumentError`. Calls that pass `:type` send the same request as before. ([#373](https://github.com/paktek123/elasticsearch-crystal/issues/373))
+- **Behaviour change:** `create` no longer overwrites an existing document: it sends `PUT /{index}/_create/{id}` and raises `Elasticsearch::ConflictError` when the ID exists (Elasticsearch 8.19 and 9.x). Without `:id` it sends `POST /{index}/_doc`. `:type` is ignored, `:op_type` may only be `"create"`, and a missing `:index` or `:body` raises `ArgumentError`. Use `index` to overwrite. ([#374](https://github.com/paktek123/elasticsearch-crystal/issues/374))
 - **Breaking:** the top-level `VERSION` and `SERVERLESS_API_VERSION` constants are now `Elasticsearch::API::VERSION` and `Elasticsearch::API::SERVERLESS_API_VERSION`, so they no longer clash with constants of the same name in your application. ([#11](https://github.com/paktek123/elasticsearch-crystal/issues/11))
 
 ## [0.15.0] - 2026-12-26

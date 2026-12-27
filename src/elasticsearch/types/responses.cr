@@ -150,7 +150,7 @@ module Elasticsearch
       property docs : Array(GetResponse(T))
     end
 
-    # Response of `delete_by_query` and `update_by_query`. Every field is optional:
+    # Response of `delete_by_query`, `update_by_query` and `reindex`. Every field is optional:
     # with `wait_for_completion=false` only `task` is returned.
     struct ByQueryResponse
       include JSON::Serializable
@@ -159,6 +159,8 @@ module Elasticsearch
       property took : Int64?
       property timed_out : Bool?
       property total : Int64?
+      # Set by `reindex` only.
+      property created : Int64?
       property deleted : Int64?
       property updated : Int64?
       property batches : Int64?
@@ -269,6 +271,39 @@ module Elasticsearch
       def responses=(responses : Array(SearchResponse(T) | MsearchError))
         @items = MsearchItems(T).new(responses)
       end
+    end
+
+    # Response of `async_search.submit` and `async_search.get`.
+    struct AsyncSearchResponse(T)
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      # Absent when the search completed in time and its results were not stored.
+      property id : String?
+      property is_partial : Bool
+      property is_running : Bool
+      property start_time_in_millis : Int64
+      property expiration_time_in_millis : Int64
+      property completion_time_in_millis : Int64?
+      # Partial results while the search is running.
+      property response : SearchResponse(T)
+    end
+
+    # Response of `async_search.status`.
+    struct AsyncSearchStatus
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property id : String?
+      property is_partial : Bool
+      property is_running : Bool
+      property start_time_in_millis : Int64
+      property expiration_time_in_millis : Int64
+      property completion_time_in_millis : Int64?
+      @[JSON::Field(key: "_shards")]
+      property shards : ShardStatistics
+      # HTTP status of the search; set once it has completed.
+      property completion_status : Int32?
     end
 
     struct FieldCapability
