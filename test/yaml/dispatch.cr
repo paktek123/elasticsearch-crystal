@@ -23,7 +23,8 @@ module Elasticsearch::YamlRunner
                  :deployment_id, :enabled, :end, :event_id, :filter_id, :force, :forecast_id, :from,
                  :job_id, :model_alias, :model_id, :part, :priority, :size, :snapshot_id, :start,
                  :wait_for,
-                 :connector_id, :connector_sync_job_id, :hard, :watch_id]
+                 :connector_id, :connector_sync_job_id, :hard, :watch_id,
+                 :application, :ids, :namespace, :service, :uid, :username, :with_profile_uid]
 
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
@@ -37,7 +38,7 @@ module Elasticsearch::YamlRunner
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
       "ping"           => Handler.new { |client, args| JSON::Any.new(client.ping(arguments(args))) },
       "search"         => Handler.new { |client, args| response(client.search(arguments(args))) },
-    }.merge(DOCUMENTS).merge(CLUSTER).merge(MANAGEMENT).merge(SEARCH).merge(INDICES).merge(PLATFORM).merge(CONNECTORS).merge(MACHINE_LEARNING)
+    }.merge(DOCUMENTS).merge(CLUSTER).merge(MANAGEMENT).merge(SEARCH).merge(INDICES).merge(PLATFORM).merge(CONNECTORS).merge(MACHINE_LEARNING).merge(SECURITY)
 
     # The YAML arguments as client arguments. Raises on a name not in `ARGUMENTS`,
     # so that nothing a test asks for is silently dropped.
@@ -74,3 +75,4 @@ require "./dispatch/indices"
 require "./dispatch/platform"
 require "./dispatch/machine_learning"
 require "./dispatch/connectors"
+require "./dispatch/security"

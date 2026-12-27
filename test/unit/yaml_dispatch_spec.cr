@@ -184,6 +184,19 @@ describe Elasticsearch::YamlRunner::Dispatch do
     end
   end
 
+  it "calls a sample of the security APIs" do
+    {
+      {"security.put_user", %({"username": "u", "body": {}}), "PUT", "_security/user/u"},
+      {"security.put_role", %({"name": "r", "body": "{}"}), "PUT", "_security/role/r"},
+      {"security.get_role_mapping", %({"name": ""}), "GET", "_security/role_mapping"},
+      {"security.get_service_accounts", %({"namespace": "elastic"}), "GET", "_security/service/elastic"},
+      {"security.get_user_profile", %({"uid": "u1"}), "GET", "_security/profile/u1"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
   it "calls a sample of the machine learning APIs" do
     {
       {"ml.put_job", %({"job_id": "j", "body": "{}"}), "PUT", "_ml/anomaly_detectors/j"},

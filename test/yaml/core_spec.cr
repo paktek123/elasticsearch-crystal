@@ -1,7 +1,7 @@
 # Runs the shared YAML API tests against the integration cluster; see `make yaml-tests`.
 # YAML_TESTS_DIR is the `tests` folder of an elasticsearch-clients-tests checkout.
 require "../spec_helper"
-require "./dispatch"
+require "./examples"
 
 # Folders and files under `tests/` that are run. Add new ones here.
 # health_report.yml expects a green cluster, so it runs before anything creates an index.
@@ -48,12 +48,10 @@ SKIP = {
   "indices/20_data_lifecycle.yml"                        => "expects a cluster without built-in data streams (9.6), #450",
   "indices/stats.yml"                                    => "expects an index left by other tests, #450",
   "license/10_stack.yml"                                 => "the cluster rejects the test license as invalid, #451",
-  "ssl.yml"                                              => "the certificates API needs security enabled, #451",
+  "ssl.yml"                                              => "needs security enabled, so it runs in test/yaml/secured_spec.cr",
   "search_application/20_behavioral_analytics.yml"       => "deprecated APIs the client does not have, #451",
   "search_application/30_behavioral_analytics_event.yml" => "deprecated APIs the client does not have, #451",
 }
-
-root = ENV["YAML_TESTS_DIR"]? || raise "YAML_TESTS_DIR is not set; run `make yaml-tests`"
 
 # Some tests send their own test `Authorization` header, which the client refuses
 # over plain http unless told otherwise. Only allowed for a local cluster.
@@ -66,27 +64,5 @@ private def yaml_client : Elasticsearch::API::Client
 end
 
 describe "elasticsearch-clients-tests" do
-  runner = Elasticsearch::YamlRunner::Runner(Elasticsearch::API::Client).new(
-    yaml_client, Elasticsearch::YamlRunner::Dispatch::TABLE)
-
-  ENABLED.each do |entry|
-    path = File.join(root, entry)
-    # Some entries exist on only one branch of the tests.
-    next unless File.exists?(path)
-    files = File.directory?(path) ? Dir.children(path).select(&.ends_with?(".yml")).sort!.map { |name| "#{entry}/#{name}" } : [entry]
-
-    files.each do |file|
-      if reason = SKIP[file]?
-        pending "#{file} (#{reason})"
-        next
-      end
-
-      it file do
-        report = runner.run(File.join(root, file))
-        report.skipped.try { |why| pending!(why) }
-        errors = report.results.compact_map(&.error)
-        fail(errors.join("\n")) unless errors.empty?
-      end
-    end
-  end
+  Elasticsearch::YamlRunner.define_examples(yaml_client, ENABLED, SKIP)
 end
