@@ -14,7 +14,7 @@ module Elasticsearch
             begin
               subject.indices.create({:index => "reindex_src"})
               50.times do |i|
-                subject.index({:index => "reindex_src", :type => "_doc", :id => i.to_s, :body => {"a" => "b"}})
+                subject.index({:index => "reindex_src", :id => i.to_s, :body => {"a" => "b"}})
               end
               subject.indices.refresh({:index => "reindex_src"})
 

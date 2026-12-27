@@ -16,7 +16,7 @@ module Elasticsearch
       #     index: 'my_index', body: { filtered: { filter: { terms: { foo: ['bar'] } } } }
       #
       # @option arguments [List] :index A comma-separated list of indices to restrict the results
-      # @option arguments [List] :type A comma-separated list of types to restrict the results
+      # @option arguments [List] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [Hash] :body A query to restrict the results specified with the Query DSL (optional)
       # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when
       #                                                 unavailable (missing or closed)
@@ -56,6 +56,8 @@ module Elasticsearch
 
       private def __count_response(arguments) : Common::Response
         arguments = arguments.dup
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :ignore_unavailable,
           :allow_no_indices,
@@ -76,14 +78,13 @@ module Elasticsearch
 
         method = "GET"
         index_param = arguments.delete(:index) || ""
-        type_param = arguments.delete(:type) || ""
         if arguments.has_key? :body
           body = arguments[:body]
         else
           body = nil
         end
 
-        path = Utils.__pathify(Utils.__listify(index_param.as(String)), Utils.__listify(type_param.as(String)), "_count")
+        path = Utils.__pathify(Utils.__listify(index_param.as(String)), "_count")
 
         params = Utils.__validate_and_extract_params arguments, valid_params
 

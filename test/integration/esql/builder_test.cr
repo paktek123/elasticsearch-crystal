@@ -7,7 +7,7 @@ describe "ES|QL query builder" do
     it "runs a built query with params" do
       client.indices.create({:index => "esql_builder_test"})
       {"a" => 1, "b" => 2, "c" => 3}.each do |name, n|
-        client.index({:index => "esql_builder_test", :type => "_doc", :id => name, :body => {"first name" => name, "n" => n}})
+        client.index({:index => "esql_builder_test", :id => name, :body => {"first name" => name, "n" => n}})
       end
       client.indices.refresh({:index => "esql_builder_test"})
 
@@ -27,7 +27,7 @@ describe "ES|QL query builder" do
         "mappings" => {"properties" => {"book title" => {"type" => "text"}, "price" => {"type" => "integer"}}},
       }})
       {"crystal guide" => 10, "crystal cookbook" => 30, "ruby guide" => 50}.each do |title, price|
-        client.index({:index => "esql_functions_test", :type => "_doc", :id => title, :body => {"book title" => title, "price" => price}})
+        client.index({:index => "esql_functions_test", :id => title, :body => {"book title" => title, "price" => price}})
       end
       client.indices.refresh({:index => "esql_functions_test"})
 
@@ -86,7 +86,7 @@ describe "ES|QL query builder" do
           "mappings" => {"properties" => {"title" => {"type" => "text"}, "body" => {"type" => "text"}}},
         }})
         {"1" => {"crystal", "language"}, "2" => {"ruby", "crystal"}, "3" => {"go", "gopher"}}.each do |id, doc|
-          client.index({:index => "esql_fork_test", :type => "_doc", :id => id, :body => {"title" => doc[0], "body" => doc[1]}})
+          client.index({:index => "esql_fork_test", :id => id, :body => {"title" => doc[0], "body" => doc[1]}})
         end
         client.indices.refresh({:index => "esql_fork_test"})
 

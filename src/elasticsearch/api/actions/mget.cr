@@ -4,30 +4,30 @@ module Elasticsearch
       # Return multiple documents from one or more indices in a single request.
       #
       # Pass the request definition in the `:body` argument, either as an Array of `docs` specifications,
-      # or `ids`, when the `:index` and document `:type` are specified.
+      # or `ids`, when the `:index` is specified.
       #
       # @example Get multiple documents fully specified in the `docs` definition
       #
       #     client.mget body: {
       #       docs: [
-      #         { _index: 'myindex', _type: 'mytype', _id: '1' },
-      #         { _index: 'myindex', _type: 'mytype', _id: '2' },
-      #         { _index: 'myindex', _type: 'mytype', _id: '3' }
+      #         { _index: 'myindex', _id: '1' },
+      #         { _index: 'myindex', _id: '2' },
+      #         { _index: 'myindex', _id: '3' }
       #       ]
       #     }
       #
-      # @example Get multiple documents specified by `ids` while passing `:index` and `:type`
+      # @example Get multiple documents specified by `ids` while passing `:index`
       #
-      #     client.mget index: 'myindex', type: 'mytype', body: { ids: ['1', '2', '3'] }
+      #     client.mget index: 'myindex', body: { ids: ['1', '2', '3'] }
       #
       # @example Get only specific fields from documents
       #
-      #     client.mget index: 'myindex', type: 'mytype', body: { ids: ['1', '2', '3'] }, stored_fields: ['title']
+      #     client.mget index: 'myindex', body: { ids: ['1', '2', '3'] }, stored_fields: ['title']
       #
       # @option arguments [String] :index The name of the index
-      # @option arguments [String] :type The type of the document
+      # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [Hash] :body Document identifiers; can be either `docs` (containing full document information)
-      #                                or `ids` (when index and type is provided in the URL (*Required*)
+      #                                or `ids` (when the index is provided in the URL (*Required*)
       # @option arguments [String] :preference Specify the node or shard the operation should be performed on
       #                                        (default: random)
       # @option arguments [Boolean] :realtime Specify whether to perform the operation in realtime or search mode
@@ -46,6 +46,8 @@ module Elasticsearch
         if !arguments.has_key?(:body)
           raise ArgumentError.new("Required argument 'body' missing")
         end
+
+        Utils.__ignore_type(arguments)
 
         valid_params = [
           :force_synthetic_source,

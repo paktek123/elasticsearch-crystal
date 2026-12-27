@@ -44,6 +44,7 @@ module Elasticsearch
         #
         def allocation(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             :bytes,
             :local,

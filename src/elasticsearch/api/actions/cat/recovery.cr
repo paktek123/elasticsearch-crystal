@@ -47,6 +47,7 @@ module Elasticsearch
         #
         def recovery(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             :bytes,
             :h,

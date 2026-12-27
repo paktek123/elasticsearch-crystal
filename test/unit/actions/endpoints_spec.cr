@@ -74,19 +74,19 @@ describe "Request construction (fake transport)" do
   end
 
   describe "index" do
-    it "uses PUT on <index>/<type>/<id> with the document as body" do
-      client.index({:index => "myindex", :type => "mytype", :id => "1", :body => {"title" => "Test"}, :refresh => true})
+    it "uses PUT on <index>/_doc/<id> with the document as body" do
+      client.index({:index => "myindex", :id => "1", :body => {"title" => "Test"}, :refresh => true})
       r = client.recorder.last
       r.method.should eq "PUT"
-      r.path.should eq "myindex/mytype/1"
+      r.path.should eq "myindex/_doc/1"
       r.params["refresh"].should eq "true"
       r.body.should eq %({"title":"Test"})
     end
 
-    it "uses POST on <index>/<type> when no :id is given (auto-generated id)" do
-      client.index({:index => "myindex", :type => "mytype", :body => {"title" => "Test"}})
+    it "uses POST on <index>/_doc when no :id is given (auto-generated id)" do
+      client.index({:index => "myindex", :body => {"title" => "Test"}})
       client.recorder.last.method.should eq "POST"
-      client.recorder.last.path.should eq "myindex/mytype"
+      client.recorder.last.path.should eq "myindex/_doc"
     end
   end
 
@@ -121,11 +121,11 @@ describe "Request construction (fake transport)" do
   end
 
   describe "delete" do
-    it "uses DELETE on <index>/<type>/<id> with no body" do
-      client.delete({:index => "myindex", :type => "mytype", :id => "1", :refresh => true})
+    it "uses DELETE on <index>/_doc/<id> with no body" do
+      client.delete({:index => "myindex", :id => "1", :refresh => true})
       r = client.recorder.last
       r.method.should eq "DELETE"
-      r.path.should eq "myindex/mytype/1"
+      r.path.should eq "myindex/_doc/1"
       r.params["refresh"].should eq "true"
       r.body.should be_nil
     end
@@ -310,13 +310,13 @@ describe "Request construction (fake transport)" do
     end
 
     it "percent-encodes index and id on delete" do
-      client.delete({:index => "my index", :type => "mytype", :id => "a/b"})
-      client.recorder.last.path.should eq "my%20index/mytype/a%2Fb"
+      client.delete({:index => "my index", :id => "a/b"})
+      client.recorder.last.path.should eq "my%20index/_doc/a%2Fb"
     end
 
     it "percent-encodes index and id on index" do
-      client.index({:index => "my index", :type => "mytype", :id => "a/b", :body => {"a" => "b"}})
-      client.recorder.last.path.should eq "my%20index/mytype/a%2Fb"
+      client.index({:index => "my index", :id => "a/b", :body => {"a" => "b"}})
+      client.recorder.last.path.should eq "my%20index/_doc/a%2Fb"
     end
 
     it "percent-encodes the index name on indices.create" do

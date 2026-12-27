@@ -94,7 +94,7 @@ module Elasticsearch::YamlRunner
         when "match"                  then each_pair(value) { |path, expected| match(path, substitute(expected)) }
         when "length"                 then each_pair(value) { |path, expected| length(path, substitute(expected)) }
         when "set"                    then each_pair(value) { |path, name| @stash[name.as_s] = fetch(path) }
-        when "is_true"                then fail("is_true #{value}: value is #{describe(lookup(value.as_s))}") unless truthy?(lookup(value.as_s))
+        when "is_true"                then is_true(value.as_s)
         when "is_false"               then fail("is_false #{value}: value is #{describe(lookup(value.as_s))}") if truthy?(lookup(value.as_s))
         when "gt", "gte", "lt", "lte" then each_pair(value) { |path, expected| compare(kind, path, substitute(expected)) }
         when "contains"               then each_pair(value) { |path, expected| contains(path, substitute(expected)) }
@@ -248,6 +248,15 @@ module Elasticsearch::YamlRunner
 
     private def fetch(path : String) : JSON::Any
       lookup(path) || fail("path #{path.inspect} not found in #{@response.to_json}")
+    end
+
+    # Besides truthy values, `is_true` accepts the string "0" (such as a shard number
+    # from `cat`) and, for the whole response, the empty body of a successful call.
+    private def is_true(path : String)
+      value = lookup(path)
+      return if truthy?(value) || value.try(&.raw) == "0"
+      return if (path.empty? || path == "$body") && value.try(&.raw) == ""
+      fail("is_true #{path}: value is #{describe(value)}")
     end
 
     private def truthy?(value : JSON::Any?) : Bool

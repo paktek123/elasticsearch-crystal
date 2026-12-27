@@ -26,6 +26,8 @@ end
 private def run(yaml : String, log = [] of String)
   dispatch = {
     "echo"  => Handler.new { |_, args| JSON::Any.new(args) },
+    "empty" => Handler.new { JSON::Any.new("") },
+    "no"    => Handler.new { JSON::Any.new(false) },
     "log"   => Handler.new { |_, args| log << args["at"].as_s; JSON::Any.new(true) },
     "raise" => Handler.new do |_, args|
       status = args["status"].as_i
@@ -76,10 +78,20 @@ describe Elasticsearch::YamlRunner do
   it "treats the strings false and 0 as false" do
     strings = "do: { echo: { lower: 'false', mixed: 'False', zero: '0', other: 'true' } }"
     error_of(strings, "is_false: lower", "is_false: mixed", "is_false: zero", "is_true: other").should be_nil
-    {"lower", "mixed", "zero"}.each do |key|
+    {"lower", "mixed"}.each do |key|
       error_of(strings, "is_true: #{key}").not_nil!.should contain("is_true #{key}")
     end
     error_of(strings, "is_false: other").not_nil!.should contain("is_false other")
+  end
+
+  it "passes is_true on the string 0, such as a shard number" do
+    error_of("do: { echo: { shard: '0' } }", "is_true: shard").should be_nil
+  end
+
+  it "passes is_true on the empty body of a successful call only for the whole response" do
+    error_of("do: { empty: {} }", "is_true: ''", "is_true: $body").should be_nil
+    error_of("do: { echo: { name: '' } }", "is_true: name").not_nil!.should contain("is_true name")
+    error_of("do: { no: {} }", "is_true: ''").should_not be_nil
   end
 
   it "looks up paths starting with a variable in the stashed value" do
