@@ -143,4 +143,81 @@ describe "CCR (fake transport)" do
     expect_raises(ArgumentError) { client.ccr.pause_follow({:index => "a", :timeout => "1s"}) }
     expect_raises(ArgumentError) { client.ccr.follow_stats({:index => "a", :master_timeout => "1s"}) }
   end
+
+  it "put_auto_follow_pattern sends PUT with the body and query params" do
+    client.ccr.put_auto_follow_pattern({:name => "p1", :body => {"remote_cluster" => "r"}, :master_timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "PUT"
+    r.path.should eq "_ccr/auto_follow/p1"
+    r.params.should eq({"master_timeout" => "5s"})
+    r.body.should eq %({"remote_cluster":"r"})
+  end
+
+  it "get_auto_follow_pattern sends GET for all or one pattern" do
+    client.ccr.get_auto_follow_pattern
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_ccr/auto_follow"
+    r.params.empty?.should be_true
+    r.body.should be_nil
+
+    client.ccr.get_auto_follow_pattern({:name => "p1", :master_timeout => "5s"})
+    r = client.recorder.last
+    r.path.should eq "_ccr/auto_follow/p1"
+    r.params.should eq({"master_timeout" => "5s"})
+  end
+
+  it "delete, pause and resume auto-follow patterns send the right requests" do
+    client.ccr.delete_auto_follow_pattern({:name => "p1", :master_timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "DELETE"
+    r.path.should eq "_ccr/auto_follow/p1"
+    r.params.should eq({"master_timeout" => "5s"})
+    r.body.should be_nil
+
+    client.ccr.pause_auto_follow_pattern({:name => "p1", :master_timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ccr/auto_follow/p1/pause"
+    r.params.should eq({"master_timeout" => "5s"})
+    r.body.should be_nil
+
+    client.ccr.resume_auto_follow_pattern({:name => "p1", :master_timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_ccr/auto_follow/p1/resume"
+    r.params.should eq({"master_timeout" => "5s"})
+    r.body.should be_nil
+  end
+
+  it "stats sends GET with the query params" do
+    client.ccr.stats({:master_timeout => "5s", :timeout => "1s"})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_ccr/stats"
+    r.params.should eq({"master_timeout" => "5s", "timeout" => "1s"})
+    r.body.should be_nil
+  end
+
+  it "percent-encodes the auto-follow pattern name" do
+    client.ccr.delete_auto_follow_pattern({:name => "a/b?c"})
+    client.recorder.last.path.should eq "_ccr/auto_follow/a%2Fb%3Fc"
+  end
+
+  it "raises on missing or blank auto-follow arguments without sending a request" do
+    body = {"remote_cluster" => "r"}
+    expect_raises(ArgumentError) { client.ccr.put_auto_follow_pattern({:body => body}) }
+    expect_raises(ArgumentError) { client.ccr.put_auto_follow_pattern({:name => "p1"}) }
+    expect_raises(ArgumentError) { client.ccr.delete_auto_follow_pattern }
+    expect_raises(ArgumentError) { client.ccr.pause_auto_follow_pattern }
+    expect_raises(ArgumentError) { client.ccr.resume_auto_follow_pattern }
+    ["", "..", nil].each do |name|
+      expect_raises(ArgumentError) { client.ccr.put_auto_follow_pattern({:name => name, :body => body}) }
+      expect_raises(ArgumentError) { client.ccr.get_auto_follow_pattern({:name => name}) }
+      expect_raises(ArgumentError) { client.ccr.delete_auto_follow_pattern({:name => name}) }
+      expect_raises(ArgumentError) { client.ccr.pause_auto_follow_pattern({:name => name}) }
+      expect_raises(ArgumentError) { client.ccr.resume_auto_follow_pattern({:name => name}) }
+    end
+    client.recorder.requests.empty?.should be_true
+  end
 end

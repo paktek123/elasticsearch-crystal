@@ -2,7 +2,27 @@ require "./responses"
 
 module Elasticsearch
   module API
+    # :nodoc:
+    module TypedParsing
+      # Re-serializes the parsed body (`JSON::Any`) and deserializes it into
+      # `klass`. Non-JSON bodies and Elasticsearch error bodies raise a clear
+      # `ArgumentError` instead of an obscure `JSON::SerializableError`.
+      private def __typed(klass, body)
+        raise ArgumentError.new("expected JSON response, got: #{body.to_s[0, 200]}") if body.is_a?(String)
+        if (h = body.as_h?) && (error = h["error"]?)
+          if (e = error.as_h?)
+            raise ArgumentError.new("Elasticsearch error: #{e["type"]?} #{e["reason"]?}".strip)
+          else
+            raise ArgumentError.new("Elasticsearch error: #{error.to_s[0, 200]}")
+          end
+        end
+        klass.from_json(body.to_json)
+      end
+    end
+
     module Actions
+      include TypedParsing
+
       # Typed, opt-in variants of the core actions. The existing methods and
       # their return types are unchanged; these re-parse the JSON body into
       # `Elasticsearch::Types` structs.
@@ -50,19 +70,30 @@ module Elasticsearch
         __typed(Types::BulkResponse, bulk(arguments))
       end
 
-      # Re-serializes the parsed body (`JSON::Any`) and deserializes it into
-      # `klass`. Non-JSON bodies and Elasticsearch error bodies raise a clear
-      # `ArgumentError` instead of an obscure `JSON::SerializableError`.
-      private def __typed(klass, body)
-        raise ArgumentError.new("expected JSON response, got: #{body.to_s[0, 200]}") if body.is_a?(String)
-        if (h = body.as_h?) && (error = h["error"]?)
-          if (e = error.as_h?)
-            raise ArgumentError.new("Elasticsearch error: #{e["type"]?} #{e["reason"]?}".strip)
-          else
-            raise ArgumentError.new("Elasticsearch error: #{error.to_s[0, 200]}")
-          end
+      # Each item of `responses` is a `Types::SearchResponse(T)` or, for a search
+      # that failed, a `Types::MsearchError`.
+      def msearch_as(type : T.class, arguments = {} of Symbol => String) forall T
+        __typed(Types::MsearchResponse(T), msearch(arguments))
+      end
+
+      # A scroll page is a search response; pass its `scroll_id` to the next call.
+      def scroll_as(type : T.class, arguments = {} of Symbol => String) forall T
+        __typed(Types::SearchResponse(T), scroll(arguments))
+      end
+
+      def field_caps_as(arguments = {} of Symbol => String)
+        __typed(Types::FieldCapsResponse, field_caps(arguments))
+      end
+    end
+
+    module Esql
+      module Actions
+        include TypedParsing
+
+        # Typed variant of `query`, for the default JSON format.
+        def query_as(arguments = {} of Symbol => String)
+          __typed(Types::EsqlResponse, query(arguments))
         end
-        klass.from_json(body.to_json)
       end
     end
   end
