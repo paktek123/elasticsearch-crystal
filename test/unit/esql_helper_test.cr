@@ -13,6 +13,25 @@ private def json_response(json : String)
   Elasticsearch::API::Common::Response.new(200, JSON.parse(json), HTTP::Headers.new)
 end
 
+private RUNNING = %({"id":"q1","is_running":true,"columns":[],"values":[]})
+private DONE    = %({"id":"q1","is_running":false,"columns":[{"name":"a"}],"values":[[1]]})
+
+private def fake(*answers : String | Exception)
+  client = Elasticsearch::Test::FakeClient.new
+  answers.each do |answer|
+    client.recorder.queued << (answer.is_a?(String) ? json_response(answer) : answer)
+  end
+  client
+end
+
+private def run(client, arguments = {:body => {"query" => "FROM idx"}}, timeout = nil)
+  Elasticsearch::Helpers::ESQL.async_query(client, arguments, timeout: timeout)
+end
+
+private def calls(client)
+  client.recorder.requests.map { |r| "#{r.method} #{r.path}" }
+end
+
 private def expected
   JSON.parse(%([{"a":1,"b":"x"},{"a":2,"b":null},{"a":3,"b":"z"}])).as_a.map(&.as_h)
 end
@@ -88,5 +107,68 @@ describe Elasticsearch::Helpers::ESQL do
 
       result[:records].should eq expected
     end
+  end
+end
+
+describe "Elasticsearch::Helpers::ESQL.async_query" do
+  it "makes no get call when the first request finishes" do
+    client = fake(%({"is_running":false,"columns":[{"name":"a"}],"values":[[1]]}))
+    Elasticsearch::Helpers::ESQL.to_records(run(client))[:records].first["a"].should eq 1
+    calls(client).should eq ["POST _query/async"]
+  end
+
+  it "polls with wait_for_completion_timeout, then deletes the query" do
+    client = fake(RUNNING, RUNNING, DONE)
+    run(client, {:body => {"query" => "FROM idx"}, :drop_null_columns => true}).should eq JSON.parse(DONE)
+    calls(client).should eq ["POST _query/async", "GET _query/async/q1", "GET _query/async/q1", "DELETE _query/async/q1"]
+    client.recorder.requests[1].params.should eq({"wait_for_completion_timeout" => "10000ms", "drop_null_columns" => "true"})
+  end
+
+  it "raises with the id and deletes the query when the timeout passes" do
+    client = fake(RUNNING)
+    error = expect_raises(Elasticsearch::Helpers::ESQL::AsyncQueryTimeoutError, /q1/) do
+      run(client, timeout: Time::Span.zero)
+    end
+    error.id.should eq "q1"
+    calls(client).should eq ["POST _query/async", "DELETE _query/async/q1"]
+  end
+
+  it "bounds the server waits by the timeout" do
+    client = fake(RUNNING, DONE)
+    run(client, timeout: 500.milliseconds)
+    JSON.parse(client.recorder.requests[0].body.to_s)["wait_for_completion_timeout"].should eq "500ms"
+    client.recorder.requests[1].params["wait_for_completion_timeout"].rchop("ms").to_i.should be <= 500
+  end
+
+  it "deletes the query when a poll fails" do
+    client = fake(RUNNING, Elasticsearch::BadRequestError.new(400))
+    expect_raises(Elasticsearch::BadRequestError) { run(client) }
+    calls(client).last.should eq "DELETE _query/async/q1"
+  end
+
+  it "keeps the result or the original error when the delete fails" do
+    failure = Elasticsearch::NotFoundError.new(404)
+    run(fake(RUNNING, DONE, failure)).should eq JSON.parse(DONE)
+    expect_raises(Elasticsearch::BadRequestError) do
+      run(fake(RUNNING, Elasticsearch::BadRequestError.new(400), failure))
+    end
+  end
+
+  it "does not delete when keep_on_completion was requested" do
+    [
+      {:body => {"query" => "FROM idx"}, :keep_on_completion => true},
+      {:body => {"query" => "FROM idx", "keep_on_completion" => true}},
+      {:body => %({"query":"FROM idx","keep_on_completion":true})},
+    ].each do |arguments|
+      client = fake(RUNNING, DONE)
+      Elasticsearch::Helpers::ESQL.async_query(client, arguments)
+      calls(client).should eq ["POST _query/async", "GET _query/async/q1"]
+    end
+  end
+
+  it "rejects non-JSON formats without a request" do
+    client = fake("{}")
+    expect_raises(ArgumentError, /format/) { run(client, {:body => {"query" => "FROM idx"}, :format => "csv"}) }
+    client.recorder.requests.should be_empty
   end
 end

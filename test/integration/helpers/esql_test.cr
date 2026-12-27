@@ -22,4 +22,15 @@ describe Elasticsearch::Helpers::ESQL do
       client.indices.delete({:index => "esql_helper_test", :ignore => 404})
     end
   end
+
+  it "runs an async query to completion" do
+    skip_unless_es(">= 8.13")
+    client = Elasticsearch::Test.client
+    arguments = {:wait_for_completion_timeout => "0s", :body => {"query" => "ROW a = 1"}}
+
+    response = Elasticsearch::Helpers::ESQL.async_query(client, arguments, timeout: 30.seconds)
+
+    response["is_running"].as_bool.should be_false
+    Elasticsearch::Helpers::ESQL.to_records(response)[:records].first["a"].should eq 1
+  end
 end
