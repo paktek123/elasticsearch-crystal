@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Datafeed APIs: `ml.put_datafeed`, `get_datafeeds`, `get_datafeed_stats`, `update_datafeed`, `delete_datafeed`, `start_datafeed`, `stop_datafeed` and `preview_datafeed` (Elasticsearch 8.19 and 9.x). (#105)
 - Anomaly detection result APIs: `ml.get_buckets`, `get_records`, `get_influencers`, `get_overall_buckets` and `get_categories` (Elasticsearch 8.19 and 9.x). (#306)
 - Model snapshot APIs: `ml.get_model_snapshots`, `update_model_snapshot`, `revert_model_snapshot`, `delete_model_snapshot`, `upgrade_job_snapshot` and `get_model_snapshot_upgrade_stats` (Elasticsearch 8.19 and 9.x). (#307)
+- `transform.get_node_stats` (Elasticsearch 8.15+), `upgrade_transforms` and `set_upgrade_mode` (8.18+). (#356)
+- `transform.start_transform`, `stop_transform`, `reset_transform`, `schedule_now_transform` and `get_transform_stats`. (#222)
 
 ### Fixed
 
@@ -29,7 +31,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `watcher.start`, `stop`, `stats`, `get_settings` and `update_settings`. Watcher needs a trial or paid license. (#233)
 - `transform` namespace with `transform.put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`. (#221)
 - `async_search.get` accepts `return_intermediate_results` (Elasticsearch 9.4+), `reindex_rethrottle` accepts `group_by`, `ilm.explain_lifecycle` accepts `expand_wildcards` and `search_template` accepts `ignore_throttled` (deprecated since 7.16). (#280)
-- `transform.get_node_stats` (Elasticsearch 8.15+), `upgrade_transforms` and `set_upgrade_mode` (8.18+). (#356)
 - Typed responses for `search_template_as`, `msearch_template_as`, `reindex_as` and `async_search.submit_as`, `get_as` and `status_as`. `Types::ByQueryResponse` gains `created`. ([#380](https://github.com/paktek123/elasticsearch-crystal/issues/380))
 - Typed responses for `msearch_as`, `scroll_as`, `field_caps_as` and `esql.query_as`. `Types::SearchResponse` gains `status`, set on `msearch` items. ([#344](https://github.com/paktek123/elasticsearch-crystal/pull/344))
 - `synonyms.get_synonym` accepts `search_after`, to page through a synonym set after a given rule ID (Elasticsearch 9.5+, not with `from`). (#303)
