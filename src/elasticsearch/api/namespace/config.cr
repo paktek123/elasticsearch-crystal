@@ -65,6 +65,12 @@ module Elasticsearch
       # * `:retry_on_status` - `Array(Int32)` of 4xx/5xx statuses to retry (default
       #   429, 502, 503, 504)
       # * `:retry_on_timeout` - also retry after a timeout (default `false`)
+      # * `:sniff_on_start`, `:sniff_on_node_failure` - replace the nodes with those the
+      #   cluster reports, before the first request / after a node failed (default `false`)
+      # * `:sniff_interval` - seconds between background sniffs (default none)
+      # * `:sniff_timeout` - seconds for one sniff request (default 1)
+      # * `:min_delay_between_sniffing` - seconds (default 10)
+      #   Sniffing cannot be combined with `:cloud_id` or `:server_mode => :serverless`.
       # * `:user`, `:password` - credentials for HTTP basic authentication
       # * `:ca_file`  - path to a CA certificate bundle used to verify the server
       # * `:verify`   - verify the server certificate (default `true`)
@@ -120,6 +126,11 @@ module Elasticsearch
         getter max_retries : Int32
         getter retry_on_status : Array(Int32)
         getter? retry_on_timeout : Bool
+        getter? sniff_on_start : Bool
+        getter? sniff_on_node_failure : Bool
+        getter sniff_interval : Float64?
+        getter sniff_timeout : Float64
+        getter min_delay_between_sniffing : Float64
         getter user : String?
         getter ca_file : String?
         getter client_cert : String?
@@ -214,12 +225,20 @@ module Elasticsearch
           @max_dead_node_backoff = backoff_from(effective, :max_dead_node_backoff, 30.0)
           @max_retries = max_retries_from(effective[:max_retries]?)
           @retry_on_status = retry_on_status_from(effective[:retry_on_status]?)
-          @retry_on_timeout = retry_on_timeout_from(effective[:retry_on_timeout]?)
+          @retry_on_timeout = flag_from(effective, :retry_on_timeout)
+          @sniff_on_start = flag_from(effective, :sniff_on_start)
+          @sniff_on_node_failure = flag_from(effective, :sniff_on_node_failure)
+          @sniff_interval = positive_from(effective, :sniff_interval)
+          @sniff_timeout = positive_from(effective, :sniff_timeout) || 1.0
+          @min_delay_between_sniffing = backoff_from(effective, :min_delay_between_sniffing, 10.0)
           @user = effective[:user]?.try(&.to_s)
           @password = effective[:password]?.try(&.to_s)
           @ca_file = effective[:ca_file]?.try(&.to_s)
           @verify = bool_from(effective[:verify]?)
           @serverless = serverless_from(effective[:server_mode]?)
+          if (@sniff_on_start || @sniff_on_node_failure || @sniff_interval) && (@serverless || effective.has_key?(:cloud_id))
+            raise ArgumentError.new("Sniffing cannot be used with `:cloud_id` or `:server_mode => :serverless`")
+          end
           @proxy = effective[:proxy]?.try { |value| Elasticsearch::Transport::Proxy.parse(value) }
           @ca_fingerprint = fingerprint_from(effective[:ca_fingerprint]?)
           if @ca_fingerprint && @scheme != "https"
@@ -478,13 +497,22 @@ module Elasticsearch
           statuses
         end
 
-        private def retry_on_timeout_from(value) : Bool
-          case value
+        private def flag_from(settings : Settings, key : Symbol) : Bool
+          case value = settings[key]?
           when true, "true"        then true
           when nil, false, "false" then false
           else
-            raise ArgumentError.new(":retry_on_timeout must be true or false, got #{value.inspect}")
+            raise ArgumentError.new("#{key.inspect} must be true or false, got #{value.inspect}")
           end
+        end
+
+        private def positive_from(settings : Settings, key : Symbol) : Float64?
+          return unless value = settings[key]?
+          seconds = value.to_s.to_f?
+          unless seconds && seconds.finite? && seconds > 0
+            raise ArgumentError.new("#{key.inspect} must be a number of seconds, more than 0")
+          end
+          seconds
         end
 
         private def port_from(value) : Int32?
