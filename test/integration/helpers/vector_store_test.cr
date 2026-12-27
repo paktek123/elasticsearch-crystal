@@ -56,6 +56,22 @@ describe "Elasticsearch::Helpers::VectorStore" do
       strategy: Elasticsearch::Helpers::BM25Strategy.new(k1: 1.2, b: 0.75)))
   end
 
+  it "ranks by exact similarity with script_score, for each similarity" do
+    client = Elasticsearch::Test.client
+    Elasticsearch::Helpers::DenseVectorStrategy::SIMILARITIES.each do |similarity|
+      index = "vector_store_script_#{similarity}"
+      client.indices.delete({:index => index, :ignore => 404})
+      store = Elasticsearch::Helpers::VectorStore.new(client, index: index,
+        strategy: Elasticsearch::Helpers::DenseVectorScriptScoreStrategy.new(similarity: similarity),
+        embedding_service: WordCountEmbeddings.new)
+      store.add_texts(TEXTS, metadata: METADATA, ids: IDS)
+
+      ids_of(store.search("fox fox", k: 3)).should eq ["a/1", "c?3", "b 2"]
+      filtered = store.search("fox fox", k: 3, filter: {"term" => {"metadata.kind.keyword" => "plant"}})
+      ids_of(filtered).should eq ["c?3"]
+    end
+  end
+
   # RRF needs a paid or trial license; CI runs on a basic one.
   it "runs hybrid search, or reports that the license does not allow it" do
     client = Elasticsearch::Test.client

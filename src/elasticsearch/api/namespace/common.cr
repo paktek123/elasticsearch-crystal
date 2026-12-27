@@ -362,11 +362,27 @@ module Elasticsearch
         def self.parse_response(result : HTTP::Client::Response, method = "GET")
           content_type = result.headers["Content-Type"]?
           body = result.body.to_s
+          # The streaming APIs answer a failed request with an SSE-framed `error` event
+          if result.status_code >= 400 && content_type.try(&.includes?("text/event-stream"))
+            if error = sse_error(body)
+              return Response.new result.status_code, error, result.headers
+            end
+          end
           if content_type && (content_type.includes?("application/json") || content_type.includes?("+json")) && method != "HEAD" && !body.strip.empty?
             Response.new result.status_code, JSON.parse(body), result.headers
           else
             Response.new result.status_code, body, result.headers
           end
+        end
+
+        # The payload of the `error` event in an SSE body, or nil if there is none.
+        private def self.sse_error(body : String) : JSON::Any?
+          Elasticsearch::Helpers::ServerSentEvents.each(IO::Memory.new(body)) do |event, type|
+            return event if type == "error"
+          end
+          nil
+        rescue JSON::ParseException
+          nil
         end
 
         # `endpoint` is the API name reported to logs and `:instrumentation`. It defaults
@@ -661,7 +677,8 @@ module Elasticsearch
           if body.is_a?(JSON::Any) && (error = body["error"]?)
             if error.as_h?
               error_type = error["type"]?.try &.as_s?
-              reason = error["reason"]?.try &.as_s?
+              # OpenAI-style errors of the inference APIs have `message` instead
+              reason = error["reason"]?.try(&.as_s?) || error["message"]?.try(&.as_s?)
             else
               reason = error.as_s?
             end
