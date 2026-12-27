@@ -184,6 +184,19 @@ describe Elasticsearch::YamlRunner::Dispatch do
     end
   end
 
+  it "calls a sample of the machine learning APIs" do
+    {
+      {"ml.put_job", %({"job_id": "j", "body": "{}"}), "PUT", "_ml/anomaly_detectors/j"},
+      {"ml.open_job", %({"job_id": "j"}), "POST", "_ml/anomaly_detectors/j/_open"},
+      {"ml.post_data", %({"job_id": "j", "body": [{"a": 1}]}), "POST", "_ml/anomaly_detectors/j/_data"},
+      {"ml.start_datafeed", %({"datafeed_id": "d", "start": "0"}), "POST", "_ml/datafeeds/d/_start"},
+      {"ml.get_trained_models", %({"model_id": "m", "size": 1}), "GET", "_ml/trained_models/m"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
   it "calls the connector APIs" do
     {
       {"connector.put", %({"connector_id": "c", "body": {}}), "PUT", "_connector/c"},

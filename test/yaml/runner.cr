@@ -90,6 +90,7 @@ module Elasticsearch::YamlRunner
         fail("a step must have exactly one key: #{step.to_json}") unless step.as_h.size == 1
         kind, value = step.as_h.first
         case kind
+        when "skip"                   then check_skip(value)
         when "do"                     then run_do(value.as_h)
         when "match"                  then each_pair(value) { |path, expected| match(path, substitute(expected)) }
         when "length"                 then each_pair(value) { |path, expected| length(path, substitute(expected)) }
@@ -102,6 +103,12 @@ module Elasticsearch::YamlRunner
         else                               fail("unknown step #{kind.inspect}")
         end
       end
+    end
+
+    # A `skip` step may only ask for `allowed_warnings`, which needs nothing here:
+    # warnings never fail a request.
+    private def check_skip(value : JSON::Any)
+      fail("unknown step \"skip\" with #{value.to_json}") unless value.as_h? == {"features" => JSON::Any.new("allowed_warnings")}
     end
 
     private def step_list(steps : JSON::Any) : Array(JSON::Any)
