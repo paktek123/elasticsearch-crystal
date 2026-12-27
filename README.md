@@ -1393,7 +1393,21 @@ multi.responses.each do |item|
 end
 ```
 
-Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`. Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`, and the [inference variants](#typed-inference-responses). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
+
+### Typed inference responses
+
+`inference.text_embedding_as`, `sparse_embedding_as`, `rerank_as` and `completion_as` take the same arguments as the untyped methods.
+
+```crystal
+resp = client.inference.rerank_as({:inference_id => "my-rerank", :body => {"query" => "crystal", "input" => ["ruby", "crystal"]}})
+resp.rerank.each { |doc| puts "#{doc.index}: #{doc.relevance_score} #{doc.text}" }
+```
+
+- `TextEmbeddingResponse` sets only one of `text_embedding`, `text_embedding_bytes` and `text_embedding_bits` (`Array(Int8)` vectors for the last two), depending on the endpoint.
+- `SparseEmbeddingResponse#sparse_embedding` items have `is_truncated` and `embedding` (token to weight).
+- `RerankResponse#rerank` items have `index`, `relevance_score` and an optional `text`.
+- `CompletionResponse#completion` items have `result`.
 
 ### Async search
 
