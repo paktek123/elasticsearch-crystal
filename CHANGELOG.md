@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- ES|QL builder: `ESQL.branch` and `Query#fork`, `fuse`, `rerank`, `completion` and `mmr` for hybrid search and AI commands (Elasticsearch 9.x only; minimum versions are in the README). (#323)
+- ES|QL builder: `Query#set` for `SET` query settings (Elasticsearch 9.3+ preview, 9.4+ GA). (#389)
+
 ### Fixed
 - `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
 

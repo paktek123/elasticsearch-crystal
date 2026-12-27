@@ -10,9 +10,9 @@ module Elasticsearch
   # ```
   #
   # Column, index and policy names are escaped or validated, and the values given to
-  # `row`, `dissect`, `grok` and `user_agent` options are quoted. **Expression strings**
-  # (`where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`,
-  # `registered_domain` and `user_agent`) are inserted as they are: never interpolate user
+  # `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and `user_agent` options are quoted. **Expression strings**
+  # (`where`, `eval`, `stats`, `inline_stats`, `by:`, the prompt of `completion`, a String
+  # `query_vector:` of `mmr` and the input of `uri_parts`, `registered_domain` and `user_agent`) are inserted as they are: never interpolate user
   # input into them, use `?` placeholders and the request's `params`, or `ESQL::Functions`, instead.
   #
   # Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an
@@ -78,6 +78,16 @@ module Elasticsearch
         literal(item).as(String)
       end
       "[#{items.join(", ")}]"
+    end
+
+    # A map such as `{"rank_constant": 20}`; values are literals or nested maps.
+    protected def self.map(entries : Hash | NamedTuple) : String
+      pairs = [] of String
+      entries.each do |key, value|
+        rendered = value.is_a?(Hash) || value.is_a?(NamedTuple) ? map(value) : literal(value)
+        pairs << "#{literal(key.to_s)}: #{rendered}"
+      end
+      "{#{pairs.join(", ")}}"
     end
 
     # An index name, quoted if it cannot be written bare.
@@ -149,10 +159,147 @@ module Elasticsearch
       Query.new(["SHOW #{item}"])
     end
 
+    # Starts a branch for `Query#fork`; add processing commands to it (9.1+ preview, 9.4+ GA).
+    #
+    # ```
+    # Elasticsearch::ESQL.branch.where(%(title : "crystal")).sort("_score DESC").limit(10)
+    # ```
+    def self.branch : Query
+      Query.new([] of String, branch: true)
+    end
+
     # An immutable query: every command returns a new `Query`. `#to_s` renders it.
     struct Query
       # :nodoc:
-      def initialize(@commands : Array(String))
+      def initialize(@commands : Array(String), @directives : Array(String) = [] of String,
+                     @branch : Bool = false)
+      end
+
+      # `SET name = value;` query settings, such as `time_zone`, `unmapped_fields` or
+      # `approximation` (9.3+ preview, 9.4+ GA; individual settings have their own
+      # minimum version). Values are literals, or a map. Directives render before the
+      # source command, wherever `set` is called in the chain.
+      #
+      # ```
+      # Elasticsearch::ESQL.from("logs").set(time_zone: "+05:00").limit(10)
+      # ```
+      def set(**settings) : Query
+        set(settings)
+      end
+
+      # :ditto:
+      def set(settings : Hash) : Query
+        set_all(settings)
+      end
+
+      # :ditto:
+      def set(settings : NamedTuple) : Query
+        set_all(settings)
+      end
+
+      private def set_all(settings) : Query
+        raise ArgumentError.new("A branch cannot have SET directives") if @branch
+        raise ArgumentError.new("set needs at least one setting") if settings.size == 0
+        directives = @directives.dup
+        settings.each do |name, value|
+          name = name.to_s
+          unless name.matches?(/\A[a-zA-Z_][a-zA-Z0-9_]*\z/)
+            raise ArgumentError.new("Invalid setting name #{name.inspect}")
+          end
+          rendered = case value
+                     when Hash, NamedTuple             then ESQL.map(value)
+                     when String, Symbol, Number, Bool then ESQL.literal(value)
+                     else
+                       raise ArgumentError.new("Invalid value for setting #{name}: #{value.inspect}")
+                     end
+          directives << "SET #{name} = #{rendered};"
+        end
+        Query.new(@commands, directives, @branch)
+      end
+
+      # `FORK (branch) (branch) ...`: runs each branch on the rows so far and combines
+      # the results, adding a `_fork` column (9.1+ preview, 9.4+ GA). Takes 1 to 8
+      # branches made with `ESQL.branch`, and can be used once in a query.
+      def fork(*branches : Query) : Query
+        fork(branches.to_a)
+      end
+
+      # :ditto:
+      def fork(branches : Enumerable(Query)) : Query
+        branches = branches.to_a
+        raise ArgumentError.new("fork needs 1 to 8 branches") unless 1 <= branches.size <= 8
+        if forked? || branches.any?(&.forked?)
+          raise ArgumentError.new("A query can only have one fork")
+        end
+        add("FORK #{branches.map { |b| "(#{b.to_branch})" }.join(" ")}")
+      end
+
+      protected def forked? : Bool
+        @commands.any?(&.starts_with?("FORK "))
+      end
+
+      protected def to_branch : String
+        raise ArgumentError.new("fork takes branches made with ESQL.branch") unless @branch
+        raise ArgumentError.new("A fork branch cannot be empty") if @commands.empty?
+        @commands.join(" | ")
+      end
+
+      # `FUSE [method] [SCORE BY column] [GROUP BY column] [KEY BY column, ...] [WITH {...}]`
+      # merges the rows of `fork` branches and scores them again (9.2+ preview, 9.5+ GA).
+      # *method* is `rrf` (the server default) or `linear`. The source needs
+      # `metadata: ["_id", "_index", "_score"]` unless other columns are given.
+      def fuse(method : String | Symbol | Nil = nil, *, score_by : Name? = nil, group_by : Name? = nil,
+               key_by : Name | Enumerable | Nil = nil, with options : Hash | NamedTuple | Nil = nil) : Query
+        command = "FUSE"
+        if method
+          name = method.to_s.downcase
+          raise ArgumentError.new("fuse method must be rrf or linear") unless {"rrf", "linear"}.includes?(name)
+          command += " #{name.upcase}"
+        end
+        command += " SCORE BY #{ESQL.identifier(score_by)}" if score_by
+        command += " GROUP BY #{ESQL.identifier(group_by)}" if group_by
+        command += " KEY BY #{column_list("fuse key_by:", key_by)}" if key_by
+        add(command + with_clause(options))
+      end
+
+      # `RERANK [column =] "query" ON field, ... [WITH {...}]` scores rows again with an
+      # inference model, into `_score` unless *column* is given (9.2+ preview, 9.4+ GA;
+      # `timeout:` needs 9.5+). *query* is text, not an expression.
+      def rerank(query : String, *, on : Name | Enumerable, inference_id : String? = nil,
+                 column : Name? = nil, timeout : String? = nil) : Query
+        command = "RERANK "
+        command += "#{ESQL.identifier(column)} = " if column
+        command += "#{ESQL.literal(query)} ON #{column_list("rerank on:", on)}"
+        add(command + with_clause(inference_options(inference_id, timeout)))
+      end
+
+      # `COMPLETION [column =] prompt WITH {...}` sends each row's *prompt* to an LLM,
+      # into `completion` unless *column* is given (9.2+ preview, 9.3+ GA; `timeout:`
+      # needs 9.5+). *prompt* is an expression, as in `eval`.
+      def completion(prompt : String, *, inference_id : String, column : Name? = nil,
+                     timeout : String? = nil) : Query
+        command = "COMPLETION "
+        command += "#{ESQL.identifier(column)} = " if column
+        add(command + prompt + with_clause(inference_options(inference_id, timeout)))
+      end
+
+      # `MMR [query_vector] ON field LIMIT limit [WITH {"lambda": value}]` keeps a diverse
+      # set of rows, judged by a `dense_vector` *field* (9.4+ preview). An Array
+      # *query_vector* is a literal and a String is an expression (use `ESQL.literal`
+      # for an encoded vector). *lambda* is between 0 and 1.
+      def mmr(field : Name, *, limit : Int, query_vector : Array | String | Nil = nil,
+              lambda : Number? = nil) : Query
+        raise ArgumentError.new("mmr limit cannot be negative") if limit < 0
+        if lambda && !(0 <= lambda <= 1)
+          raise ArgumentError.new("mmr lambda must be between 0 and 1")
+        end
+        command = "MMR "
+        case query_vector
+        when String then command += "#{query_vector} "
+        when Array  then command += "#{ESQL.literal(query_vector)} "
+        end
+        command += "ON #{ESQL.identifier(field)} LIMIT #{limit}"
+        add(command + with_clause(lambda ? {"lambda" => lambda} : nil))
       end
 
       # `WHERE expression`; several expressions are parenthesized and joined with `AND`.
@@ -391,8 +538,9 @@ module Elasticsearch
         add("LOOKUP JOIN #{ESQL.source(index)} ON #{fields.map { |f| ESQL.identifier(f) }.join(", ")}")
       end
 
-      # The ES|QL text, one command per line.
+      # The ES|QL text: any `SET` directives, then one command per line.
       def to_s(io : IO) : Nil
+        @directives.each { |directive| io << directive << '\n' }
         @commands.join(io, "\n| ")
       end
 
@@ -407,7 +555,24 @@ module Elasticsearch
       end
 
       private def add(command : String) : Query
-        Query.new(@commands + [command])
+        Query.new(@commands + [command], @directives, @branch)
+      end
+
+      private def column_list(method : String, columns : Name | Enumerable) : String
+        names = columns.is_a?(Name) ? [columns] : columns.to_a
+        raise ArgumentError.new("#{method} needs at least one column") if names.empty?
+        names.map { |name| ESQL.identifier(name) }.join(", ")
+      end
+
+      private def inference_options(inference_id : String?, timeout : String?) : Hash(String, String)
+        options = {} of String => String
+        options["inference_id"] = inference_id if inference_id
+        options["timeout"] = timeout if timeout
+        options
+      end
+
+      private def with_clause(options : Hash | NamedTuple | Nil) : String
+        options && options.size > 0 ? " WITH #{ESQL.map(options)}" : ""
       end
 
       private def list(command : String, items) : Query
