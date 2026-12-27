@@ -64,14 +64,10 @@ describe "ML: model snapshots" do
         stats = client.ml.get_model_snapshot_upgrade_stats({:job_id => revert_job_id, :snapshot_id => "_all", :allow_no_match => true}).as(JSON::Any)
         stats["count"].as_i.should eq 0
 
-        # Only a snapshot from the previous major version needs upgrading, and CI cannot
-        # create one, so this checks that Elasticsearch understands and refuses the request.
-        begin
-          response = client.ml.upgrade_job_snapshot({:job_id => revert_job_id, :snapshot_id => older, :timeout => "1m", :wait_for_completion => true})
-          puts "upgrade_job_snapshot response: #{response}"
-        rescue ex : Elasticsearch::Error
-          puts "upgrade_job_snapshot error: #{ex.class}: #{ex.message}"
-        end
+        # CI cannot create a snapshot from the previous major version, but Elasticsearch
+        # also accepts a current one and completes the upgrade task.
+        upgraded = client.ml.upgrade_job_snapshot({:job_id => revert_job_id, :snapshot_id => older, :timeout => "1m", :wait_for_completion => true}).as(JSON::Any)
+        upgraded["completed"].as_bool.should be_true
 
         reverted = client.ml.revert_model_snapshot({:job_id => revert_job_id, :snapshot_id => older, :delete_intervening_results => true}).as(JSON::Any)
         reverted["model"]["snapshot_id"].as_s.should eq older
