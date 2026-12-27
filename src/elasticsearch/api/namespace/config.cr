@@ -281,6 +281,8 @@ module Elasticsearch
           if @scheme == "https" && !@verify
             Elasticsearch::Log.warn { "TLS certificate and hostname verification are disabled (:verify => false)" }
           end
+
+          effective[:headers]?.as?(Hash(String, String)).try { |headers| check_authorization_scheme(headers) }
         end
 
         # Time to wait before retry number `retry` (1 for the first): random, between
@@ -299,6 +301,15 @@ module Elasticsearch
         # Opt-in flag for credentials over plain http (see Auth.insecure_allowed?).
         def allow_insecure_auth? : Bool
           Elasticsearch::API::Auth.insecure_allowed?(@effective)
+        end
+
+        # Raises `ArgumentError` for an `Authorization` entry over plain http, as for the
+        # other auth settings, unless `:allow_insecure_auth` is set.
+        def check_authorization_scheme(headers : Hash(String, String)) : Nil
+          return if https? || allow_insecure_auth?
+          if headers.any? { |name, _| name.downcase == "authorization" }
+            raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
+          end
         end
 
         # Base URL without credentials, e.g. `https://localhost:9200`

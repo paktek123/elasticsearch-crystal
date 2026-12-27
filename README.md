@@ -1945,7 +1945,7 @@ client.get({:index => "idx", :id => "1", :opaque_id => "job-42"})
 client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Trace" => "abc"}, "job-42")
 ```
 
-Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
+Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`, and so does an `Authorization` header over plain `http` unless `:allow_insecure_auth => true` is set. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
 
 ## Upgrading to 9.x
 
@@ -2148,7 +2148,7 @@ client.with_options(bearer_token: "...")               # Authorization: Bearer .
 client.with_options(user: "alice", password: "...")    # basic auth
 ```
 
-Each replaces every client-level credential: `:api_key`, `:api_key_id`, `:bearer_token`, `:token_provider`, `:user`, `:password`, credentials in `:url` and an `Authorization` entry in `:headers`. Passing more than one kind (an `Authorization` entry in `headers:` included), or only one of `user:` and `password:`, raises `ArgumentError`. Over plain `http`, all of these and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`.
+Each replaces every client-level credential: `:api_key`, `:api_key_id`, `:bearer_token`, `:token_provider`, `:user`, `:password`, credentials in `:url` and an `Authorization` entry in `:headers`. Passing more than one kind (an `Authorization` entry in `headers:` included), or only one of `user:` and `password:`, raises `ArgumentError`. Over plain `http`, all of these and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`. An `Authorization` entry in `headers:` replaces them in the same way, except for a `:token_provider`, with which it raises `ArgumentError`.
 
 A child can also ignore statuses and change the retry settings:
 

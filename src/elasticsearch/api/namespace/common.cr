@@ -151,8 +151,9 @@ module Elasticsearch
         # `api_key` (`Authorization: ApiKey ...`), `bearer_token` (`Bearer ...`) or `user` with
         # `password` (basic auth) replaces any client-level credentials, including
         # `:token_provider`. Only one kind, or an `Authorization` entry in `headers`, can be given
-        # in a call. Over plain `http` all of them are refused unless the client was built with
-        # `:allow_insecure_auth => true`.
+        # in a call; the header replaces client-level credentials too, except a `:token_provider`,
+        # with which it raises `ArgumentError`. Over plain `http` all of them are refused
+        # unless the client was built with `:allow_insecure_auth => true`.
         #
         # `ignore` lists statuses that are not raised, for every request; an `:ignore` argument
         # on a call replaces it. `max_retries`, `retry_on_status`, `retry_on_timeout`,
@@ -174,11 +175,14 @@ module Elasticsearch
           end
 
           if headers
-            if authorization_header?(headers) && !@config.https? && !@config.allow_insecure_auth?
-              raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
-            end
+            @config.check_authorization_scheme(headers)
             if new_credentials && authorization_header?(headers)
               raise ArgumentError.new("Pass either api_key, bearer_token, user and password, or an Authorization header, not both")
+            end
+            # Like the other auth options it takes the place of the parent's. A
+            # `:token_provider` is kept, as it cannot be combined with the header.
+            if authorization_header?(headers) && !@settings[:token_provider]?
+              replace_credentials(child_settings, inherited, Settings.new)
             end
             headers.each do |name, value|
               inherited.reject! { |k, _| k.downcase == name.downcase }
@@ -625,6 +629,13 @@ module Elasticsearch
           end
         end
 
+        # Runs before a connection is opened. The caller percent-encodes the path.
+        private def check_target(target : String) : Nil
+          if target.each_byte.any? { |byte| byte <= 0x20 || byte == 0x7F }
+            raise ArgumentError.new("Request path must not have whitespace or control characters; percent-encode them")
+          end
+        end
+
         # Builds what both forms of `perform_request` send.
         private def prepare_request(method, path, params, body, headers : Hash(String, String)?, opaque_id : String?, ndjson : Bool)
           query_params = {} of String => String | Array(String)
@@ -667,12 +678,14 @@ module Elasticsearch
                       else                      post_data
                       end
           has_body = !send_body.nil?
+          config.check_authorization_scheme(headers) if headers
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
           target = "/#{Client.build_url(path, query_params)}"
 
           apply_authorization(request_headers)
 
           wire_body = send_body
+          check_target(target)
           # A caller that set Content-Encoding has encoded the body already
           if compression? && send_body && !send_body.empty? && !request_headers.has_key?("Content-Encoding")
             request_headers["Content-Encoding"] = "gzip"
