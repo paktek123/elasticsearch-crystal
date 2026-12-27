@@ -44,7 +44,7 @@ module Elasticsearch
           index = arguments[:index]?
 
           method = "GET"
-          path = Utils.__pathify Utils.__listify(index.as(String | Nil)), "_mapping"
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(index, "index")), "_mapping"
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

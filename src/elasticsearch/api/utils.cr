@@ -188,15 +188,15 @@ module Elasticsearch
       end
 
       # For APIs where leaving `:index` out means all indices: raises ArgumentError
-      # when the key is given but is not a non-blank String or Array of Strings.
+      # when the key is given but is not a non-blank String or an Array of non-blank names.
       #
       # @api private
       def __check_optional_index(arguments)
         return unless arguments.has_key?(:index)
         value = arguments[:index]
         names = case value
-                when String        then value.split(',')
-                when Array(String) then value.flat_map(&.split(','))
+                when String then value.split(',')
+                when Array  then value.flat_map(&.to_s.split(','))
                 end
         if names.nil? || names.empty? || names.any?(&.strip.empty?)
           raise ArgumentError.new("Argument 'index' must not be nil or blank")

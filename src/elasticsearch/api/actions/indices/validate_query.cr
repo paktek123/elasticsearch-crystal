@@ -98,7 +98,7 @@ module Elasticsearch
           end
 
           method = "GET"
-          path = Utils.__pathify Utils.__listify(index.as(String | Nil)), "_validate/query"
+          path = Utils.__pathify Utils.__listify(Utils.__list_names(index, "index")), "_validate/query"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = arg_body

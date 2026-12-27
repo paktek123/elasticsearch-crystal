@@ -43,7 +43,8 @@ describe Elasticsearch::YamlRunner::Dispatch do
       {"termvectors", %({"index": "i", "id": "1"}), "GET", "i/_termvectors/1"},
       {"delete_by_query", %({"index": "i", "body": {}}), "POST", "i/_delete_by_query"},
       {"update_by_query", %({"index": "i", "body": {}}), "POST", "i/_update_by_query"},
-      {"indices.refresh", %({}), "POST", "_all/_refresh"},
+      {"indices.refresh", %({}), "POST", "_refresh"},
+      {"indices.get_field_mapping", %({"index": "i", "fields": "f"}), "GET", "i/_mapping/field/f"},
       {"indices.refresh", %({"index": "i"}), "POST", "i/_refresh"},
     }.each do |api, args, method, path|
       request = call(api, args)
