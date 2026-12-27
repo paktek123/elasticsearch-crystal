@@ -24,9 +24,14 @@ module Elasticsearch
         # @option arguments [String] :expand_wildcards Which kind of indices wildcard expressions expand to
         # @option arguments [Boolean] :ignore_unavailable Whether to ignore missing or closed indices
         #
+        # Without `:index`, returns recovery information for all indices.
+        #
         # @see http://www.elasticsearch.org/guide/en/elasticsearch/reference/master/indices-recovery.html
         #
         def recovery(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
+          arguments = arguments.dup
+
           valid_params = [
             :detailed,
             :active_only,
@@ -36,7 +41,7 @@ module Elasticsearch
             :ignore_unavailable,
           ]
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)), "_recovery"
+          path = Utils.__pathify Utils.__listify((arguments[:index]? || "").as(String)), "_recovery"
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil
 

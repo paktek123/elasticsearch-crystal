@@ -12,6 +12,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ccr-put-follow.html
         #
         def follow(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:index) || arguments[:body]?.nil?
             raise ArgumentError.new("Required argument 'index' or 'body' missing")
           end

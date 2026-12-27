@@ -17,6 +17,8 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/index-modules-blocks.html#remove-index-block
         #
         def remove_block(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:index) || !arguments.has_key?(:block)
             raise ArgumentError.new("Required argument 'index' or 'block' missing")
           end

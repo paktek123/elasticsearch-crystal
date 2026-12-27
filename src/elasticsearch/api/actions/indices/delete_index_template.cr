@@ -4,6 +4,8 @@ module Elasticsearch
       module Actions
         # Delete a composable index template.
         def delete_index_template(arguments = {} of Symbol => String)
+          arguments = arguments.dup
+
           if !arguments.has_key?(:name)
             raise ArgumentError.new("Required argument 'name' missing")
           end

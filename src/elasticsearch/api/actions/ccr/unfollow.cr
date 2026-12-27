@@ -10,6 +10,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ccr-post-unfollow.html
         #
         def unfollow(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           if !arguments.has_key?(:index)
             raise ArgumentError.new("Required argument 'index' missing")
           end

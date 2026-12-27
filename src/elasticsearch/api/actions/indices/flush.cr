@@ -21,9 +21,14 @@ module Elasticsearch
         #                                                 unavailable (missing, closed, etc)
         # @option arguments [Boolean] :wait_if_ongoing Wait for a flush that is already running instead of failing
         #
+        # Without `:index`, flushes all indices.
+        #
         # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-flush/
         #
         def flush(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
+          arguments = arguments.dup
+
           valid_params = [
             :force,
             :ignore_unavailable,
@@ -33,7 +38,7 @@ module Elasticsearch
           ]
 
           method = "POST"
-          path = Utils.__pathify Utils.__listify(arguments[:index]), "_flush"
+          path = Utils.__pathify Utils.__listify(arguments[:index]? || ""), "_flush"
 
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = nil

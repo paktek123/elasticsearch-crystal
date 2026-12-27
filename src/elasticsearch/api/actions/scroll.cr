@@ -24,6 +24,7 @@ module Elasticsearch
       # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/scroll-api.html
       #
       def scroll(arguments = {} of Symbol => String)
+        arguments = arguments.dup
         valid_params = [
           :rest_total_hits_as_int,
         ]

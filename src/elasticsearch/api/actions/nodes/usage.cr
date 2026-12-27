@@ -17,6 +17,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/cluster-nodes-usage.html
         #
         def usage(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [:timeout]
 
           node_id = arguments.delete(:node_id) || ""

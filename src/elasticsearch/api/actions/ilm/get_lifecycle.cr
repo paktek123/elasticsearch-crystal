@@ -11,6 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-get-lifecycle.html
         #
         def get_lifecycle(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [:master_timeout, :timeout]
 
           policy = arguments.delete(:policy) || ""

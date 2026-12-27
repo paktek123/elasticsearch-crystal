@@ -11,6 +11,7 @@ module Elasticsearch
         # @see https://www.elastic.co/guide/en/elasticsearch/reference/current/ilm-migrate-to-data-tiers.html
         #
         def migrate_to_data_tiers(arguments = {} of Symbol => String)
+          arguments = arguments.dup
           valid_params = [
             :dry_run,
             :master_timeout,
