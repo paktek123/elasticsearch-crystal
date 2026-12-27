@@ -22,10 +22,16 @@ ENABLED = ["ping", "info_stack.yml", "index", "get", "get.yml", "exists", "delet
            "search_template",
            "sql",
            "terms_enum",
-           "validate_query"]
+           "validate_query",
+           "dangling_indices", "features", "graph", "health_report.yml", "license", "migration",
+           "search_application", "searchable_snapshots", "simulate", "snapshot", "ssl.yml", "streams",
+           "text_structure", "transform", "xpack_info.yml"]
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
-SKIP = {} of String => String
+SKIP = {
+  "search_application/20_behavioral_analytics.yml"       => "deprecated APIs the client does not have, #451",
+  "search_application/30_behavioral_analytics_event.yml" => "deprecated APIs the client does not have, #451",
+}
 
 root = ENV["YAML_TESTS_DIR"]? || raise "YAML_TESTS_DIR is not set; run `make yaml-tests`"
 
@@ -35,6 +41,8 @@ describe "elasticsearch-clients-tests" do
 
   ENABLED.each do |entry|
     path = File.join(root, entry)
+    # Some entries exist on only one branch of the tests.
+    next unless File.exists?(path)
     files = File.directory?(path) ? Dir.children(path).select(&.ends_with?(".yml")).sort!.map { |name| "#{entry}/#{name}" } : [entry]
 
     files.each do |file|

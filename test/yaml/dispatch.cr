@@ -11,7 +11,10 @@ module Elasticsearch::YamlRunner
     ARGUMENTS = [:index, :id, :body, :q, :refresh, :ignore, :requests_per_second, :scroll, :task_id,
                  :term_statistics, :wait_for_completion, :keep_on_completion,
                  :wait_for_completion_timeout, :name, :fields, :field, :x, :y, :zoom, :routing,
-                 :keep_alive, :format]
+                 :keep_alive, :format,
+                 :dest, :source, :repository, :snapshot, :target_snapshot, :storage,
+                 :collection_name, :event_type, :documents_to_sample, :timeout,
+                 :line_merge_size_limit, :lines_to_sample, :transform_id, :dry_run, :acknowledge]
 
     TABLE = {
       "bulk"           => Handler.new { |client, args| response(client.bulk(arguments(args))) },
@@ -25,7 +28,7 @@ module Elasticsearch::YamlRunner
       "info"           => Handler.new { |client, args| response(client.info(arguments(args))) },
       "ping"           => Handler.new { |client, args| JSON::Any.new(client.ping(arguments(args))) },
       "search"         => Handler.new { |client, args| response(client.search(arguments(args))) },
-    }.merge(DOCUMENTS).merge(SEARCH)
+    }.merge(DOCUMENTS).merge(SEARCH).merge(PLATFORM)
 
     # The YAML arguments as client arguments. Raises on a name not in `ARGUMENTS`,
     # so that nothing a test asks for is silently dropped.
@@ -56,3 +59,4 @@ end
 
 require "./dispatch/documents"
 require "./dispatch/search"
+require "./dispatch/platform"

@@ -99,6 +99,24 @@ describe Elasticsearch::YamlRunner::Dispatch do
     end
   end
 
+  it "calls the snapshot, license and other smaller APIs" do
+    {
+      {"snapshot.create", %({"repository": "r", "snapshot": "s"}), "PUT", "_snapshot/r/s"},
+      {"license.get", %({}), "GET", "_license"},
+      {"xpack.info", %({}), "GET", "_xpack"},
+      {"health_report", %({}), "GET", "_health_report"},
+      {"transform.start_transform", %({"transform_id": "t"}), "POST", "_transform/t/_start"},
+    }.each do |api, args, method, path|
+      request = call(api, args)
+      {request.method, request.path}.should eq({method, path})
+    end
+  end
+
+  it "parses a JSON text body for the smaller APIs" do
+    request = call("license.post", {"body" => %({"licenses": []})}.to_json)
+    request.body.should eq %({"licenses":[]})
+  end
+
   it "rejects an argument it does not know" do
     expect_raises(Elasticsearch::YamlRunner::Failure, %(unsupported argument "nope")) do
       call("search", %({"nope": 1}))
