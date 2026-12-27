@@ -47,7 +47,7 @@ module Elasticsearch
         unless format.nil? || format.to_s.downcase == "json"
           raise ArgumentError.new("Argument 'format' must be json")
         end
-        raise ArgumentError.new("Argument 'poll_wait' must be positive") unless poll_wait.positive?
+        raise ArgumentError.new("Argument 'poll_wait' must be positive") unless poll_wait > Time::Span.zero
 
         # A copy that also takes the String values added here.
         submit = {} of Symbol => typeof(arguments.first_value) | String
@@ -71,7 +71,7 @@ module Elasticsearch
             wait = poll_wait
             if timeout
               left = timeout - (Helpers.now - started)
-              raise AsyncQueryTimeoutError.new(id, timeout) unless left.positive?
+              raise AsyncQueryTimeoutError.new(id, timeout) unless left > Time::Span.zero
               wait = Math.min(wait, left)
             end
             poll = get_options.merge({:id => id, :wait_for_completion_timeout => milliseconds(wait)})
