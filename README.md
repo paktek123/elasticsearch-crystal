@@ -320,6 +320,23 @@ client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
 ```
 
+### Anomaly detection jobs
+
+Anomaly detection needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+client.ml.put_job({:job_id => "requests", :body => {
+  "analysis_config"  => {"bucket_span" => "15m", "detectors" => [{"function" => "count"}]},
+  "data_description" => {"time_field" => "timestamp"},
+}})
+client.ml.open_job({:job_id => "requests"})
+# deprecated in favour of datafeeds; documents are sent as NDJSON
+client.ml.post_data({:job_id => "requests", :body => [{"timestamp" => 1_700_000_000_000_i64}]})
+client.ml.close_job({:job_id => "requests"})
+```
+
+Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`.
+
 ### ML calendars, filters and maintenance
 
 These need a trial or paid (platinum or higher) license.
