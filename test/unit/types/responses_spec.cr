@@ -5,6 +5,14 @@ module TypedResponsesSpec
     include JSON::Serializable
   end
 
+  record Mixed, value : Int32 | Bool do
+    include JSON::Serializable
+  end
+
+  record Dated, at : Time do
+    include JSON::Serializable
+  end
+
   # All values below are fake. Shapes follow ES 8.19 / 9.x responses.
   SEARCH_8 = %({"took":3,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},
     "hits":{"total":{"value":2,"relation":"eq"},"max_score":1.5,"hits":[
@@ -112,7 +120,29 @@ describe Elasticsearch::Types do
 
     raw = TypedResponsesSpec.client("{}")
     raw.canned = "not json"
-    expect_raises(ArgumentError, /expected JSON response/) { raw.count_as({:index => "x"}) }
+    error = expect_raises(ArgumentError, /expected JSON response, got 8 bytes of text/) { raw.count_as({:index => "x"}) }
+    error.message.to_s.should_not contain("not json")
+  end
+
+  it "names the types and attributes when a response does not fit" do
+    hit = ->(source : String) do
+      TypedResponsesSpec.client(%({"took":1,"timed_out":false,"_shards":{"total":1,"successful":1,"failed":0},"hits":{"hits":[{"_index":"b","_id":"1","_source":#{source}}]}}))
+    end
+
+    error = expect_raises(JSON::SerializableError, /Expected Int but was String/) { hit.call(%({"title":"t","pages":"sample"})).search_as(TypedResponsesSpec::Book) }
+    error.message.to_s.should contain("Book#pages")
+    error.message.to_s.should contain("#hits")
+    error.klass.should contain("SearchResponse")
+
+    error = expect_raises(JSON::SerializableError, /Missing JSON attribute: title/i) { hit.call(%({"pages":1})).search_as(TypedResponsesSpec::Book) }
+    error.message.to_s.should contain("Book")
+
+    error = expect_raises(JSON::SerializableError, /Couldn't parse \(.*\)/) { hit.call(%({"value":"sample"})).search_as(TypedResponsesSpec::Mixed) }
+    error.message.to_s.should contain("Mixed#value")
+    error.inspect_with_backtrace.should_not contain("sample")
+
+    error = expect_raises(JSON::ParseException, /declared type/) { hit.call(%({"at":"sample"})).search_as(TypedResponsesSpec::Dated) }
+    error.inspect_with_backtrace.should_not contain("sample")
   end
 
   it "parses a hit without _id" do

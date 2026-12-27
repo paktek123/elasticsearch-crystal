@@ -1,3 +1,4 @@
+require "./decoding"
 require "./responses"
 
 module Elasticsearch
@@ -8,7 +9,7 @@ module Elasticsearch
       # `klass`. Non-JSON bodies and Elasticsearch error bodies raise a clear
       # `ArgumentError` instead of an obscure `JSON::SerializableError`.
       private def __typed(klass, body)
-        raise ArgumentError.new("expected JSON response, got: #{body.to_s[0, 200]}") if body.is_a?(String)
+        raise ArgumentError.new("expected JSON response, got #{body.bytesize} bytes of text (the typed methods need the JSON format)") if body.is_a?(String)
         if (h = body.as_h?) && (error = h["error"]?)
           if (e = error.as_h?)
             raise ArgumentError.new("Elasticsearch error: #{e["type"]?} #{e["reason"]?}".strip)
@@ -16,7 +17,7 @@ module Elasticsearch
             raise ArgumentError.new("Elasticsearch error: #{error.to_s[0, 200]}")
           end
         end
-        klass.from_json(body.to_json)
+        Types::Decoding.decode(klass, body.to_json)
       end
     end
 
