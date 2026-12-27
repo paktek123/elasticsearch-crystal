@@ -962,6 +962,8 @@ written before a failure remain in the target. The scroll is cleared in every ca
 
 ## Common query parameters
 
+A list-valued query parameter can be given as an Array or a comma-separated String: `expand_wildcards: ["open", "closed"]` is sent as `expand_wildcards=open,closed`. Parameters whose name ends in `[]` (Prometheus `match[]`) are sent once per value.
+
 Every API accepts these arguments without raising `ArgumentError`:
 
 - `:error_trace`: include the stack trace in error responses

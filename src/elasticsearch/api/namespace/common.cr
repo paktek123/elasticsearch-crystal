@@ -364,6 +364,15 @@ module Elasticsearch
           end
         end
 
+        # The query parameter sent for an argument: an Array becomes a comma-separated
+        # list, except for `match[]`-style keys, which keep one value per element.
+        def self.query_value(key : String, value) : String | Array(String)
+          value = value.raw if value.is_a?(JSON::Any)
+          return value.to_s unless value.is_a?(Array)
+          items = value.map(&.to_s)
+          key.ends_with?("[]") ? items : items.join(",")
+        end
+
         # Builds "path" or "path?query" (no trailing "?" when params are empty).
         def self.build_url(path, params) : String
           query = build_query(params)
@@ -600,7 +609,7 @@ module Elasticsearch
             next if k.to_s == "body"
             # Path-only arguments (index, type, id, ...) are never query params on POST or PUT
             next if (method == "POST" || method == "PUT") && Constants::POST_PATH_ONLY_PARAMS.includes?(k.to_s)
-            query_params[k.to_s] = v.is_a?(Array) && k.to_s.ends_with?("[]") ? v.map(&.to_s) : v.to_s
+            query_params[k.to_s] = Client.query_value(k.to_s, v)
           end
 
           opaque_id ||= @settings[:opaque_id]?.try(&.to_s)
