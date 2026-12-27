@@ -36,6 +36,8 @@ module Elasticsearch
         arguments = arguments.clone
         index = arguments.delete(:index) || ""
 
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :ignore_unavailable,
           :ignore_throttled,

@@ -11,7 +11,7 @@ module Elasticsearch
         # Local setup (a global before_each would run once per file compiled into the same spec run).
         setup = -> {
           subject.indices.create({:index => "eql_test_index", :body => {"mappings" => {"properties" => {"@timestamp" => {"type" => "date"}, "event" => {"properties" => {"category" => {"type" => "keyword"}}}}}}})
-          subject.index({:index => "eql_test_index", :type => "_doc", :id => "1",
+          subject.index({:index => "eql_test_index", :id => "1",
                          :body => {"@timestamp" => "2024-01-01T00:00:00Z", "event" => {"category" => "process"}, "message" => "start"}})
           subject.indices.refresh({:index => "eql_test_index"})
         }

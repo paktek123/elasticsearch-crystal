@@ -14,7 +14,7 @@ module Elasticsearch
       # @option arguments [String] :index The name of the index (*Required*)
       # @option arguments [String] :id Document ID (optional, will be auto-generated if missing)
       # @option arguments [Hash] :body The document (*Required*)
-      # @option arguments [String] :type Ignored; Elasticsearch 8 and 9 have no mapping types
+      # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [String] :op_type Only `create` is accepted, and it is implied
       #
       # Also accepts the query parameters of {Actions#index}, except `:if_seq_no` and `:if_primary_term`.
@@ -30,6 +30,8 @@ module Elasticsearch
         if (op_type = arguments[:op_type]?) && op_type.to_s != "create"
           raise ArgumentError.new("Argument 'op_type' must be 'create' for create")
         end
+
+        Utils.__ignore_type(arguments)
 
         valid_params = [
           :include_source_on_error,
@@ -47,9 +49,7 @@ module Elasticsearch
 
         id = arguments[:id]?
         method = id ? "PUT" : "POST"
-        path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          id ? "_create" : "_doc",
-          Utils.__escape(id || "")
+        path = Utils.__document_path(arguments[:index], id.nil? ? "_doc" : "_create", id)
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         params.delete(:op_type)

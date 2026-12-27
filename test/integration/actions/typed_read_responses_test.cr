@@ -17,7 +17,7 @@ module Elasticsearch
           subject.indices.delete({:index => index, :ignore => 404})
           subject.indices.create({:index => index, :body => {"mappings" => {"properties" => {"title" => {"type" => "keyword"}}}}})
           (1..2).each do |i|
-            subject.index({:index => index, :type => "_doc", :id => i.to_s, :body => {"title" => "Test #{i}"}})
+            subject.index({:index => index, :id => i.to_s, :body => {"title" => "Test #{i}"}})
           end
           subject.indices.refresh({:index => index})
         end

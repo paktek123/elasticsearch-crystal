@@ -15,13 +15,12 @@ module Elasticsearch
         it "check if a document exists" do
           subject.indices.create({:index => "test_index"})
           subject.create({:index => "test_index",
-                          :type  => "_doc",
                           :id    => "1",
                           :body  => {
                             "title" => "Test 1",
                             "tags"  => ["y", "z"],
                           }})
-          subject.exists({:index => "test_index", :type => "_doc", :id => "1"})
+          subject.exists({:index => "test_index", :id => "1"})
         end
       end
     end

@@ -28,6 +28,8 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'id' or 'index' missing")
         end
 
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :preference,
           :realtime,
@@ -41,9 +43,7 @@ module Elasticsearch
         ]
 
         method = "HEAD"
-        path = Utils.__pathify Utils.__path_segment(arguments[:index], "index"),
-          "_source",
-          Utils.__path_segment(arguments[:id], "id")
+        path = Utils.__document_path(arguments[:index], "_source", arguments[:id].to_s)
 
         validated = Utils.__validate_and_extract_params arguments, valid_params
         # A separate hash: writing back would have to match the caller's value type.

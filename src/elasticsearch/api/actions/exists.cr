@@ -9,7 +9,7 @@ module Elasticsearch
       #
       # @option arguments [String] :id The document ID (*Required*)
       # @option arguments [String] :index The name of the index (*Required*)
-      # @option arguments [String] :type The type of the document (optional, default `_doc`)
+      # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [List] :stored_fields A comma-separated list of stored fields to return in the response
       # @option arguments [String] :preference Specify the node or shard the operation should be performed on (default: random)
       # @option arguments [Boolean] :realtime Specify whether to perform the operation in realtime or search mode
@@ -29,7 +29,8 @@ module Elasticsearch
         if !arguments.has_key?(:id) || !arguments.has_key?(:index)
           raise ArgumentError.new("Required argument 'id' or 'index' missing")
         end
-        type = (arguments[:type]? || "_doc").as(String)
+
+        Utils.__ignore_type(arguments)
 
         valid_params = [
           :preference,
@@ -45,9 +46,7 @@ module Elasticsearch
         ]
 
         method = "HEAD"
-        path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          Utils.__escape(type),
-          Utils.__escape(arguments[:id].as(String))
+        path = Utils.__document_path(arguments[:index], "_doc", arguments[:id].to_s)
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = nil

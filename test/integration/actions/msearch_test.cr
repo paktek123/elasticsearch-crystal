@@ -10,8 +10,8 @@ module Elasticsearch
 
         it "should run two queries in one request" do
           subject.indices.create({:index => "test_index"})
-          subject.index({:index => "test_index", :type => "_doc", :id => "1", :refresh => "true", :body => {"title" => "foo"}})
-          subject.index({:index => "test_index", :type => "_doc", :id => "2", :refresh => "true", :body => {"title" => "bar"}})
+          subject.index({:index => "test_index", :id => "1", :refresh => "true", :body => {"title" => "foo"}})
+          subject.index({:index => "test_index", :id => "2", :refresh => "true", :body => {"title" => "bar"}})
           # PUT does not send query params on this branch, so refresh explicitly.
           subject.indices.refresh({:index => "test_index"})
           response = subject.msearch({:index => "test_index", :body => [

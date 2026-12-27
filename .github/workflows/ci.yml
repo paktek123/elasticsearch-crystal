@@ -219,6 +219,8 @@ jobs:
         env:
           discovery.type: single-node
           xpack.security.enabled: "false"
+          # Some APIs, such as query rules, need more than a basic license.
+          xpack.license.self_generated.type: trial
           ES_JAVA_OPTS: -Xms512m -Xmx512m
         ports:
           - 9250:9200

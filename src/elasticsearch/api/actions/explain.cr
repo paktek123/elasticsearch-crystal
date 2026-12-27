@@ -7,16 +7,16 @@ module Elasticsearch
       #
       # @example Passing the query in the Lucene query syntax as the `:q` URL parameter
       #
-      #     client.explain index: 'myindex', type: 'mytype', id: '1', q: 'test'
+      #     client.explain index: 'myindex', id: '1', q: 'test'
       #
       # @example Passing the query in the Query DSL as the request `:body`
       #
-      #     client.explain index: 'myindex', type: 'mytype', id: '1',
+      #     client.explain index: 'myindex', id: '1',
       #                    body: { query: { match: { title: 'test' } } }
       #
       # @option arguments [String] :id The document ID (*Required*)
       # @option arguments [String] :index The name of the index (*Required*)
-      # @option arguments [String] :type The type of the document (*Required*)
+      # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [Hash] :body The query definition using the Query DSL (*Required*)
       # @option arguments [Boolean] :analyze_wildcard Specify whether wildcards and prefix queries in the query string
       #                                               query should be analyzed (default: false)
@@ -44,6 +44,8 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'index' or 'id' missing")
         end
 
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :analyze_wildcard,
           :analyzer,
@@ -61,9 +63,7 @@ module Elasticsearch
 
         method = "GET"
         # ES 8+ has no mapping types: GET <index>/_explain/<id>
-        path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          "_explain",
-          Utils.__escape(arguments[:id].as(String))
+        path = Utils.__document_path(arguments[:index], "_explain", arguments[:id].to_s)
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         if arguments.has_key? :body
