@@ -1914,7 +1914,7 @@ client = Elasticsearch::API::Client.new({
 
 ## Retries
 
-A failed request is retried on the next node, immediately and up to 3 times by default. With one node, it is retried on that node.
+A failed request is retried on the next node, up to 3 times by default and immediately unless a delay is set (see below). With one node, it is retried on that node.
 
 ```crystal
 client = Elasticsearch::API::Client.new({
@@ -1938,6 +1938,17 @@ A request that must not run twice can opt out with `retry: false`. It is then tr
 client.perform_request("PUT", "_watcher/watch/my_watch/_execute", retry: false)
 ```
 - Invalid values raise `ArgumentError`.
+
+With one node, or when the whole cluster answers 429 or 503, immediate retries are used up within milliseconds. To wait between attempts, set both `:retry_backoff_base` and `:retry_backoff_cap`, in seconds. Both default to 0, and there is no delay unless both are above 0.
+
+```crystal
+client = Elasticsearch::API::Client.new({
+  :retry_backoff_base => 0.5,
+  :retry_backoff_cap  => 8,
+})
+```
+
+Before retry `n` (1 for the first) the client sleeps a random time between 0 and `min(cap, base * 2 ** (n - 1))` seconds. A negative or non-numeric value, or a cap below the base when both are above 0, raises `ArgumentError` when the client is built. The one-time resend on a stale pooled connection is not delayed, and `Retry-After` headers are not read.
 
 ## Compression
 
