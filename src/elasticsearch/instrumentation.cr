@@ -10,6 +10,11 @@ module Elasticsearch
     getter path : String
     # HTTP status; nil before the request and when no response was received.
     property status : Int32?
+    # Node the last attempt was sent to; nil in `before_request` and when no node was tried.
+    property host : String?
+    property port : Int32?
+    # Retries counted in `:max_retries`; 0 when the first attempt is final.
+    property retries : Int32 = 0
     # Time spent on the request; nil in `before_request`.
     property duration : Time::Span?
     # The exception the request raised, if any. Stays nil for a `HEAD` request answered

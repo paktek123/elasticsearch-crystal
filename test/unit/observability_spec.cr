@@ -49,7 +49,98 @@ private def with_client(hook : Elasticsearch::Instrumentation, status = 200, &)
   end
 end
 
+# A local node that answers with `status`; returns the server and its port.
+private def stub_node(status = 200) : {HTTP::Server, Int32}
+  server = HTTP::Server.new do |context|
+    context.response.status_code = status
+    context.response.content_type = "application/json"
+    context.response.print "{}"
+  end
+  port = server.bind_tcp("127.0.0.1", 0).port
+  spawn { server.listen }
+  Fiber.yield
+  {server, port}
+end
+
+# Yields a client of one stub node per status, with the nodes' ports.
+private def with_nodes(hook : Elasticsearch::Instrumentation, statuses : Array(Int32), max_retries = 3, &)
+  nodes = statuses.map { |status| stub_node(status) }
+  ports = nodes.map(&.[1])
+  client = Elasticsearch::API::Client.new({:hosts => ports.map { |port| "http://127.0.0.1:#{port}" }, :instrumentation => hook,
+                                           :max_retries => max_retries})
+  begin
+    yield client, ports
+  ensure
+    client.close
+    nodes.each(&.[0].close)
+  end
+end
+
+private class NodeRecording < Elasticsearch::Instrumentation
+  getter before = [] of {String?, Int32?, Int32}
+  getter after = [] of {String?, Int32?, Int32}
+
+  def before_request(event : Elasticsearch::RequestEvent) : Nil
+    @before << {event.host, event.port, event.retries}
+  end
+
+  def after_request(event : Elasticsearch::RequestEvent) : Nil
+    @after << {event.host, event.port, event.retries}
+  end
+end
+
+# Makes the next request start at the first node; the pool starts at a random one.
+private def start_at_first_node(client)
+  nodes = client.node_pool.nodes
+  until client.node_pool.next_node == nodes.last
+  end
+end
+
 describe "observability" do
+  {false, true}.each do |streaming|
+    form = streaming ? "streaming" : "plain"
+
+    it "reports the node of a #{form} request to a single node" do
+      hook = NodeRecording.new
+      with_nodes(hook, [200]) do |client, ports|
+        streaming ? client.perform_request("GET", "i") { } : client.perform_request("GET", "i")
+        hook.before.should eq [{nil, nil, 0}]
+        hook.after.should eq [{"127.0.0.1", ports[0], 0}]
+      end
+    end
+
+    it "reports the second node after a failover of a #{form} request" do
+      hook = NodeRecording.new
+      with_nodes(hook, [503, 200]) do |client, ports|
+        start_at_first_node(client)
+        streaming ? client.perform_request("GET", "i") { } : client.perform_request("GET", "i")
+        hook.before.should eq [{nil, nil, 0}]
+        hook.after.should eq [{"127.0.0.1", ports[1], 1}]
+      end
+    end
+
+    it "reports the last node of a #{form} request when retries are used up" do
+      hook = NodeRecording.new
+      with_nodes(hook, [503, 503], max_retries: 2) do |client, ports|
+        start_at_first_node(client)
+        expect_raises(Elasticsearch::ApiError) do
+          streaming ? client.perform_request("GET", "i") { } : client.perform_request("GET", "i")
+        end
+        hook.after.should eq [{"127.0.0.1", ports[0], 2}]
+      end
+    end
+  end
+
+  it "reports the node and retries when no connection can be opened" do
+    hook = NodeRecording.new
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.local_address.port
+    server.close
+    client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :instrumentation => hook, :max_retries => 1})
+    expect_raises(Elasticsearch::ConnectionError) { client.info }
+    hook.after.should eq [{"127.0.0.1", port, 1}]
+  end
+
   it "logs method, path, status and duration without the query string or credentials" do
     with_client(Recording.new) do |client|
       Log.capture("elasticsearch") do |logs|

@@ -1871,7 +1871,7 @@ data sources and `reload_secure_settings` are redacted, and a body that is not v
 `[N bytes]`. Bodies of successful streamed responses are not logged.
 
 For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same
-`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`),
+`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`),
 so an OpenTelemetry span can be opened in one and closed in the other:
 
 ```crystal
@@ -1909,6 +1909,11 @@ end
 `endpoint_name` is the API name from the Elasticsearch specification. One event covers a request
 including its connection retry, and for the block form of `perform_request` it includes the time
 spent in the block.
+
+In `after_request`, `host` and `port` name the node of the last attempt (both nil in
+`before_request`), e.g. for the OpenTelemetry attributes `server.address` and `server.port`.
+`retries` is the number of retries counted in `:max_retries`, 0 when the first attempt is final.
+Resending on a new socket after a broken pooled connection is not counted.
 
 ## Custom headers and X-Opaque-Id
 
