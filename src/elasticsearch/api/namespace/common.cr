@@ -3,6 +3,7 @@ require "http/client"
 require "json"
 require "../../errors"
 require "../../instrumentation"
+require "../../transport/limited_body"
 require "../../transport/node_pool"
 require "../../transport/sniffer"
 require "../../transport/stream_body"
@@ -299,8 +300,8 @@ module Elasticsearch
         end
 
         # Lazily built pools of persistent connections, one per node, see `:hosts`,
-        # `:pool_size`, `:connect_timeout`, `:request_timeout` and `:max_idle_time` settings. Built under
-        # a lock so that parallel first requests all get the same pools.
+        # `:pool_size`, `:connect_timeout`, `:request_timeout`, `:max_idle_time` and `:max_response_size` settings.
+        # Built under a lock so that parallel first requests all get the same pools.
         def node_pool : Elasticsearch::Transport::NodePool
           sniffer = nil
           nodes = @pool_lock.synchronize do
@@ -327,7 +328,8 @@ module Elasticsearch
             seconds(@settings[:request_timeout]?),
             config.tls_context,
             config.proxy,
-            config.max_idle_time)
+            config.max_idle_time,
+            config.max_response_size)
         end
 
         # Nil unless one of the sniffing settings is on.
@@ -490,6 +492,7 @@ module Elasticsearch
         # 4xx/5xx responses are read and raised as by the non-block form, without calling
         # the block; a status listed in `:ignore` does not call it either and returns nil.
         # Retries work as in the non-block form, but only before the block is called.
+        # `:max_response_size` applies to error bodies only, not to what the block reads.
         # Failures while reading `body_io` raise `ConnectionTimeout` or `ConnectionError`;
         # other exceptions from the block are not rewritten.
         #
@@ -518,7 +521,8 @@ module Elasticsearch
                   log_warnings(Response.parse_warnings(response.headers.get?("Warning")))
 
                   if response.status_code >= 400
-                    error = HTTP::Client::Response.new(response.status, response.body_io?.try(&.gets_to_end), response.headers)
+                    error_body = response.body_io?.try { |io| Elasticsearch::Transport::LimitedBody.read_all(io, config.max_response_size) }
+                    error = HTTP::Client::Response.new(response.status, error_body, response.headers)
                     trace_body("response", event.path, error.body?)
                     raise_on_error(Client.parse_response(error, method), ignore)
                     nil
@@ -854,7 +858,7 @@ module Elasticsearch
         # Reads away the body of a response that is retried, so that its connection can
         # be reused. When that fails the connection is discarded and the retry goes on.
         private def skip_body(response : HTTP::Client::Response) : Nil
-          response.body_io?.try &.skip_to_end
+          response.body_io?.try { |io| Elasticsearch::Transport::LimitedBody.skip_all(io, config.max_response_size) }
         rescue Elasticsearch::ConnectionError
         end
 
