@@ -67,7 +67,7 @@ module Elasticsearch
             :time,
           ]
 
-          index = arguments.delete(:index) || ""
+          index = Utils.__list_names(arguments.delete(:index), "index")
 
           method = "GET"
 

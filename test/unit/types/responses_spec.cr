@@ -1,4 +1,5 @@
 require "../../spec_helper_base"
+require "big/json"
 
 module TypedResponsesSpec
   record Book, title : String, pages : Int32 do
@@ -11,6 +12,29 @@ module TypedResponsesSpec
 
   record Dated, at : Time do
     include JSON::Serializable
+  end
+
+  record Priced, price : BigDecimal do
+    include JSON::Serializable
+  end
+
+  # Accepts "ok" only. Raises the exception named by the first word otherwise, with
+  # the whole value as its message.
+  module RaisingConverter
+    def self.from_json(pull : JSON::PullParser) : String
+      value = pull.read_string
+      return value if value == "ok"
+      raise KeyError.new(value) if value.starts_with?("key")
+      raise Exception.new(value, cause: Exception.new(value)) if value.starts_with?("nested")
+      raise JSON::ParseException.new(value, 1, 1)
+    end
+  end
+
+  struct Converted
+    include JSON::Serializable
+
+    @[JSON::Field(converter: TypedResponsesSpec::RaisingConverter)]
+    getter code : String
   end
 
   # All values below are fake. Shapes follow ES 8.19 / 9.x responses.
@@ -143,6 +167,30 @@ describe Elasticsearch::Types do
 
     error = expect_raises(JSON::ParseException, /declared type/) { hit.call(%({"at":"sample"})).search_as(TypedResponsesSpec::Dated) }
     error.inspect_with_backtrace.should_not contain("sample")
+  end
+
+  it "raises JSON::ParseException naming the type when a BigDecimal or a converter does not accept a value" do
+    get = ->(source : String) { TypedResponsesSpec.client(%({"_index":"b","_id":"1","found":true,"_source":#{source}})) }
+
+    get.call(%({"price":"1.50"})).get_as(TypedResponsesSpec::Priced, {:index => "b", :id => "1"}).source.not_nil!.price.should eq BigDecimal.new("1.5")
+
+    error = expect_raises(JSON::ParseException, /declared type/) do
+      get.call(%({"price":"sample"})).get_as(TypedResponsesSpec::Priced, {:index => "b", :id => "1"})
+    end
+    error.message.to_s.should contain("Priced")
+    error.inspect_with_backtrace.should_not contain("sample")
+    error.cause.should be_nil
+
+    get.call(%({"code":"ok"})).get_as(TypedResponsesSpec::Converted, {:index => "b", :id => "1"}).source.not_nil!.code.should eq "ok"
+
+    ["key sample", "nested sample", "sample", "Expected date but was sample", "Couldn't parse sample from the field"].each do |value|
+      error = expect_raises(JSON::ParseException, /declared type/) do
+        get.call({"code" => value}.to_json).get_as(TypedResponsesSpec::Converted, {:index => "b", :id => "1"})
+      end
+      error.message.to_s.should contain("Converted")
+      error.inspect_with_backtrace.should_not contain("sample")
+      error.cause.should be_nil
+    end
   end
 
   it "parses a hit without _id" do

@@ -68,10 +68,10 @@ module Elasticsearch
 
           arguments = arguments.clone
 
-          index = arguments.delete(:index) || ""
+          index = Utils.__list_names(arguments.delete(:index), "index")
 
           method = "POST"
-          path = Utils.__pathify(Utils.__listify(index.as(String)), "_async_search")
+          path = Utils.__pathify(Utils.__listify(index), "_async_search")
           params = Utils.__validate_and_extract_params arguments, valid_params
           body = arguments[:body]?
 

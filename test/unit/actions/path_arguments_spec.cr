@@ -51,8 +51,13 @@ describe "Path arguments (fake transport)" do
   it_rejects "indices.rollover", :alias, ["", " ", ".", ".."]
   it_rejects "indices.rollover", :new_index, ["", " ", ".", ".."], {:alias => "logs"}
 
+  it_rejects "indices.put_mapping", :index, [nil, "", " ", ",", ".", "..", "a,.."], {:body => "{}"}
+  it_rejects "async_search.submit", :index, [".", "..", "a,.."]
+  it_rejects "async_search.submit", :index, [["a", ".."], ["."]]
+  it_rejects "cat.indices", :index, [".", "..", "a,.."]
+
   it_rejects "snapshot.delete", :snapshot, ["", " ", ".", ".."], {:repository => "r"}
-  it_rejects "snapshot.delete", :repository, ["", " ", ".", ".."], {:snapshot => "s"}
+  it_rejects "snapshot.delete", :repository, [nil, "", " ", ",", ".", ".."], {:snapshot => "s"}
   it_rejects "snapshot.delete_repository", :repository, ["", " ", ".", ".."]
   it_rejects "ingest.delete_pipeline", :id, ["", " ", ".", ".."]
   it_rejects "ilm.delete_lifecycle", :policy, ["", " ", ".", ".."]

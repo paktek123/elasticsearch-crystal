@@ -6,20 +6,24 @@ module Elasticsearch
     # Reads response JSON into a type. Errors name the types and attributes involved
     # and what was expected, in the same form on every Crystal version.
     module Decoding
+      # The names of `JSON::PullParser::Kind`.
+      KINDS = "Null|Bool|Int|Float|String|BeginArray|EndArray|BeginObject|EndObject|EOF"
+
       # Parts of the stdlib messages that are kept, as they come from the declared type.
       REASONS = {
-        /\AExpected \w+ but was \w+/,
+        /\AExpected (?:#{KINDS}) but was (?:#{KINDS})\b/,
         /\AMissing JSON attribute: [^\n]+?(?= at line \d|\n|\z)/i,
-        /\ACouldn't parse [^\n"]+?(?= from )/,
+        /\ACouldn't parse \([^\n"]+?\)(?= from )/,
       }
 
       def self.decode(type : T.class, json : String) : T forall T
         T.from_json(json)
-      rescue ex : JSON::ParseException | Time::Format::Error
-        raise error(ex)
+      rescue ex
+        # Not only JSON::ParseException: `BigDecimal` and custom converters raise their own types
+        raise error(ex, T.to_s)
       end
 
-      private def self.error(ex : Exception) : Exception
+      private def self.error(ex : Exception, type : String) : Exception
         # The error of the outermost type comes first, its causes are those of nested types
         chain = [ex] of Exception
         while cause = chain.last.cause
@@ -33,6 +37,7 @@ module Elasticsearch
             io << "\n  parsing " << error.klass
             error.attribute.try { |attribute| io << '#' << attribute }
           end
+          io << "\n  parsing " << type unless ex.is_a?(JSON::SerializableError)
         end
 
         case ex
