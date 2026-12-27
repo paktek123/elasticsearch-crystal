@@ -72,6 +72,8 @@ module Elasticsearch
       # * `:min_delay_between_sniffing` - seconds (default 10)
       #   Sniffing cannot be combined with `:cloud_id` or `:server_mode => :serverless`.
       # * `:user`, `:password` - credentials for HTTP basic authentication
+      # * `:token_provider` - an `Elasticsearch::TokenProvider` asked for a bearer token
+      #   on each request
       # * `:ca_file`  - path to a CA certificate bundle used to verify the server
       # * `:verify`   - verify the server certificate (default `true`)
       # * `:ca_fingerprint` - SHA-256 fingerprint (hex, colons optional, case-insensitive)
@@ -151,9 +153,10 @@ module Elasticsearch
           # Symbol values (such as `:server_mode => :serverless`) are stored as Strings: settings
           # are read as Strings, and `Settings` has no Symbol value type.
           hash.each do |key, value|
-            # An instrumentation object is shared with the caller, not copied.
+            # Instrumentation and token provider objects are shared with the caller, not copied.
             settings[key] = case value
                             when Elasticsearch::Instrumentation then value
+                            when Elasticsearch::TokenProvider   then value
                             when Symbol                         then value.to_s
                             else                                     value.clone
                             end

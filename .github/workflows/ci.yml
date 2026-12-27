@@ -155,6 +155,50 @@ jobs:
       - name: Run secured integration specs
         run: make run-secure-test
 
+  # The ML APIs need a trial or paid license, so their specs are pending in the jobs above.
+  integration-ml:
+    name: Integration ML (ES ${{ matrix.es }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        es: ["8.19.27", "9.6.0"]
+    services:
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:${{ matrix.es }}
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          xpack.license.self_generated.type: trial
+          xpack.ml.enabled: "true"
+          ES_JAVA_OPTS: -Xms2g -Xmx2g
+        ports:
+          - 9250:9200
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1.10.0
+        with:
+          crystal: latest
+      - name: Install dependencies
+        run: shards install
+      - name: Wait for Elasticsearch
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "localhost:9250/_cluster/health?wait_for_status=yellow&timeout=10s"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Elasticsearch did not become healthy" >&2
+          exit 1
+      - name: Run ML integration specs
+        env:
+          ES_TEST_TRIAL: "1"
+        run: crystal spec --verbose test/integration/ml/*.cr
+
   # The shared API tests of the Elasticsearch clients. Not in the `needs` of `CI passed`:
   # the tests come from a moving branch.
   yaml-tests:
@@ -195,10 +239,10 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [build, integration, integration-secured]
+    needs: [build, integration, integration-secured, integration-ml]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless every job succeeded
-        if: needs.build.result != 'success' || needs.integration.result != 'success' || needs.integration-secured.result != 'success'
+        if: needs.build.result != 'success' || needs.integration.result != 'success' || needs.integration-secured.result != 'success' || needs.integration-ml.result != 'success'
         run: exit 1
