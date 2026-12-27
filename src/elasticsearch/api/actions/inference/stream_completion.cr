@@ -40,7 +40,7 @@ module Elasticsearch
           headers = {"Accept" => "text/event-stream", "Content-Type" => "application/json"}
 
           perform_request("POST", path, params, arguments[:body], headers, endpoint: endpoint) do |response|
-            Elasticsearch::Helpers::ServerSentEvents.each(response.body_io) do |event, type|
+            Elasticsearch::Helpers::ServerSentEvents.each(response.body_io, config.max_response_size) do |event, type|
               if type == "error"
                 status = event["status"]?.try(&.as_i?) || __status_from_code(event) || 500
                 raise_on_error(Common::Response.new(status, event, response.headers))
