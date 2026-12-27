@@ -7,7 +7,7 @@ module Elasticsearch
         # Sends POST when a body is given, GET otherwise.
         #
         # @option arguments [String] :job_id The job ID (*Required*)
-        # @option arguments [String] :snapshot_id A single snapshot ID (optional; omit for all)
+        # @option arguments [String, Array] :snapshot_id A snapshot ID or a list of them (optional; omit for all)
         # @option arguments [Hash] :body The same settings as a request body, with paging under `page` (optional)
         # @option arguments [Boolean] :desc Sort in descending order
         # @option arguments [String] :start Start of the time range
@@ -19,7 +19,7 @@ module Elasticsearch
         #
         def get_model_snapshots(arguments = {} of Symbol => String)
           job_id = Utils.__path_segment(arguments[:job_id]?, "job_id")
-          snapshot_id = arguments.has_key?(:snapshot_id) ? Utils.__path_segment(arguments[:snapshot_id]?, "snapshot_id") : ""
+          snapshot_id = arguments.has_key?(:snapshot_id) ? Utils.__name_list(arguments[:snapshot_id]?, "snapshot_id") : ""
           body = arguments[:body]?
           valid_params = [:desc, :end, :from, :size, :sort, :start, :job_id, :snapshot_id]
           method = body.nil? ? "GET" : "POST"
