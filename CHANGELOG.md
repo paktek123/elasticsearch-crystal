@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `:index`, `:h`, `:name`, `:fields`, `:node_id` and `:snapshot` accept an Array of names wherever they take a list, and an empty Array raises `ArgumentError` (Elasticsearch 8.19 and 9.x). ([#448](https://github.com/paktek123/elasticsearch-crystal/issues/448))
 - Validate list arguments more strictly, including `indices.clear_cache` with a nil or blank `:index` and a blank String where a list is required. ([#448](https://github.com/paktek123/elasticsearch-crystal/issues/448))
 - `cat.*` methods no longer percent-encode a String `:h` twice, so wildcards such as `h: "*"` work. ([#448](https://github.com/paktek123/elasticsearch-crystal/issues/448))
+- `cat.indices`, `cat.recovery` and `cat.segments` raise `ArgumentError` for an empty Array or a blank name in `:index`, and `async_search.submit` accepts an Array for `:index` (Elasticsearch 8.19 and 9.x).
+- The typed methods (`search_as`, `to_records_as`, ...) raise `JSON::ParseException`, naming the type, whenever a value does not fit, including for `BigDecimal` properties and custom converters that raise another exception type (client-side; Elasticsearch 7.x, 8.x and 9.x).
 
 ## [0.17.0] - 2026-12-27
 

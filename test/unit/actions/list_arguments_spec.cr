@@ -519,4 +519,32 @@ describe "list arguments given as an Array" do
     expect_raises(ArgumentError) { client.indices.clear_cache({:index => [","]}) }
     client.recorder.requests.should be_empty
   end
+
+  it "cat.indices, cat.recovery, cat.segments and async_search.submit take an Array for :index" do
+    client.cat.indices({:index => ["a", "b"]})
+    client.cat.recovery({:index => ["a", "b"]})
+    client.cat.segments({:index => ["a", "b"]})
+    client.async_search.submit({:index => ["a", "b"]})
+    client.recorder.requests.map(&.path).should eq [
+      "_cat/indices/a,b", "_cat/recovery/a,b", "_cat/segments/a,b", "a,b/_async_search",
+    ]
+  end
+
+  it "cat.indices, cat.recovery, cat.segments and async_search.submit reject an empty Array or blank name for :index" do
+    [[] of String, [""], ["a", " "]].each do |index|
+      expect_raises(ArgumentError, "'index'") { client.cat.indices({:index => index}) }
+      expect_raises(ArgumentError, "'index'") { client.cat.recovery({:index => index}) }
+      expect_raises(ArgumentError, "'index'") { client.cat.segments({:index => index}) }
+      expect_raises(ArgumentError, "'index'") { client.async_search.submit({:index => index}) }
+    end
+    client.recorder.requests.should be_empty
+  end
+
+  it "cat.indices, cat.recovery, cat.segments and async_search.submit cover all indices when :index is left out" do
+    client.cat.indices
+    client.cat.recovery
+    client.cat.segments
+    client.async_search.submit
+    client.recorder.requests.map(&.path).should eq ["_cat/indices", "_cat/recovery", "_cat/segments", "_async_search"]
+  end
 end

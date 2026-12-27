@@ -114,6 +114,7 @@ describe "Elasticsearch::API::Client with a path in :url" do
 
   it "rejects an unencoded @ or / in the password of a URL with a path" do
     {"http://user:p@secret@example.com:9200/es",
+     "http://user:12/secret@example.com",
      "http://user:12/secret@example.com:9200",
      "http://user:12/secret@example.com:9200/es",
      "http://user:/secret@example.com:9200/es"}.each do |url|

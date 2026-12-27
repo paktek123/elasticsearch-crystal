@@ -43,7 +43,7 @@ module Elasticsearch
             :master_timeout,
             :time,
           ]
-          index = arguments.delete(:index) || ""
+          index = Utils.__list_names(arguments.delete(:index), "index")
 
           method = "GET"
           path = Utils.__pathify "_cat/segments", Utils.__listify(index)
