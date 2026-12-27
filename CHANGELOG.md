@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `Elasticsearch::Helpers::VectorStore` accepts `metadata_mappings` and `index_settings` (Elasticsearch 8.19 and 9.x). ([#393](https://github.com/paktek123/elasticsearch-crystal/issues/393))
+- `VectorStore#add_texts` accepts `vectors` and `search` accepts `query_vector`. The constructor no longer requires an `embedding_service`: a call that needs one raises `ArgumentError`. ([#394](https://github.com/paktek123/elasticsearch-crystal/issues/394))
+- `VectorStore#max_marginal_relevance_search` and `Helpers.maximal_marginal_relevance` (Elasticsearch 8.19 and 9.x). ([#395](https://github.com/paktek123/elasticsearch-crystal/issues/395))
+
 ### Fixed
 - `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
 

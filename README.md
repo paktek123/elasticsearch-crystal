@@ -797,7 +797,40 @@ A custom strategy can override `before_index_creation(client, text_field, vector
 
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
 
-Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
+Metadata is stored under `metadata`, so filters use `metadata.<key>` (`.keyword` for exact string matches with the default dynamic mapping; see below to map fields yourself). Search hits leave the vector out of `_source`. Elasticsearch 9.2+ also excludes dense vectors from `_source` by default in newly created indices; request them with the `fields` option of `search` if you need them.
+
+### Metadata mappings and index settings
+
+`metadata_mappings` (field name to mapping) is added under `metadata` in the index mapping, and `index_settings` to the strategy's settings. A setting the strategy already sets, such as the `default_pipeline` of `SparseVectorStrategy`, raises `ArgumentError`. Both apply only when the store creates the index.
+
+```crystal
+store = Elasticsearch::Helpers::VectorStore.new(client, index: "docs",
+  strategy: Elasticsearch::Helpers::BM25Strategy.new,
+  metadata_mappings: {"kind" => {"type" => "keyword"}},
+  index_settings: {"number_of_shards" => 2})
+store.search("fox", filter: {"term" => {"metadata.kind" => "animal"}})
+```
+
+### Precomputed vectors
+
+With a dense vector strategy, pass `vectors` (one per text, of equal length) to `add_texts` and `query_vector` to `search`; nothing is embedded, so `embedding_service` can be left out. Hybrid search still needs the query text too. BM25 and sparse strategies reject vectors.
+
+```crystal
+store = Elasticsearch::Helpers::VectorStore.new(client, index: "docs",
+  strategy: Elasticsearch::Helpers::DenseVectorStrategy.new)
+store.add_texts(["a red fox"], vectors: [[0.1, 0.9]])
+store.search(query_vector: [0.2, 0.8], k: 3)
+```
+
+### Maximal marginal relevance search
+
+`max_marginal_relevance_search` avoids near-duplicate results. It fetches the `num_candidates` best hits with their vectors, then picks up to `k` of them in the client, weighing similarity to the query against similarity to the hits already picked. `lambda_mult` is between 0 (most diverse) and 1 (most relevant), and similarity is always cosine, whatever the index uses. It needs a dense vector strategy. A strategy's own `num_candidates` must be at least the search's.
+
+```crystal
+store.max_marginal_relevance_search("fox", k: 4, num_candidates: 20, lambda_mult: 0.5)
+```
+
+`Elasticsearch::Helpers.maximal_marginal_relevance(query_vector, vectors, k, lambda_mult)` is the selection on its own and returns positions in `vectors`.
 
 ## Multi search helper
 
