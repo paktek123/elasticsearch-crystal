@@ -18,6 +18,8 @@ module Elasticsearch
 
       # True when the last request failed because no connection could be opened.
       getter? unsent = false
+      # When the pool got this connection back, on `NodePool.monotonic`.
+      property idle_since : Time::Span?
       @opened = false
       @closed = false
       @once = false

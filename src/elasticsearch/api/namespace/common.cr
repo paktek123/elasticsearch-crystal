@@ -295,7 +295,7 @@ module Elasticsearch
         end
 
         # Lazily built pools of persistent connections, one per node, see `:hosts`,
-        # `:pool_size`, `:connect_timeout` and `:request_timeout` settings. Built under
+        # `:pool_size`, `:connect_timeout`, `:request_timeout` and `:max_idle_time` settings. Built under
         # a lock so that parallel first requests all get the same pools.
         def node_pool : Elasticsearch::Transport::NodePool
           sniffer = nil
@@ -322,7 +322,8 @@ module Elasticsearch
             seconds(@settings[:connect_timeout]?),
             seconds(@settings[:request_timeout]?),
             config.tls_context,
-            config.proxy)
+            config.proxy,
+            config.max_idle_time)
         end
 
         # Nil unless one of the sniffing settings is on.
@@ -664,24 +665,14 @@ module Elasticsearch
 
           opaque_id ||= @settings[:opaque_id]?.try(&.to_s)
 
-          # msearch passes its NDJSON as a String with `Content-Type: application/x-ndjson`,
-          # so the header counts as well as the `ndjson` flag.
-          ndjson_body = ndjson || (headers.try { |h| h["Content-Type"]? } == "application/x-ndjson")
-          form_body = headers.try { |h| h["Content-Type"]? } == "application/x-www-form-urlencoded"
-          if body.is_a?(String) && (ndjson_body || form_body)
-            # NDJSON and form bodies are already serialized; encoding them again would send a JSON string literal
-            post_data = body
-          elsif !body.nil?
-            post_data = body.to_json
-          else
-            post_data = nil
-          end
+          # A String body is already serialised (JSON, NDJSON or form data) and is sent as is
+          post_data = body.is_a?(String) || body.nil? ? body : body.to_json
 
           # The body actually sent: never on HEAD; on GET and DELETE only a non-empty one.
           # An empty `{}` (the default) is dropped there, as e.g. `GET /` rejects any body.
           send_body = case method
                       when "HEAD"          then nil
-                      when "GET", "DELETE" then post_data == "{}" ? nil : post_data
+                      when "GET", "DELETE" then post_data == "{}" || post_data == "" ? nil : post_data
                       else                      post_data
                       end
           has_body = !send_body.nil?

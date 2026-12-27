@@ -37,7 +37,7 @@ module Elasticsearch
         #                                   }
         #
         # @option arguments [List] :index A comma-separated list of index names to restrict the operation;
-        #                                 use `_all` or empty string to perform the operation on all indices
+        #                                 omit, or use `_all`, to perform the operation on all indices
         # @option arguments [List] :type A comma-separated list of document types to restrict the operation;
         #                                leave empty to perform the operation on all types
         # @option arguments [Hash] :body The query definition specified with the Query DSL
@@ -66,6 +66,7 @@ module Elasticsearch
         # @see http://www.elasticsearch.org/guide/reference/api/validate/
         #
         def validate_query(arguments = {} of Symbol => String)
+          Utils.__check_optional_index(arguments)
           arguments = arguments.dup
 
           valid_params = [
@@ -85,6 +86,11 @@ module Elasticsearch
             :routing,
           ]
 
+          arguments = arguments.dup
+
+          # :index is optional, except together with :type.
+          index = arguments.has_key?(:type) ? arguments[:index] : arguments[:index]?
+
           if arguments.has_key? :body
             arg_body = arguments.delete(:body)
           else
@@ -94,7 +100,7 @@ module Elasticsearch
           type = arguments.delete(:type) || ""
 
           method = "GET"
-          path = Utils.__pathify Utils.__listify(arguments[:index].as(String)),
+          path = Utils.__pathify Utils.__listify(index.as(String | Nil)),
             Utils.__listify(type),
             "_validate/query"
 
