@@ -51,7 +51,8 @@ module Elasticsearch
         params.each do |k, v|
           next if k.to_s == "body"      # the real transport sends :body as the request body only
           next if k.to_s == "opaque_id" # sent as a header, never in the query string
-          normalized[k.to_s] = v.to_s
+          value = Elasticsearch::API::Common::Client.query_value(k.to_s, v)
+          normalized[k.to_s] = value.is_a?(Array) ? v.to_s : value
         end
         @requests << RecordedRequest.new(method.to_s, path.to_s, normalized, body.nil? ? nil : (ndjson ? body.to_s : serialized_body(body)), headers, retry)
         answer = @queued.shift? || @response

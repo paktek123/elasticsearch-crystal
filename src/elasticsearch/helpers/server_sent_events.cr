@@ -1,4 +1,5 @@
 require "json"
+require "../transport/limited_body"
 
 module Elasticsearch
   module Helpers
@@ -16,8 +17,11 @@ module Elasticsearch
       # After `[DONE]` the rest of the stream is read and ignored, so that the
       # connection it comes from can be reused.
       #
-      # Raises `JSON::ParseException` when a payload is not JSON.
-      def self.each(io : IO, &) : Nil
+      # Raises `JSON::ParseException` when a payload is not JSON, and
+      # `ResponseTooLargeError` when a single event has more than `max_size` bytes.
+      def self.each(io : IO, max_size : Int32? = nil, &) : Nil
+        limited = max_size ? Elasticsearch::Transport::LimitedBody.new(io, max_size) : nil
+        io = limited || io
         type = nil.as(String?)
         data = [] of String
         done = false
@@ -41,6 +45,7 @@ module Elasticsearch
             yield JSON.parse(payload), type || "message" unless done
           end
           break unless line
+          limited.try &.reset
           type = nil
           data.clear
         end

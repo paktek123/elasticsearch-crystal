@@ -13,6 +13,17 @@ module Elasticsearch
   class ConnectionTimeout < ConnectionError
   end
 
+  # Raised when a response body is larger than the `:max_response_size` setting.
+  # The request is not retried.
+  class ResponseTooLargeError < Error
+    # The limit in bytes.
+    getter limit : Int32
+
+    def initialize(@limit : Int32)
+      super("The response is larger than :max_response_size (#{@limit} bytes)")
+    end
+  end
+
   # Raised when Elasticsearch answers with a 4xx/5xx status.
   class ApiError < Error
     getter status : Int32
