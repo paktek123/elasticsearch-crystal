@@ -1541,6 +1541,16 @@ result = client.esql.async_query_stop({:id => id}).as(JSON::Any) if result["is_r
 client.esql.async_query_delete({:id => id})
 ```
 
+`Elasticsearch::Helpers::ESQL.async_query` does this for you: it takes the client and the arguments of `async_query`, waits until the query has finished and returns the final JSON response:
+
+```crystal
+response = Elasticsearch::Helpers::ESQL.async_query(client,
+  {:body => {"query" => "FROM idx | STATS c = COUNT(*)"}}, timeout: 5.minutes)
+result = Elasticsearch::Helpers::ESQL.to_records(response)
+```
+
+Polls wait on the server (`poll_wait:`, default 10s; keep it below the client's `:request_timeout`, if set). After the optional `timeout`, `AsyncQueryTimeoutError` is raised; its `id` is the query id. The timeout is checked between requests. The stored query is deleted on success, timeout and error, unless `keep_on_completion` was requested. Only the JSON format is supported.
+
 ### Query builder
 
 `Elasticsearch::ESQL` builds a query one command at a time. Each command returns a new query, so a base query can be reused:
