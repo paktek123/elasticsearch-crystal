@@ -3,9 +3,11 @@ require "json"
 # Diffing logic for the API coverage report. Pure functions, no network.
 module ApiCoverage
   # `stack_visibility` is nil for endpoints not available on the stack (serverless-only).
-  # `deprecation` is the version that deprecated the endpoint.
+  # `deprecation` is the version that deprecated the endpoint. `hidden` params (serverless-only,
+  # private or behind a feature flag) are in neither `query` nor `path`.
   record SpecEndpoint, namespace : String, name : String, query : Set(String), path : Set(String),
-    stack_visibility : String?, stability : String, since : String?, deprecation : String? do
+    stack_visibility : String?, stability : String, since : String?, deprecation : String?,
+    hidden : Set(String) do
     # Why the endpoint is not counted as missing, or nil if stack users are meant to call it.
     def exclusion : String?
       case stack_visibility
@@ -24,7 +26,9 @@ module ApiCoverage
     end
   end
 
-  record ClientEndpoint, namespace : String, name : String, params : Set(String), path : Set(String), file : String
+  # `taken` are the `params` the action also deletes from its arguments, so they may be path args.
+  record ClientEndpoint, namespace : String, name : String, params : Set(String), path : Set(String), file : String,
+    taken : Set(String)
 
   record ParamDiff, endpoint : String, spec_only_query : Array(String), client_only_query : Array(String),
     spec_only_path : Array(String), client_only_path : Array(String) do
@@ -75,13 +79,16 @@ module ApiCoverage
       ns = ROOT if ns.empty?
       query = Set(String).new
       path = Set(String).new
+      hidden = Set(String).new
       if (req = ep["request"]?) && req.raw && (t = types["#{req["namespace"].as_s}.#{req["name"].as_s}"]?)
-        collect_params(t, types, query, path, Set(String).new)
+        collect_params(t, types, query, path, hidden, Set(String).new)
       end
       # The spec names the ID of each `inference.put_<service>` endpoint `<service>_inference_id`.
       if full.starts_with?("inference.put_")
         path = path.map(&.sub(/^[a-z0-9]+_inference_id$/, "inference_id")).to_set
       end
+      # A name that is public in one place is not hidden.
+      hidden = hidden - query - path
       # No availability information at all means generally available. Otherwise an endpoint
       # without a `stack` entry is not available there; visibility and stability are optional.
       availability = ep["availability"]?.try(&.as_h)
@@ -95,7 +102,8 @@ module ApiCoverage
         stack_visibility: visibility,
         stability: stack.try(&.["stability"]?).try(&.as_s) || "stable",
         since: stack.try(&.["since"]?).try(&.as_s),
-        deprecation: ep["deprecation"]?.try(&.["version"]?).try(&.as_s))
+        deprecation: ep["deprecation"]?.try(&.["version"]?).try(&.as_s),
+        hidden: hidden)
     end
     result
   end
@@ -103,20 +111,36 @@ module ApiCoverage
   # Collects query/path params of a request type plus everything it inherits (recursively)
   # and the properties of its attached behaviors (e.g. CommonQueryParameters, whose
   # properties are all query params). `seen` guards against cycles.
-  private def self.collect_params(t : JSON::Any, types : Hash(String, JSON::Any), query : Set(String), path : Set(String), seen : Set(String)) : Nil
+  private def self.collect_params(t : JSON::Any, types : Hash(String, JSON::Any), query : Set(String), path : Set(String),
+                                  hidden : Set(String), seen : Set(String)) : Nil
     n = t["name"]
     return unless seen.add?("#{n["namespace"].as_s}.#{n["name"].as_s}")
-    t["query"]?.try &.as_a.each { |p| query << p["name"].as_s }
-    t["path"]?.try &.as_a.each { |p| path << p["name"].as_s }
+    t["query"]?.try &.as_a.each { |p| add_param(p, query, hidden) }
+    t["path"]?.try &.as_a.each { |p| add_param(p, path, hidden) }
     t["attachedBehaviors"]?.try &.as_a.each do |b|
       # Behaviors are listed by bare name and live in the `_spec_utils` namespace.
       if (bt = types["_spec_utils.#{b.as_s}"]?) && seen.add?("_spec_utils.#{b.as_s}")
-        bt["properties"]?.try &.as_a.each { |p| query << p["name"].as_s }
+        bt["properties"]?.try &.as_a.each { |p| add_param(p, query, hidden) }
       end
     end
     if (parent = t["inherits"]?.try &.["type"]?) && (pt = types["#{parent["namespace"].as_s}.#{parent["name"].as_s}"]?)
-      collect_params(pt, types, query, path, seen)
+      collect_params(pt, types, query, path, hidden, seen)
     end
+  end
+
+  # Adds a param to `names`, or to `hidden` when stack users are not meant to send it:
+  # its availability has no `stack` entry, or one that is private or behind a feature flag.
+  private def self.add_param(param : JSON::Any, names : Set(String), hidden : Set(String)) : Nil
+    availability = param["availability"]?.try(&.as_h)
+    if availability && !availability.empty?
+      stack = availability["stack"]?
+      visibility = stack.try(&.["visibility"]?).try(&.as_s)
+      if stack.nil? || visibility == "private" || visibility == "feature_flag"
+        hidden << param["name"].as_s
+        return
+      end
+    end
+    names << param["name"].as_s
   end
 
   # A literal array, which may hold quoted symbols such as `:"match[]"`.
@@ -189,14 +213,43 @@ module ApiCoverage
       m[2]?.try { |list| excluded.concat(symbols(list)) }
     end
     params -= excluded
+    path, deleted = path_args(source)
+    taken = params & deleted
+    path -= params
+    path.delete("body")
+    ClientEndpoint.new(namespace, name.rstrip("?!"), params, path, file, taken)
+  end
+
+  # A literal tuple or array of symbols that a block walks, with the block argument's name.
+  NAME_LOOP = /[{\[]((?:\s*:[a-z_]+\s*,?)+)[}\]]\.(?:each|map)\s*(?:do|\{)\s*\|([a-z_]+)\|/
+
+  # The `Utils` methods that turn a value into part of a path.
+  PATH_ENCODER = "Utils\\.__(?:path_segment|encode_segment|encode_segment_list|encode_name_list|" \
+                 "name_list|required_name_list|required_path_list|escape|listify)\\(\\s*"
+
+  # The path args a method reads, and those among them it deletes. They may be read from
+  # `arguments` or a copy of it, one at a time or through a loop of names. A loop counts only
+  # when it encodes what it reads for the path, as others move options into the body.
+  private def self.path_args(source : String) : {Set(String), Set(String)}
+    copies = source.scan(/\b([a-z_]+) = arguments\.(?:dup|clone)\b/).map(&.[1])
+    hashes = "(?<![\\w.])(?:#{(["arguments"] + copies).uniq.join('|')})"
     path = Set(String).new
-    source.scan(/arguments(?:\[:|\.delete\(:)([a-z_]+)/) { |s| path << s[1] }
+    deleted = Set(String).new
+    source.scan(Regex.new("#{hashes}(\\[|\\.delete\\():([a-z_]+)")) do |s|
+      path << s[2]
+      deleted << s[2] if s[1] != "["
+    end
+    source.scan(NAME_LOOP) do |loop_match|
+      reads = source.scan(Regex.new("#{PATH_ENCODER}#{hashes}(\\[|\\.delete\\()#{loop_match[2]}\\b"))
+      next if reads.empty?
+      names = symbols(loop_match[1])
+      path.concat(names)
+      deleted.concat(names) if reads.any? { |r| r[1] != "[" }
+    end
     source.scan(/arguments\.reject\(([^)]*)\)/) { |s| path.concat(symbols(s[1])) }
     source.scan(/\(arguments,\s*:([a-z_]+)\)/) { |s| path << s[1] }
     HELPER_PATH_ARGS.each { |call, args| path.concat(args) if source.includes?(call) }
-    path -= params
-    path.delete("body")
-    ClientEndpoint.new(namespace, name.rstrip("?!"), params, path, file)
+    {path, deleted}
   end
 
   # Reads src/elasticsearch/api/actions/**.cr (top level = root namespace). Private
@@ -228,8 +281,7 @@ module ApiCoverage
       r = reports[s.namespace]
       if (c = by_key[key]?)
         r.implemented << s.name
-        d = ParamDiff.new(s.name, (s.query - c.params - common).to_a.sort, (c.params - s.query - CLIENT_ONLY_OPTIONS).to_a.sort,
-          (s.path - c.path).to_a.sort, (c.path - s.path).to_a.sort)
+        d = param_diff(s, c, common)
         r.diffs << d unless d.empty?
       elsif reason = s.exclusion
         r.excluded[s.name] = reason
@@ -251,11 +303,25 @@ module ApiCoverage
     reports.to_a.sort_by(&.first).to_h
   end
 
+  private def self.param_diff(s : SpecEndpoint, c : ClientEndpoint, common : Set(String)) : ParamDiff
+    # A listed param that is deleted and is a path part in the spec is a path arg.
+    taken = c.taken & s.path
+    params = c.params - (taken - s.query)
+    path = c.path | taken
+    # A param the spec lists as both may be handled in either place.
+    both = s.query & s.path
+    ParamDiff.new(s.name, (s.query - params - common - (both & path)).to_a.sort,
+      (params - s.query - s.hidden - CLIENT_ONLY_OPTIONS).to_a.sort,
+      (s.path - path - (both & params)).to_a.sort,
+      (path - s.path - s.hidden).to_a.sort)
+  end
+
   def self.markdown(reports : Hash(String, NamespaceReport), branch : String) : String
     String.build do |io|
       io << "# API coverage\n\n"
       io << "Generated by `make api-coverage` from `elastic/elasticsearch-specification` branch `#{branch}`. Do not edit by hand.\n\n"
       io << "Path-param detection for the client is heuristic (arguments read by each action); query params come from the list each action passes to `__validate_and_extract_params`, minus the excluded keys, plus the common params every action accepts (`COMMON_QUERY_PARAMS`).\n\n"
+      io << "Params that are behind a feature flag, private or serverless-only are left out. A param the spec lists as both path and query counts as implemented in either place.\n\n"
       io << "| Namespace | Implemented | Missing | Missing (stable) | Client-only (not in spec) | Endpoints with param differences |\n|---|---|---|---|---|---|\n"
       reports.each { |ns, r| io << "| #{ns} | #{r.implemented.size} | #{r.missing.size} | #{r.missing_stable} | #{r.client_only.size} | #{r.diffs.size} |\n" }
       reports.each do |ns, r|
