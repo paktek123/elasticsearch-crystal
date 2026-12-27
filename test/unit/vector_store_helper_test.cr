@@ -340,4 +340,97 @@ describe Elasticsearch::Helpers::VectorStore do
       client.script.requests.should be_empty
     end
   end
+
+  describe Elasticsearch::Helpers::SparseVectorStrategy do
+    it "checks the model, creates the pipeline and then the index" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(status: 404), reply, reply, reply, reply(INDEXED))
+      store = Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::SparseVectorStrategy.new)
+
+      store.add_texts(["a", "b"], ids: ["1", "2"])
+
+      _, check, pipeline, create, bulk = client.script.requests
+      {check.method, check.path}.should eq({"POST", "_ml/trained_models/.elser_model_2/_infer"})
+      body_of(check).should eq json(%({"docs":[{"text_field":"deployment check"}]}))
+      name = ".elser_model_2_text_field_vector_field_sparse_embedding"
+      {pipeline.method, pipeline.path}.should eq({"PUT", "_ingest/pipeline/#{name}"})
+      body_of(pipeline)["processors"].should eq json(%([{"inference":{"model_id":".elser_model_2",
+        "input_output":[{"input_field":"text_field","output_field":"vector_field.tokens"}]}}]))
+      {create.method, create.path}.should eq({"PUT", "docs"})
+      body_of(create).should eq json(%({"settings":{"default_pipeline":"#{name}"},"mappings":{"properties":{
+        "text_field":{"type":"text"},
+        "vector_field":{"properties":{"tokens":{"type":"sparse_vector"}}}}}}))
+      json(bulk.body.not_nil!.lines[1]).should eq json(%({"text_field":"a","metadata":{}}))
+    end
+
+    it "raises a clear error, creating nothing, when the model is not deployed" do
+      [Elasticsearch::NotFoundError.new(404), Elasticsearch::ConflictError.new(409)].each do |error|
+        client = ScriptedClient.new
+        client.script.replies.push(reply(status: 404), error)
+        store = Helpers::VectorStore.new(client, index: "docs",
+          strategy: Helpers::SparseVectorStrategy.new(model_id: "my-model"))
+
+        expect_raises(Elasticsearch::Error, "Model 'my-model' is not deployed") { store.add_texts(["a"]) }
+        client.script.requests.map(&.method).should eq ["HEAD", "POST"]
+      end
+    end
+
+    it "accepts a deployed model that expects another input field" do
+      client = ScriptedClient.new
+      client.script.replies.push(Elasticsearch::BadRequestError.new(400), reply)
+
+      Helpers::SparseVectorStrategy.new.before_index_creation(client, "t", "v")
+
+      client.script.requests.map(&.method).should eq ["POST", "PUT"]
+    end
+
+    it "searches with a filtered sparse_vector query and no embedding service" do
+      client = ScriptedClient.new
+      client.script.replies << reply(NO_HITS)
+      store = Helpers::VectorStore.new(client, index: "docs", strategy: Helpers::SparseVectorStrategy.new)
+
+      store.search("fox", k: 2, filter: {"term" => {"metadata.kind" => "animal"}})
+
+      body = body_of(client.script.last)
+      body["query"].should eq json(%({"bool":{
+        "must":[{"sparse_vector":{"field":"vector_field.tokens","inference_id":".elser_model_2","query":"fox"}}],
+        "filter":[{"term":{"metadata.kind":"animal"}}]}}))
+      body["size"].should eq 2
+    end
+  end
+
+  describe Elasticsearch::Helpers::ElasticsearchEmbeddings do
+    it "embeds all texts in one request and keeps their order" do
+      client = ScriptedClient.new
+      client.script.replies << reply(%({"inference_results":[{"predicted_value":[1,0.5]},{"predicted_value":[2.5,3.0]}]}))
+      embeddings = Helpers::ElasticsearchEmbeddings.new(client, model_id: "e5", input_field: "content")
+
+      embeddings.embed_documents(["a", "b"]).should eq [[1.0, 0.5], [2.5, 3.0]]
+
+      request = client.script.requests.first
+      client.script.requests.size.should eq 1
+      {request.method, request.path}.should eq({"POST", "_ml/trained_models/e5/_infer"})
+      body_of(request).should eq json(%({"docs":[{"content":"a"},{"content":"b"}]}))
+    end
+
+    it "embeds a query, and sends nothing for no texts" do
+      client = ScriptedClient.new
+      client.script.replies << reply(%({"inference_results":[{"predicted_value":[0.25]}]}))
+      embeddings = Helpers::ElasticsearchEmbeddings.new(client, model_id: "e5")
+
+      embeddings.embed_documents([] of String).should be_empty
+      embeddings.embed_query("a").should eq [0.25]
+      body_of(client.script.last).should eq json(%({"docs":[{"text_field":"a"}]}))
+    end
+
+    it "raises when a result has no vector or one is missing" do
+      client = ScriptedClient.new
+      client.script.replies.push(reply(%({"inference_results":[{"error":"bad input"}]})),
+        reply(%({"inference_results":[]})))
+      embeddings = Helpers::ElasticsearchEmbeddings.new(client, model_id: "e5")
+
+      expect_raises(Elasticsearch::Error, "bad input") { embeddings.embed_query("a") }
+      expect_raises(Elasticsearch::Error, "0 results for 1 texts") { embeddings.embed_query("a") }
+    end
+  end
 end
