@@ -345,9 +345,17 @@ client.ml.open_job({:job_id => "requests"})
 # deprecated in favour of datafeeds; documents are sent as NDJSON
 client.ml.post_data({:job_id => "requests", :body => [{"timestamp" => 1_700_000_000_000_i64}]})
 client.ml.close_job({:job_id => "requests"})
+
+# a datafeed reads the documents from an index instead
+client.ml.put_datafeed({:datafeed_id => "requests-feed", :body => {"job_id" => "requests", "indices" => ["requests"]}})
+client.ml.preview_datafeed({:datafeed_id => "requests-feed"})
+client.ml.open_job({:job_id => "requests"})
+client.ml.start_datafeed({:datafeed_id => "requests-feed", :start => "0"})
+client.ml.stop_datafeed({:datafeed_id => "requests-feed"})
+client.ml.close_job({:job_id => "requests"})
 ```
 
-Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`.
+Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`. Datafeeds: `ml.get_datafeeds`, `get_datafeed_stats`, `update_datafeed` and `delete_datafeed`.
 
 ### Data frame analytics
 
