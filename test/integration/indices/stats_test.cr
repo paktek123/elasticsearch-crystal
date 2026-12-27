@@ -16,6 +16,14 @@ module Elasticsearch
           subject.indices.create({:index => "test"})
           subject.indices.stats({:index => "test", :level => "shards"})
         end
+
+        it "limits the statistics to a metric" do
+          subject.indices.create({:index => "test"})
+          result = subject.indices.stats({:index => "test", :metric => "docs"})
+          primaries = result.as(JSON::Any)["_all"]["primaries"].as_h
+          primaries.has_key?("docs").should be_true
+          primaries.has_key?("store").should be_false
+        end
       end
     end
   end
