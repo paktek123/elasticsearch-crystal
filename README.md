@@ -14,7 +14,7 @@ API reference: https://paktek123.github.io/elasticsearch-crystal/
 dependencies:
   elasticsearch-crystal:
     github: paktek123/elasticsearch-crystal
-    version: ~> 0.16
+    version: ~> 0.16.1
 ```
 
 ## Compatibility

@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-27
+
+**Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
+
+### Added
+- Node sniffing, off by default: settings `:sniff_on_start`, `:sniff_on_node_failure`, `:sniff_interval`, `:sniff_timeout` and `:min_delay_between_sniffing` (Elasticsearch 7.x, 8.x and 9.x). Cannot be combined with `:cloud_id` or `:server_mode => :serverless`; leave it off behind proxies and load balancers. ([#359](https://github.com/paktek123/elasticsearch-crystal/pull/359))
+- `inference.stream_completion` (Elasticsearch 8.16+) and `inference.chat_completion_streaming` (8.18+, alias `chat_completion_unified`) yield server-sent events as they arrive. ([#343](https://github.com/paktek123/elasticsearch-crystal/pull/343))
+- ES|QL builder commands `ts`, `inline_stats`, `change_point`, `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent`. Minimum Elasticsearch versions, preview status and license needs differ by command. ([#371](https://github.com/paktek123/elasticsearch-crystal/pull/371))
+- `Elasticsearch::Helpers::DenseVectorScriptScoreStrategy` for exact nearest neighbour search with `script_score` (Elasticsearch 8.19 and 9.x). ([#369](https://github.com/paktek123/elasticsearch-crystal/pull/369))
+- `ingest.put_geoip_database`, `get_geoip_database` and `delete_geoip_database` (Elasticsearch 8.15+), and the same three calls for `ip_location_database` (8.16+). ([#368](https://github.com/paktek123/elasticsearch-crystal/pull/368))
+- `security.put_privileges`, `get_privileges`, `delete_privileges`, `clear_cached_privileges`, `clear_cached_realms`, `clear_cached_roles` and `clear_api_key_cache` (Elasticsearch 8.19 and 9.x). ([#334](https://github.com/paktek123/elasticsearch-crystal/pull/334))
+
 ## [0.16.0] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.
@@ -13,7 +25,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 **This release has breaking changes** (see "Changed"). While the client is at 0.x they are released as a minor version bump.
 
 ### Added
-- Node sniffing, off by default: settings `:sniff_on_start`, `:sniff_on_node_failure`, `:sniff_interval`, `:sniff_timeout` and `:min_delay_between_sniffing` (Elasticsearch 7.x, 8.x and 9.x). Cannot be combined with `:cloud_id` or `:server_mode => :serverless`; leave it off behind proxies and load balancers. (#46)
 - `watcher.start`, `stop`, `stats`, `get_settings` and `update_settings`. Watcher needs a trial or paid license. (#233)
 - `transform` namespace with `transform.put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`. (#221)
 - `async_search.get` accepts `return_intermediate_results` (Elasticsearch 9.4+), `reindex_rethrottle` accepts `group_by`, `ilm.explain_lifecycle` accepts `expand_wildcards` and `search_template` accepts `ignore_throttled` (deprecated since 7.16). (#280)
@@ -283,6 +294,7 @@ First release since 0.14 (2019).
   - `types`: `stats`
   - `lowercase_expanded_terms`: `validate_query`
 
-[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/paktek123/elasticsearch-crystal/compare/v0.14...v0.15.0
