@@ -8,77 +8,98 @@ module Elasticsearch
         # same text with different analyzers. An ad-hoc analysis chain can be built from specific
         # _tokenizer_ and _filters_.
         #
-        # @example Analyze text "Quick Brown Jumping Fox" with the _snowball_ analyzer
+        # @example Analyze text with the _snowball_ analyzer
         #
-        #     client.indices.analyze text: 'The Quick Brown Jumping Fox', analyzer: 'snowball'
+        #     client.indices.analyze({:text => "The Quick Brown Jumping Fox", :analyzer => "snowball"})
         #
-        # @example Analyze text "Quick Brown Jumping Fox" with a custom tokenizer and filter chain
+        # @example Analyze several texts with a custom tokenizer and filter chain
         #
-        #     client.indices.analyze body: 'The Quick Brown Jumping Fox',
-        #                            tokenizer: 'whitespace',
-        #                            filters: ['lowercase','stop']
+        #     client.indices.analyze({:text      => ["Quick Brown", "Jumping Fox"],
+        #                             :tokenizer => "whitespace",
+        #                             :filter    => ["lowercase", "stop"]})
         #
-        # @note If your text for analysis is longer than 4096 bytes then you should use the :body argument, rather than :text, to avoid HTTP transport errors
+        # @example Analyze HTML with custom tokenizer, token and character filters
         #
-        # @example Analyze text "Quick <b>Brown</b> Jumping Fox" with custom tokenizer, token and character filters
+        #     client.indices.analyze({:text        => "The Quick <b>Brown</b> Jumping Fox",
+        #                             :tokenizer   => "standard",
+        #                             :filter      => "lowercase,stop",
+        #                             :char_filter => "html_strip"})
         #
-        #     client.indices.analyze text: 'The Quick <b>Brown</b> Jumping Fox',
-        #                            tokenizer: 'standard',
-        #                            token_filters: 'lowercase,stop',
-        #                            char_filters: 'html_strip'
+        # @example Send the whole request body, using the analyzer of an index field
+        #
+        #     client.indices.analyze({:index => "test", :body => {"field" => "title", "text" => "Quick Fox"}})
+        #
+        # The options from `:analyzer` to `:tokenizer` below are sent as fields of the request
+        # body, so they cannot be combined with `:body` (raises ArgumentError).
         #
         # @option arguments [String] :index The name of the index to scope the operation
-        # @option arguments [String] :body The text on which the analysis should be performed
+        # @option arguments [Hash] :body The whole request body
         # @option arguments [String] :analyzer The name of the analyzer to use
+        # @option arguments [String,Array] :attributes Token attributes to output (use with `:explain`);
+        #                                              an Array or a comma-separated String
+        # @option arguments [String,Array] :char_filter Character filters, an Array or a comma-separated
+        #                                               String. (Also available as `:char_filters`)
+        # @option arguments [Boolean] :explain Whether to output further details (default: false)
         # @option arguments [String] :field Use the analyzer configured for this field
         #                                   (instead of passing the analyzer name)
-        # @option arguments [List] :filters A comma-separated list of token filters to use for the analysis.
-        #                                   (Also available as the `:token_filters` option)
-        # @option arguments [List] :char_filters A comma-separated list of char filters to use for the analysis
-        # @option arguments [Boolean] :explain Whether to output further details (default: false)
-        # @option arguments [List] :attributes A comma-separated list of token attributes to output (use with `:explain`)
-        # @option arguments [String] :index The name of the index to scope the operation
-        # @option arguments [Boolean] :prefer_local With `true`, specify that a local shard should be used if available,
-        #                                           with `false`, use a random shard (default: true)
-        # @option arguments [String] :text The text on which the analysis should be performed
-        #                                  (when request body is not used)
+        # @option arguments [String,Array] :filter Token filters, an Array or a comma-separated String.
+        #                                          (Also available as `:filters` and `:token_filters`)
+        # @option arguments [String] :normalizer The name of the normalizer to use
+        # @option arguments [String,Array] :text The text, or an Array of texts, to analyze
         # @option arguments [String] :tokenizer The name of the tokenizer to use for the analysis
-        # @option arguments [String] :format Format of the output (options: detailed, text)
+        # @option arguments [String] :format Format of the response
         #
-        # @see http://www.elasticsearch.org/guide/reference/api/admin-indices-analyze/
+        # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-indices-analyze
         #
         def analyze(arguments = {} of Symbol => String)
-          valid_params = [
-            :analyzer,
-            :char_filters,
-            :explain,
-            :attributes,
-            :field,
-            :filters,
-            :filter,
-            :index,
-            :prefer_local,
-            :text,
-            :tokenizer,
-            :token_filters,
-            :format,
-          ]
+          arguments = arguments.dup
+          index = arguments.delete(:index) || ""
 
-          if arguments.has_key? :filters
-            filters = arguments.delete(:filters)
-          else
-            filters = ""
+          # The server reads the analyze definition from the body only.
+          definition = {} of String => JSON::Any
+
+          {:analyzer, :explain, :field, :normalizer, :text, :tokenizer}.each do |key|
+            value = arguments.delete(key)
+            definition[key.to_s] = JSON.parse(value.to_json) unless value.nil?
           end
 
-          token_filters = arguments.delete(:token_filters) || ""
-          index = arguments.delete(:index) || ""
+          # List options, under their body field name. Aliases are appended to the same list.
+          {
+            "attributes"  => {:attributes},
+            "char_filter" => {:char_filter, :char_filters},
+            "filter"      => {:filter, :filters, :token_filters},
+          }.each do |field, keys|
+            items = [] of JSON::Any
+            given = false
+
+            keys.each do |key|
+              value = arguments.delete(key)
+              next if value.nil?
+
+              given = true
+              case value
+              when String then value.split(',', remove_empty: true).each { |name| items << JSON::Any.new(name.strip) }
+              when Array  then value.each { |item| items << JSON.parse(item.to_json) }
+              else             items << JSON.parse(value.to_json)
+              end
+            end
+
+            definition[field] = JSON::Any.new(items) if given
+          end
 
           method = "GET"
           path = Utils.__pathify Utils.__listify(index.as(String)), "_analyze"
 
-          params = Utils.__validate_and_extract_params arguments, valid_params
+          params = Utils.__validate_and_extract_params arguments
 
-          body = arguments.delete(:body) || ""
+          body = arguments.delete(:body)
+
+          unless definition.empty?
+            if body
+              raise ArgumentError.new("Argument 'body' cannot be combined with: #{definition.keys.join(", ")}")
+            end
+            body = definition
+          end
 
           perform_request(method, path, params, body).body
         end

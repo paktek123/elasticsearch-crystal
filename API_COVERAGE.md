@@ -150,7 +150,7 @@ Path-param detection for the client is heuristic (arguments read by each action)
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| analyze |  | `analyzer`, `attributes`, `char_filters`, `explain`, `field`, `filter`, `filters`, `format`, `prefer_local`, `text`, `token_filters`, `tokenizer` | `index` |  |
+| analyze | `index` |  |  |  |
 | clear_cache |  |  | `index` |  |
 | exists_alias |  | `local` |  |  |
 | get |  |  |  | `feature` |
