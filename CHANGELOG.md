@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ingest.put_geoip_database`, `get_geoip_database` and `delete_geoip_database` (Elasticsearch 8.15+), and the same three calls for `ip_location_database` (8.16+). ([#368](https://github.com/paktek123/elasticsearch-crystal/pull/368))
 - `security.put_privileges`, `get_privileges`, `delete_privileges`, `clear_cached_privileges`, `clear_cached_realms`, `clear_cached_roles` and `clear_api_key_cache` (Elasticsearch 8.19 and 9.x). ([#334](https://github.com/paktek123/elasticsearch-crystal/pull/334))
 
+### Fixed
+
+- `cluster.reroute` and `indices.rollover` work without `:body`, `ingest.simulate` and `ingest.get_pipeline` without `:id`, `cat.snapshots` without `:repository`, and `scroll` accepts the scroll ID in `:body` (Elasticsearch 8.19 and 9.x). ([#376](https://github.com/paktek123/elasticsearch-crystal/issues/376))
+
 ## [0.16.0] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.

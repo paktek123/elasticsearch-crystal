@@ -332,6 +332,53 @@ client.ml.clear_trained_model_deployment_cache({:model_id => "my-elser"})
 client.ml.stop_trained_model_deployment({:model_id => "my-elser"})
 ```
 
+### Anomaly detection jobs
+
+Anomaly detection needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+client.ml.put_job({:job_id => "requests", :body => {
+  "analysis_config"  => {"bucket_span" => "15m", "detectors" => [{"function" => "count"}]},
+  "data_description" => {"time_field" => "timestamp"},
+}})
+client.ml.open_job({:job_id => "requests"})
+# deprecated in favour of datafeeds; documents are sent as NDJSON
+client.ml.post_data({:job_id => "requests", :body => [{"timestamp" => 1_700_000_000_000_i64}]})
+client.ml.close_job({:job_id => "requests"})
+
+# a datafeed reads the documents from an index instead
+client.ml.put_datafeed({:datafeed_id => "requests-feed", :body => {"job_id" => "requests", "indices" => ["requests"]}})
+client.ml.preview_datafeed({:datafeed_id => "requests-feed"})
+client.ml.open_job({:job_id => "requests"})
+client.ml.start_datafeed({:datafeed_id => "requests-feed", :start => "0"})
+client.ml.stop_datafeed({:datafeed_id => "requests-feed"})
+client.ml.close_job({:job_id => "requests"})
+```
+
+Also: `ml.reset_job`, `flush_job` (deprecated in 9.x), `forecast`, `delete_forecast` and `estimate_model_memory`. Datafeeds: `ml.get_datafeeds`, `get_datafeed_stats`, `update_datafeed` and `delete_datafeed`.
+
+Read the results with `ml.get_buckets`, `get_records`, `get_influencers`, `get_overall_buckets` and `get_categories`:
+
+```
+client.ml.get_records({:job_id => "requests", :record_score => 75, :sort => "record_score", :desc => true})
+```
+
+Model snapshots: `ml.get_model_snapshots`, `update_model_snapshot`, `revert_model_snapshot`, `delete_model_snapshot`, `upgrade_job_snapshot` and `get_model_snapshot_upgrade_stats`.
+
+### Data frame analytics
+
+Data frame analytics needs a trial or paid (platinum or higher) license and a machine learning node.
+
+```
+job = {"source" => {"index" => "requests"}, "dest" => {"index" => "requests-outliers"},
+       "analysis" => {"outlier_detection" => {} of String => String}}
+client.ml.explain_data_frame_analytics({:body => job})
+client.ml.put_data_frame_analytics({:id => "outliers", :body => job})
+client.ml.start_data_frame_analytics({:id => "outliers"})
+```
+
+Also: `ml.preview_data_frame_analytics`, `stop_data_frame_analytics` and `evaluate_data_frame`.
+
 ### ML calendars, filters and maintenance
 
 These need a trial or paid (platinum or higher) license.
@@ -1049,7 +1096,8 @@ client.synonyms.delete_synonym_rule({:set_id => "my-set", :rule_id => "pc"})
 
 ### Transforms
 
-`client.transform` has `put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`.
+`client.transform` has `put_transform`, `get_transform`, `update_transform`, `delete_transform`, `preview_transform`, `start_transform`, `stop_transform`, `reset_transform`,
+`schedule_now_transform` and `get_transform_stats`.
 
 ```crystal
 definition = {
@@ -1063,8 +1111,14 @@ definition = {
 client.transform.preview_transform({:body => definition})
 client.transform.put_transform({:transform_id => "orders-by-customer", :body => definition})
 client.transform.get_transform({:transform_id => "orders-by-customer"})
+client.transform.start_transform({:transform_id => "orders-by-customer"})
+client.transform.get_transform_stats({:transform_id => "orders-by-customer"})
+client.transform.stop_transform({:transform_id => "orders-by-customer", :wait_for_completion => true})
 client.transform.delete_transform({:transform_id => "orders-by-customer"})
 ```
+
+For cluster administration, `client.transform` also has `get_node_stats`, `upgrade_transforms` and `set_upgrade_mode`.
+`set_upgrade_mode({:enabled => true})` pauses all transform tasks on the cluster until called with `:enabled => false`.
 
 ### Encryption (experimental, destructive)
 
@@ -1572,6 +1626,31 @@ Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["nam
 **Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok` and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
+
+#### Functions
+
+`Elasticsearch::ESQL::Functions` returns common functions as expression strings, with field names backticked when needed and values quoted and escaped, so user input can be passed as a value:
+
+```crystal
+F = Elasticsearch::ESQL::Functions
+
+Elasticsearch::ESQL.from("books")
+  .where(F.match("title", user_input, {fuzziness: "AUTO"}))
+  .stats(total: F.count, price: F.avg("price"), by: Elasticsearch::ESQL.identifier("author"))
+```
+
+| Methods | Elasticsearch |
+| --- | --- |
+| `count`, `count_distinct`, `sum`, `avg`, `min`, `max`, `median`, `percentile` | 8.11+ |
+| `values` | 8.14+ (preview before 9.4) |
+| `match`, `qstr` | 8.17+ or 9.0+ (preview before 9.1) |
+| `kql` | 8.18+ or 9.0+ (preview before 9.1) |
+| `match_phrase` | 8.19+ or 9.1+ |
+| `multi_match` | 9.1 to 9.3 only (preview, removed in 9.4) |
+| `knn` | 9.2+ (preview before 9.4) |
+| `score` | 9.3+ (preview) |
+
+Options are a Hash or NamedTuple (`match` 8.18+, `qstr` 8.19+, `kql` 9.3+). `qstr` and `kql` take a query in their own syntax: quoting keeps it inside the string, but its operators still apply, so prefer `match` for user input. `score` inserts its expression as it is. There is no `term`: no released Elasticsearch has `TERM`.
 
 ### Views and running queries
 
