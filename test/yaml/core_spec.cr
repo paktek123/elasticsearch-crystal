@@ -4,8 +4,8 @@ require "../spec_helper"
 require "./dispatch"
 
 # Folders and files under `tests/` that are run. Add new ones here.
+# health_report.yml expects a green cluster, so it runs before anything creates an index.
 ENABLED = ["ping", "info_stack.yml",
-# Expects a green cluster, so it runs before anything creates an index.
            "health_report.yml",
            "index", "get", "get.yml", "exists", "delete", "count", "search",
            "bulk", "create", "update", "mget.yml", "get_source", "exists_source", "explain", "termvectors",
