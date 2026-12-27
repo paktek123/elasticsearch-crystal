@@ -6,6 +6,8 @@ module Elasticsearch
         #
         # @option arguments [String] :id The async search id (*Required*)
         # @option arguments [Time] :keep_alive Extend the stored search's lifetime
+        # @option arguments [Boolean] :return_intermediate_results Include partial results while the search is
+        #                                                       still running (Elasticsearch 9.4+, not 8.19)
         # @option arguments [Boolean] :typed_keys Prefix aggregation and suggester names with their types
         # @option arguments [Time] :wait_for_completion_timeout Block and wait for the search to complete
         #                                                       up to the timeout. If omitted, returns immediately
@@ -20,6 +22,7 @@ module Elasticsearch
 
           valid_params = [
             :keep_alive,
+            :return_intermediate_results,
             :typed_keys,
             :wait_for_completion_timeout,
           ]

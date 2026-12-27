@@ -14,6 +14,7 @@ module Elasticsearch
       # @option arguments [Hash] :body The search definition template and its params (*Required*)
       # @option arguments [Boolean] :ignore_unavailable Whether specified concrete indices should be ignored when unavailable (missing or closed)
       # @option arguments [Boolean] :allow_no_indices Whether to ignore if a wildcard indices expression resolves into no concrete indices
+      # @option arguments [Boolean] :ignore_throttled Whether throttled indices are ignored (deprecated since 7.16)
       # @option arguments [String] :expand_wildcards Whether to expand wildcard expression to concrete indices that are open, closed or both
       # @option arguments [String] :preference Specify the node or shard the operation should be performed on
       # @option arguments [List] :routing A comma-separated list of specific routing values
@@ -37,6 +38,7 @@ module Elasticsearch
 
         valid_params = [
           :ignore_unavailable,
+          :ignore_throttled,
           :allow_no_indices,
           :expand_wildcards,
           :preference,
