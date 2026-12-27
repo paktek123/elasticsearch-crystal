@@ -1,7 +1,7 @@
 # Runs the shared YAML API tests against the integration cluster; see `make yaml-tests`.
 # YAML_TESTS_DIR is the `tests` folder of an elasticsearch-clients-tests checkout.
 require "../spec_helper"
-require "./dispatch"
+require "./examples"
 
 # Folders and files under `tests/` that are run. Add new ones here.
 # health_report.yml expects a green cluster, so it runs before anything creates an index.
@@ -49,35 +49,11 @@ SKIP = {
   "indices/recovery.yml"                                 => "needs an Array :index, #448",
   "indices/resolve_cluster.yml"                          => "needs Array query parameters, #447",
   "license/10_stack.yml"                                 => "the cluster rejects the test license as invalid, #451",
-  "ssl.yml"                                              => "the certificates API needs security enabled, #451",
+  "ssl.yml"                                              => "needs security enabled, so it runs in test/yaml/secured_spec.cr",
   "search_application/20_behavioral_analytics.yml"       => "deprecated APIs the client does not have, #451",
   "search_application/30_behavioral_analytics_event.yml" => "deprecated APIs the client does not have, #451",
 }
 
-root = ENV["YAML_TESTS_DIR"]? || raise "YAML_TESTS_DIR is not set; run `make yaml-tests`"
-
 describe "elasticsearch-clients-tests" do
-  runner = Elasticsearch::YamlRunner::Runner(Elasticsearch::API::Client).new(
-    Elasticsearch::Test.client, Elasticsearch::YamlRunner::Dispatch::TABLE)
-
-  ENABLED.each do |entry|
-    path = File.join(root, entry)
-    # Some entries exist on only one branch of the tests.
-    next unless File.exists?(path)
-    files = File.directory?(path) ? Dir.children(path).select(&.ends_with?(".yml")).sort!.map { |name| "#{entry}/#{name}" } : [entry]
-
-    files.each do |file|
-      if reason = SKIP[file]?
-        pending "#{file} (#{reason})"
-        next
-      end
-
-      it file do
-        report = runner.run(File.join(root, file))
-        report.skipped.try { |why| pending!(why) }
-        errors = report.results.compact_map(&.error)
-        fail(errors.join("\n")) unless errors.empty?
-      end
-    end
-  end
+  Elasticsearch::YamlRunner.define_examples(Elasticsearch::Test.client, ENABLED, SKIP)
 end

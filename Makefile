@@ -1,5 +1,5 @@
 # Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
-.PHONY: install format build unit-test unit-test-strict unit-test-mt api-coverage run-secure-test run-test yaml-tests
+.PHONY: install format build unit-test unit-test-strict unit-test-mt api-coverage run-secure-test run-test yaml-tests yaml-tests-secured yaml-tests-checkout
 
 install:
 	shards install
@@ -45,7 +45,13 @@ run-test:
 # Runs the enabled tests of elastic/elasticsearch-clients-tests (see test/yaml/core_spec.cr) against
 # the integration cluster, which they wipe. Set ES_BRANCH to the branch matching its version.
 ES_BRANCH ?= 9.6
-yaml-tests:
+yaml-tests: yaml-tests-checkout
+	YAML_TESTS_DIR=tmp/elasticsearch-clients-tests/tests crystal spec test/yaml/core_spec.cr
+
+# The security tests; needs a secured cluster, like run-secure-test.
+yaml-tests-secured: yaml-tests-checkout
+	YAML_TESTS_DIR=tmp/elasticsearch-clients-tests/tests crystal spec test/yaml/secured_spec.cr
+
+yaml-tests-checkout:
 	rm -rf tmp/elasticsearch-clients-tests
 	git clone --quiet --depth 1 --branch "$(ES_BRANCH)" https://github.com/elastic/elasticsearch-clients-tests tmp/elasticsearch-clients-tests
-	YAML_TESTS_DIR=tmp/elasticsearch-clients-tests/tests crystal spec test/yaml/core_spec.cr
