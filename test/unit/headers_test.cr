@@ -33,6 +33,35 @@ module HeadersTestHelper
 end
 
 describe "Transport headers" do
+  it "applies the :scheme rule to an Authorization header of the client or of a request" do
+    header = {"authorization" => "Basic x"}
+    HeadersTestHelper.with_server do |port|
+      expect_raises(ArgumentError, /allow_insecure_auth/) { Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :headers => header}) }
+      client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port})
+      expect_raises(ArgumentError, /allow_insecure_auth/) { client.perform_request("GET", "", headers: header) }
+      expect_raises(ArgumentError, /allow_insecure_auth/) { client.perform_request("GET", "", headers: header) { } }
+
+      Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :headers => header, :allow_insecure_auth => true}).perform_request("GET", "")
+      HeadersTestHelper::LAST.first["Authorization"].should eq "Basic x"
+    end
+    Elasticsearch::API::Client.new({:url => "https://localhost:9200", :headers => header})
+    Elasticsearch::API::Client.new({:hosts => ["https://localhost:9200"], :headers => header})
+  end
+
+  it "expects a percent-encoded request path" do
+    HeadersTestHelper.with_server do |port|
+      client = HeadersTestHelper.client(port)
+      HeadersTestHelper::LAST_QUERY.clear
+      {"a b", "a\tb", "a\r\nb", "a\u007Fb", "a?b c"}.each do |path|
+        expect_raises(ArgumentError, /Request path/) { client.perform_request("GET", path) }
+        expect_raises(ArgumentError, /Request path/) { client.perform_request("GET", path) { } }
+      end
+      HeadersTestHelper::LAST_QUERY.should be_empty
+      client.perform_request("GET", "a%20b/_search", {"q" => "c d"})
+      HeadersTestHelper::LAST_QUERY.first.should eq "/a%20b/_search?q=c+d"
+    end
+  end
+
   %w(GET POST PUT DELETE HEAD).each do |method|
     it "sends default, client and per-request headers on #{method}" do
       HeadersTestHelper.with_server do |port|

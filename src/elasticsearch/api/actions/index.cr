@@ -30,7 +30,7 @@ module Elasticsearch
       #
       # @option arguments [String] :id Document ID (optional, will be auto-generated if missing)
       # @option arguments [String] :index The name of the index (*Required*)
-      # @option arguments [String] :type The type of the document (optional, default `_doc`)
+      # @option arguments [String] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [Hash] :body The document (*Required*)
       # @option arguments [String] :op_type Explicit operation type (options: index, create)
       # @option arguments [Boolean] :refresh Refresh the index after performing the operation
@@ -62,6 +62,8 @@ module Elasticsearch
           raise ArgumentError.new("Required argument 'index' or 'body' missing")
         end
 
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :if_primary_term,
           :if_seq_no,
@@ -80,10 +82,7 @@ module Elasticsearch
 
         id = arguments[:id]?
         method = id ? "PUT" : "POST"
-        type = (arguments[:type]? || "_doc").as(String)
-        path = Utils.__pathify Utils.__escape(arguments[:index].as(String)),
-          Utils.__escape(type),
-          Utils.__escape(id || "")
+        path = Utils.__document_path(arguments[:index], "_doc", id)
 
         params = Utils.__validate_and_extract_params arguments, valid_params
         body = arguments[:body]

@@ -47,6 +47,8 @@ module Elasticsearch
             :request,
           ]
 
+          Utils.__check_optional_index(arguments)
+
           if arguments.has_key? :index
             index = arguments.delete(:index)
           else

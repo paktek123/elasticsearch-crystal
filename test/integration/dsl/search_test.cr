@@ -16,7 +16,7 @@ describe Elasticsearch::DSL::Search do
       }}}})
       [{"crystal guide", "tech", 2021}, {"crystal tales", "fiction", 2023},
        {"crystal cookbook", "food", 2022}, {"ruby guide", "tech", 2019}].each_with_index do |(title, genre, year), i|
-        client.index({:index => index, :type => "_doc", :id => i.to_s, :body => {"title" => title, "genre" => genre, "year" => year}})
+        client.index({:index => index, :id => i.to_s, :body => {"title" => title, "genre" => genre, "year" => year}})
       end
       client.indices.refresh({:index => index})
 
@@ -52,7 +52,7 @@ describe Elasticsearch::DSL::Search do
       # Only document 0 has ann's 5 stars in one comment; document 1 has them in two.
       [{1, [{"ann", 5}]}, {10, [{"ann", 1}, {"bob", 5}]}, {5, [{"ann", 4}]}].each_with_index do |(likes, comments), i|
         body = {"likes" => likes, "comments" => comments.map { |(author, stars)| {"author" => author, "stars" => stars} }}
-        client.index({:index => index, :type => "_doc", :id => i.to_s, :body => body})
+        client.index({:index => index, :id => i.to_s, :body => body})
       end
       client.indices.refresh({:index => index})
 
@@ -80,7 +80,7 @@ describe Elasticsearch::DSL::Search do
         "price" => {"type" => "integer"},
       }}}})
       [{"tech", 2021, 10}, {"tech", 2022, 20}, {"food", 2022, 5}].each_with_index do |(genre, year, price), i|
-        client.index({:index => index, :type => "_doc", :id => i.to_s, :body => {"genre" => genre, "year" => year, "price" => price}})
+        client.index({:index => index, :id => i.to_s, :body => {"genre" => genre, "year" => year, "price" => price}})
       end
       client.indices.refresh({:index => index})
 
@@ -114,7 +114,7 @@ describe Elasticsearch::DSL::Search do
         "year"  => {"type" => "integer"},
       }}}})
       [{"crystal guide", 2021}, {"crystal tales", 2023}, {"crystal cookbook", 2022}].each_with_index do |(title, year), i|
-        client.index({:index => index, :type => "_doc", :id => i.to_s, :body => {"title" => title, "year" => year}})
+        client.index({:index => index, :id => i.to_s, :body => {"title" => title, "year" => year}})
       end
       client.indices.refresh({:index => index})
 

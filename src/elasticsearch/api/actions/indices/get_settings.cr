@@ -44,6 +44,8 @@ module Elasticsearch
           Utils.__check_optional_index(arguments)
           arguments = arguments.dup
 
+          Utils.__ignore_type(arguments)
+
           valid_params = [
             :ignore_unavailable,
             :include_defaults,
@@ -56,10 +58,9 @@ module Elasticsearch
 
           method = "GET"
           path = Utils.__pathify Utils.__listify(Utils.__list_names(arguments[:index]?, "index")),
-            Utils.__listify((arguments[:type]? || "").as(String)),
             "_settings",
             Utils.__escape((arguments[:name]? || "").as(String))
-          params = Utils.__validate_and_extract_params arguments, valid_params, [:index, :type, :name]
+          params = Utils.__validate_and_extract_params arguments, valid_params, [:index, :name]
           body = nil
 
           perform_request(method, path, params, body).body

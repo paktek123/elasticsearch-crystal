@@ -37,6 +37,7 @@ module Elasticsearch
         #
         def count(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             :h,
             :help,
@@ -54,7 +55,7 @@ module Elasticsearch
           path = Utils.__pathify "_cat/count", Utils.__listify(Utils.__list_names(index, "index"))
 
           params = Utils.__validate_and_extract_params arguments, valid_params
-          params[:h] = Utils.__listify(Utils.__list_names(params[:h], "h")) if params.has_key? :h
+          params[:h] = Utils.__list_names(params[:h], "h") if params.has_key? :h
 
           body = nil
 

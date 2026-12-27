@@ -70,8 +70,7 @@ module Elasticsearch
       #
       # @option arguments [List] :index A comma-separated list of index names to search; use `_all`
       #                                 or empty string to perform the operation on all indices
-      # @option arguments [List] :type Ignored: document types were removed in Elasticsearch 8
-      #                                and are not sent in the request path or query string
+      # @option arguments [List] :type Ignored with a warning; Elasticsearch 8 and 9 have no mapping types
       # @option arguments [Hash] :body The search definition using the Query DSL
       # @option arguments [String] :analyzer The analyzer to use for the query string
       # @option arguments [Boolean] :analyze_wildcard Specify whether wildcard and prefix queries should be analyzed
@@ -142,6 +141,8 @@ module Elasticsearch
       end
 
       private def __search_response(arguments) : Common::Response
+        Utils.__ignore_type(arguments)
+
         valid_params = [
           :analyzer,
           :analyze_wildcard,
@@ -197,7 +198,6 @@ module Elasticsearch
         arguments = arguments.dup
         body = arguments.delete(:body)
         index = arguments.delete(:index)
-        arguments.delete(:type)
 
         # A search with a point in time (`pit` in the body) must not name an index:
         # the PIT already identifies the indices, so the path is just `/_search`.

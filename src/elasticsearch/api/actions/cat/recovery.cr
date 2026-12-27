@@ -47,6 +47,7 @@ module Elasticsearch
         #
         def recovery(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           valid_params = [
             :bytes,
             :h,
@@ -65,7 +66,7 @@ module Elasticsearch
           path = Utils.__pathify "_cat/recovery", Utils.__listify(index)
           arguments = Utils.__sort_booleans(arguments)
           params = Utils.__validate_and_extract_params arguments, valid_params
-          params[:h] = Utils.__listify(Utils.__list_names(params[:h], "h")) if params.has_key?(:h)
+          params[:h] = Utils.__list_names(params[:h], "h") if params.has_key?(:h)
 
           body = nil
 

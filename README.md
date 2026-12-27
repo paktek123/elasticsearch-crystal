@@ -30,10 +30,14 @@ require "elasticsearch-crystal/elasticsearch/api"
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9250})
 
 # create an index
-client.indices.create({:index => "test_index", :body => {"mappings" => {"type_1" => {} of String => String}}})
+client.indices.create({:index => "test_index", :body => {"mappings" => {"properties" => {"title" => {"type" => "text"}}}}})
 client.cat.indices
 
-# documents: without :id the server generates one; :type is not needed (default "_doc")
+# documents: without :id the server generates one.
+# Elasticsearch 8 and 9 have no mapping types: a :type argument is ignored, and a
+# warning is logged to the "elasticsearch" Log source.
+# The document APIs raise ArgumentError for a nil, blank, "." or ".." :index or :id
+# (index and create treat a nil :id as no id).
 client.index({:index => "test_index", :body => {"title" => "foo"}})
 client.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
 client.get({:index => "test_index", :id => "1"})
@@ -962,6 +966,8 @@ written before a failure remain in the target. The scroll is cleared in every ca
 
 ## Common query parameters
 
+A `:body` can be a Hash (or anything with `to_json`), which is encoded as JSON, or a String that already holds JSON, such as the contents of a file, which is sent unchanged.
+
 Every API accepts these arguments without raising `ArgumentError`:
 
 - `:error_trace`: include the stack trace in error responses
@@ -1481,7 +1487,7 @@ end
 client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :token_provider => provider})
 ```
 
-A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)` replaces it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token. A sniff whose token cannot be had keeps the current nodes.
+A token provider counts as a credential, so the https rules above apply. It cannot be combined with `:bearer_token`, `:api_key`, `:user` or an `Authorization` entry in `:headers`; `with_options(api_key: ...)`, `with_options(bearer_token: ...)` and `with_options(user: ..., password: ...)` replace it in the child client. If `token` raises, or returns an empty or blank string, the call raises and nothing is sent. A request rejected with 401 is not retried with a new token. A sniff whose token cannot be had keeps the current nodes.
 
 ## Error handling
 
@@ -1577,7 +1583,7 @@ Since Elasticsearch 8.0 security is enabled by default: a fresh cluster serves H
 
 | Setting     | Description                                                              | Default     |
 |-------------|--------------------------------------------------------------------------|-------------|
-| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win)      |             |
+| `:url`      | Full URL, e.g. `https://user:pass@host:9200` (explicit settings win); may have a [path](#cluster-under-a-path) |             |
 | `:scheme`   | `"http"` or `"https"`                                                    | `"http"`    |
 | `:host`     | Hostname                                                                 | `"localhost"` |
 | `:port`     | Port                                                                     | `9200`      |
@@ -1943,7 +1949,7 @@ client.get({:index => "idx", :id => "1", :opaque_id => "job-42"})
 client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Trace" => "abc"}, "job-42")
 ```
 
-Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
+Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`, and so does an `Authorization` header over plain `http` unless `:allow_insecure_auth => true` is set. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
 
 ## Upgrading to 9.x
 
@@ -1990,15 +1996,34 @@ client = Elasticsearch::API::Client.new({
   :port            => 9200,
   :pool_size       => 10,    # max concurrent connections (default 10)
   :connect_timeout => 5,     # seconds, no default (OS behaviour)
-  :request_timeout => "30.5" # seconds, applies to read and write, no default
+  :request_timeout => "30.5", # seconds, applies to read and write, no default
+  :max_idle_time   => 50     # seconds an idle connection is still reused (default 50)
 })
 ```
 
 - Timeouts are given in seconds; use an `Int32` or a numeric `String` such as `"0.5"` for fractions.
 - A timeout raises `Elasticsearch::ConnectionTimeout`. It is not retried unless `:retry_on_timeout` is set, see [Retries](#retries).
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
+- A pooled connection that has been idle for longer than `:max_idle_time` seconds (default 50) is closed, and the request goes out on a new one, whatever its method. Servers and load balancers close idle connections, often after 60 seconds, and a POST sent on such a connection fails without being resent. Keep the value below the shortest idle timeout between the client and Elasticsearch; `0` disables the check. A negative or non-numeric value raises `ArgumentError` when the client is built.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
+
+### Cluster under a path
+
+When a reverse proxy publishes the cluster under a path, include it in `:url`:
+
+```crystal
+client = Elasticsearch::API::Client.new({:url => "https://proxy.example.com:443/es"})
+client.search # sent to /es/_search
+```
+
+- The path is put before every request path, streaming requests included; leading and trailing slashes do not matter. `RequestEvent#path` includes it.
+- Percent-encode special characters. A query or fragment in `:url` raises `ArgumentError`.
+- Give the port even when it is 443: without one the client uses 9200.
+- Percent-encode `@` and `/` in a password (`%40`, `%2F`), and `@` in the path.
+- A request path with a `.` or `..` segment, percent-encoded or not, raises `ArgumentError`.
+- It cannot be combined with `:cloud_id`.
+- It cannot be combined with [sniffing](#sniffing), as the addresses nodes publish carry no path, and `:hosts` entries cannot have one.
 
 ### HTTP proxy
 
@@ -2136,7 +2161,33 @@ child.with_options(headers: {"X-Team" => "ops"}) # further children merge over t
 client.cat.health                                # unchanged: no extra headers or timeout
 ```
 
-`api_key: "..."` sends `Authorization: ApiKey ...` and replaces any client-level credentials. Over plain `http`, both `api_key:` and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`.
+A child can use other credentials, for example to act for one of several users:
+
+```
+client.with_options(api_key: "...")                    # Authorization: ApiKey ...
+client.with_options(bearer_token: "...")               # Authorization: Bearer ...
+client.with_options(user: "alice", password: "...")    # basic auth
+```
+
+Each replaces every client-level credential: `:api_key`, `:api_key_id`, `:bearer_token`, `:token_provider`, `:user`, `:password`, credentials in `:url` and an `Authorization` entry in `:headers`. Passing more than one kind (an `Authorization` entry in `headers:` included), or only one of `user:` and `password:`, raises `ArgumentError`. Over plain `http`, all of these and an `Authorization` entry in `headers:` raise `ArgumentError` unless the client was built with `:allow_insecure_auth => true`. An `Authorization` entry in `headers:` replaces them in the same way, except for a `:token_provider`, with which it raises `ArgumentError`.
+
+A child can also ignore statuses and change the retry settings:
+
+```
+child = client.with_options(
+  ignore: 404,              # or an Array(Int32); not raised on any request of the child
+  max_retries: 0,           # 0 disables retries
+  retry_on_status: [429, 503],
+  retry_on_timeout: true,
+  retry_backoff_base: 0.5,  # seconds
+  retry_backoff_cap: 10     # seconds
+)
+
+child.indices.delete({:index => "missing"}) # no NotFoundError
+child.indices.exists({:index => "missing"}) # => false
+```
+
+An `:ignore` argument on a call replaces the child's `ignore`. The retry options are validated like the client settings of the same names (`ArgumentError`). Options left out are inherited from the parent.
 
 ### Reindex task management (Elasticsearch 9.5+)
 

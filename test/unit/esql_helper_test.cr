@@ -47,6 +47,12 @@ private struct TypedRow
   getter missing : String?
 end
 
+private struct UnionRow
+  include JSON::Serializable
+
+  getter value : Int32 | Bool
+end
+
 private struct HostRow
   include JSON::Serializable
 
@@ -80,6 +86,12 @@ describe Elasticsearch::Helpers::ESQL do
       error.cause.should be_a(JSON::SerializableError)
     end
 
+    it "describes a mismatch of a union by its types" do
+      json = %({"columns":[{"name":"value"}],"values":[["sample"]]})
+      error = expect_raises(Elasticsearch::Helpers::ESQL::RowError, /row 0 does not fit UnionRow: Couldn't parse \(.*UnionRow#value/m) { typed(json, UnionRow) }
+      error.inspect_with_backtrace.should_not contain("sample")
+    end
+
     it "raises for a missing column that is not nilable" do
       expect_raises(ArgumentError, /row 0 does not fit HostRow: Missing JSON attribute: host\.name/) { typed(ROWS, HostRow) }
     end
@@ -88,6 +100,15 @@ describe Elasticsearch::Helpers::ESQL do
       expect_raises(ArgumentError, /got String/) do
         Elasticsearch::Helpers::ESQL.to_records_as(TypedRow, "a\n1\n")
       end
+    end
+  end
+
+  describe "esql.query_as" do
+    it "asks for the JSON format when the response is text" do
+      client = Elasticsearch::Test::FakeClient.new
+      client.recorder.queued << Elasticsearch::API::Common::Response.new(200, "a\nsample\n", HTTP::Headers.new)
+      error = expect_raises(ArgumentError, /JSON format/) { client.esql.query_as({:format => "csv", :body => {"query" => "ROW a = 1"}}) }
+      error.message.to_s.should_not contain("sample")
     end
   end
 

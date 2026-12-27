@@ -14,8 +14,8 @@ module Elasticsearch
 
         it "should execute an inline template" do
           subject.indices.create({:index => "test_index"})
-          subject.index({:index => "test_index", :type => "_doc", :id => "1", :body => {"title" => "foo"}})
-          subject.index({:index => "test_index", :type => "_doc", :id => "2", :body => {"title" => "bar"}})
+          subject.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
+          subject.index({:index => "test_index", :id => "2", :body => {"title" => "bar"}})
           # PUT does not send query params on this branch, so refresh explicitly.
           subject.indices.refresh({:index => "test_index"})
           response = subject.search_template({:index => "test_index", :body => {
@@ -27,8 +27,8 @@ module Elasticsearch
 
         it "should execute a stored mustache template" do
           subject.indices.create({:index => "test_index"})
-          subject.index({:index => "test_index", :type => "_doc", :id => "1", :body => {"title" => "foo"}})
-          subject.index({:index => "test_index", :type => "_doc", :id => "2", :body => {"title" => "bar"}})
+          subject.index({:index => "test_index", :id => "1", :body => {"title" => "foo"}})
+          subject.index({:index => "test_index", :id => "2", :body => {"title" => "bar"}})
           # PUT does not send query params on this branch, so refresh explicitly.
           subject.indices.refresh({:index => "test_index"})
           subject.put_script({:id => "test_template", :body => {"script" => {

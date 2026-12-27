@@ -35,6 +35,7 @@ module Elasticsearch
         #
         def health(arguments = {} of Symbol => String)
           arguments = arguments.dup
+
           index = arguments.delete(:index) || ""
 
           valid_params = [

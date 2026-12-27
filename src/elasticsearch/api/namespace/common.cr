@@ -146,12 +146,24 @@ module Elasticsearch
         #     child.indices.create({:index => "test_index"})
         #
         # `request_timeout` (seconds or a `Time::Span`, rounded up to whole seconds) applies to
-        # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request. `api_key` is
-        # sent as `Authorization: ApiKey ...` and replaces any client-level credentials, including
-        # `:token_provider`. Over
-        # plain `http`, `api_key` and an `Authorization` entry in `headers` are refused unless the
-        # client was built with `:allow_insecure_auth => true`.
-        def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil)
+        # connect and read. `opaque_id` is sent as `X-Opaque-Id` on every request.
+        #
+        # `api_key` (`Authorization: ApiKey ...`), `bearer_token` (`Bearer ...`) or `user` with
+        # `password` (basic auth) replaces any client-level credentials, including
+        # `:token_provider`. Only one kind, or an `Authorization` entry in `headers`, can be given
+        # in a call; the header replaces client-level credentials too, except a `:token_provider`,
+        # with which it raises `ArgumentError`. Over plain `http` all of them are refused
+        # unless the client was built with `:allow_insecure_auth => true`.
+        #
+        # `ignore` lists statuses that are not raised, for every request; an `:ignore` argument
+        # on a call replaces it. `max_retries`, `retry_on_status`, `retry_on_timeout`,
+        # `retry_backoff_base` and `retry_backoff_cap` are the client settings of the same names,
+        # validated the same way. Options left out are inherited.
+        def with_options(headers : Hash(String, String)? = nil, request_timeout : (Number | Time::Span)? = nil, opaque_id : String? = nil, api_key : String? = nil,
+                         ignore : (Int32 | Array(Int32))? = nil, max_retries : (Int32 | String)? = nil, retry_on_status : Array(Int32)? = nil,
+                         retry_on_timeout : (Bool | String)? = nil, retry_backoff_base : (Number | String)? = nil, retry_backoff_cap : (Number | String)? = nil,
+                         bearer_token : String? = nil, user : String? = nil, password : String? = nil)
+          new_credentials = credential_settings(api_key, bearer_token, user, password)
           child_settings = Settings.new
           @settings.each { |k, v| child_settings[k] = v }
 
@@ -163,11 +175,14 @@ module Elasticsearch
           end
 
           if headers
-            if authorization_header?(headers) && !@config.https? && !@config.allow_insecure_auth?
-              raise ArgumentError.new("Refusing to send an Authorization header over plain http; use :scheme => \"https\" or set :allow_insecure_auth => true")
+            @config.check_authorization_scheme(headers)
+            if new_credentials && authorization_header?(headers)
+              raise ArgumentError.new("Pass either api_key, bearer_token, user and password, or an Authorization header, not both")
             end
-            if api_key && authorization_header?(headers)
-              raise ArgumentError.new("Pass either api_key or an Authorization header, not both")
+            # Like the other auth options it takes the place of the parent's. A
+            # `:token_provider` is kept, as it cannot be combined with the header.
+            if authorization_header?(headers) && !@settings[:token_provider]?
+              replace_credentials(child_settings, inherited, Settings.new)
             end
             headers.each do |name, value|
               inherited.reject! { |k, _| k.downcase == name.downcase }
@@ -175,26 +190,8 @@ module Elasticsearch
             end
           end
 
-          if api_key
-            # api_key replaces every client-level credential, including an Authorization
-            # header inherited through :headers.
-            inherited.reject! { |k, _| k.downcase == "authorization" }
-            # Replaces any client-level credentials; the https/allow_insecure_auth
-            # policy is enforced when the child is built.
-            # Keep the parent's effective scheme: adding a credential must not silently switch to https.
-            child_settings[:scheme] = @config.scheme unless child_settings[:scheme]? || child_settings[:cloud_id]?
-            child_settings.delete(:api_key_id)
-            child_settings.delete(:bearer_token)
-            child_settings.delete(:token_provider)
-            child_settings.delete(:user)
-            child_settings.delete(:password)
-            # Credentials in :url would be read again when the child is built.
-            if url = child_settings[:url]?
-              uri = URI.parse(url.to_s)
-              uri.user = uri.password = nil
-              child_settings[:url] = uri.to_s
-            end
-            child_settings[:api_key] = api_key
+          if new_credentials
+            replace_credentials(child_settings, inherited, new_credentials)
           end
 
           # Never share the parent's headers Hash with the child.
@@ -205,6 +202,20 @@ module Elasticsearch
           when Number     then child_settings[:request_timeout] = Math.max(1, request_timeout.ceil.to_i)
           end
           child_settings[:opaque_id] = opaque_id if opaque_id
+
+          # `0` and `false` are values that override the parent's, only nil is left out
+          child_settings[:max_retries] = max_retries unless max_retries.nil?
+          child_settings[:retry_on_status] = retry_on_status.dup if retry_on_status
+          child_settings[:retry_on_timeout] = retry_on_timeout unless retry_on_timeout.nil?
+          {retry_backoff_base: retry_backoff_base, retry_backoff_cap: retry_backoff_cap}.each do |key, value|
+            case value
+            when String then child_settings[key] = value
+            when Number then child_settings[key] = value.to_f64
+            end
+          end
+
+          # Kept in the settings so that namespace clients, built from them, get it too
+          child_settings[:default_ignore] = parse_ignore(ignore) unless ignore.nil?
 
           child = self.dup
           child.apply_child_settings(child_settings)
@@ -219,6 +230,48 @@ module Elasticsearch
           # with `close` like any client. It never shares the parent's pool.
           @node_pool = nil
           reset_namespaces
+        end
+
+        # The settings for the credentials given to `with_options`, nil when there are none.
+        # Errors never include a value.
+        private def credential_settings(api_key : String?, bearer_token : String?, user : String?, password : String?) : Settings?
+          if user.nil? != password.nil?
+            raise ArgumentError.new("Pass both user and password, or neither")
+          end
+          if {api_key, bearer_token, user}.count { |value| !value.nil? } > 1
+            raise ArgumentError.new("Pass only one of api_key, bearer_token, or user and password")
+          end
+          # Checked here because the stdlib error would quote the offending character.
+          if {api_key, bearer_token}.any? { |value| value && value.each_char.any?(&.control?) }
+            raise ArgumentError.new("api_key and bearer_token must not contain control characters")
+          end
+
+          credentials = Settings.new
+          credentials[:api_key] = api_key if api_key
+          credentials[:bearer_token] = bearer_token if bearer_token
+          if user && password
+            raise ArgumentError.new("user must not be empty") if user.empty?
+            credentials[:user] = user
+            credentials[:password] = password
+          end
+          credentials unless credentials.empty?
+        end
+
+        # Removes every client-level credential from the child's settings and headers,
+        # then adds the new ones. The https/allow_insecure_auth policy is enforced when
+        # the child is built.
+        private def replace_credentials(settings : Settings, headers : Hash(String, String), credentials : Settings) : Nil
+          headers.reject! { |name, _| name.downcase == "authorization" }
+          # Keep the parent's effective scheme: adding a credential must not silently switch to https.
+          settings[:scheme] = @config.scheme unless settings[:scheme]? || settings[:cloud_id]?
+          {:api_key, :api_key_id, :bearer_token, :token_provider, :user, :password}.each { |key| settings.delete(key) }
+          # Credentials in :url would be read again when the child is built.
+          if url = settings[:url]?
+            uri = URI.parse(url.to_s)
+            uri.user = uri.password = nil
+            settings[:url] = uri.to_s
+          end
+          credentials.each { |key, value| settings[key] = value }
         end
 
         private def authorization_header?(headers : Hash(String, String)) : Bool
@@ -246,7 +299,7 @@ module Elasticsearch
         end
 
         # Lazily built pools of persistent connections, one per node, see `:hosts`,
-        # `:pool_size`, `:connect_timeout` and `:request_timeout` settings. Built under
+        # `:pool_size`, `:connect_timeout`, `:request_timeout` and `:max_idle_time` settings. Built under
         # a lock so that parallel first requests all get the same pools.
         def node_pool : Elasticsearch::Transport::NodePool
           sniffer = nil
@@ -273,7 +326,8 @@ module Elasticsearch
             seconds(@settings[:connect_timeout]?),
             seconds(@settings[:request_timeout]?),
             config.tls_context,
-            config.proxy)
+            config.proxy,
+            config.max_idle_time)
         end
 
         # Nil unless one of the sniffing settings is on.
@@ -564,6 +618,13 @@ module Elasticsearch
           end
         end
 
+        # Runs before a connection is opened. The caller percent-encodes the path.
+        private def check_target(target : String) : Nil
+          if target.each_byte.any? { |byte| byte <= 0x20 || byte == 0x7F }
+            raise ArgumentError.new("Request path must not have whitespace or control characters; percent-encode them")
+          end
+        end
+
         # The configured credentials, basic auth included, win over any `Authorization`
         # header set so far. A `:token_provider` is asked on every call, so call this
         # once per request, before anything is sent: its errors are raised here.
@@ -575,10 +636,20 @@ module Elasticsearch
           end
         end
 
+        # With a path in `:url`, a `.` or `..` segment could lead outside it. Segments
+        # are checked percent-decoded. The message does not quote the request path.
+        private def refuse_dot_segments(url : String) : Nil
+          path = URI.decode(url.partition('?')[0])
+          if path.split(/[\/\\]/).any? { |segment| segment == "." || segment == ".." }
+            raise ArgumentError.new("Request path must not have a \".\" or \"..\" segment when `:url` has a path")
+          end
+        end
+
         # Builds what both forms of `perform_request` send.
         private def prepare_request(method, path, params, body, headers : Hash(String, String)?, opaque_id : String?, ndjson : Bool)
           query_params = {} of String => String | Array(String)
-          ignore = [] of Int32
+          # set by `with_options(ignore:)`; an `:ignore` argument below replaces it
+          ignore = @settings[:default_ignore]?.as?(Array(Int32)) || [] of Int32
           request_timeout = nil.as(Float64?)
           params.each do |k, v|
             # :request_timeout is a client side option, never a query parameter
@@ -605,33 +676,29 @@ module Elasticsearch
 
           opaque_id ||= @settings[:opaque_id]?.try(&.to_s)
 
-          # msearch passes its NDJSON as a String with `Content-Type: application/x-ndjson`,
-          # so the header counts as well as the `ndjson` flag.
-          ndjson_body = ndjson || (headers.try { |h| h["Content-Type"]? } == "application/x-ndjson")
-          form_body = headers.try { |h| h["Content-Type"]? } == "application/x-www-form-urlencoded"
-          if body.is_a?(String) && (ndjson_body || form_body)
-            # NDJSON and form bodies are already serialized; encoding them again would send a JSON string literal
-            post_data = body
-          elsif !body.nil?
-            post_data = body.to_json
-          else
-            post_data = nil
-          end
+          # A String body is already serialised (JSON, NDJSON or form data) and is sent as is
+          post_data = body.is_a?(String) || body.nil? ? body : body.to_json
 
           # The body actually sent: never on HEAD; on GET and DELETE only a non-empty one.
           # An empty `{}` (the default) is dropped there, as e.g. `GET /` rejects any body.
           send_body = case method
                       when "HEAD"          then nil
-                      when "GET", "DELETE" then post_data == "{}" ? nil : post_data
+                      when "GET", "DELETE" then post_data == "{}" || post_data == "" ? nil : post_data
                       else                      post_data
                       end
           has_body = !send_body.nil?
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
-          target = "/#{Client.build_url(path, query_params)}"
+          url = Client.build_url(path, query_params)
+          prefix = config.path_prefix
+          refuse_dot_segments(url) unless prefix.empty?
+          # A leading slash in `path` must not double the one after the prefix
+          target = prefix.empty? ? "/#{url}" : "#{prefix}/#{url.lstrip('/')}"
 
           apply_authorization(request_headers)
 
           wire_body = send_body
+          config.check_authorization_scheme(headers) if headers
+          check_target(target)
           # A caller that set Content-Encoding has encoded the body already
           if compression? && send_body && !send_body.empty? && !request_headers.has_key?("Content-Encoding")
             request_headers["Content-Encoding"] = "gzip"

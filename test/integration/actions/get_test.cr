@@ -15,13 +15,12 @@ module Elasticsearch
         it "should get a document" do
           subject.indices.create({:index => "test_index"})
           subject.create({:index => "test_index",
-                          :type  => "_doc",
                           :id    => "1",
                           :body  => {
                             "title" => "Test 1",
                             "tags"  => ["y", "z"],
                           }})
-          subject.get({:index => "test_index", :type => "_doc", :id => "1"})
+          subject.get({:index => "test_index", :id => "1"})
         end
       end
     end

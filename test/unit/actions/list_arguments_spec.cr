@@ -470,4 +470,53 @@ describe "list arguments given as an Array" do
     expect_raises(ArgumentError) { client.snapshot.delete({:repository => "r", :snapshot => empty}) }
     client.recorder.requests.empty?.should be_true
   end
+
+  it "sends a String :h encoded once in cat methods" do
+    client.cat.aliases({:h => "*"})
+    client.cat.allocation({:h => "*"})
+    client.cat.component_templates({:h => "*"})
+    client.cat.count({:h => "*"})
+    client.cat.fielddata({:h => "*"})
+    client.cat.health({:h => "*"})
+    client.cat.indices({:h => "*"})
+    client.cat.master({:h => "*"})
+    client.cat.ml_data_frame_analytics({:h => "*"})
+    client.cat.ml_datafeeds({:h => "*"})
+    client.cat.ml_jobs({:h => "*"})
+    client.cat.ml_trained_models({:h => "*"})
+    client.cat.nodeattrs({:h => "*"})
+    client.cat.pending_tasks({:h => "*"})
+    client.cat.plugins({:h => "*"})
+    client.cat.recovery({:h => "*"})
+    client.cat.repositories({:h => "*"})
+    client.cat.segments({:h => "*"})
+    client.cat.shards({:h => "*"})
+    client.cat.snapshots({:h => "*"})
+    client.cat.tasks({:h => "*"})
+    client.cat.templates({:h => "*"})
+    client.cat.thread_pool({:h => "*"})
+    client.cat.transforms({:h => "*"})
+    client.recorder.requests.map(&.params["h"]).should eq ["*"] * 24
+  end
+
+  it "validates each comma-separated part of an Array element" do
+    expect_raises(ArgumentError) { client.delete_by_query({:index => [","], :body => "{}"}) }
+    expect_raises(ArgumentError) { client.update_by_query({:index => ["a,"], :body => "{}"}) }
+    client.recorder.requests.should be_empty
+  end
+
+  it "rejects a blank String where a list is required" do
+    ["", " ", ","].each do |value|
+      expect_raises(ArgumentError) { client.snapshot.delete({:repository => "r", :snapshot => value}) }
+      expect_raises(ArgumentError) { client.delete_by_query({:index => value, :body => "{}"}) }
+    end
+    client.recorder.requests.should be_empty
+  end
+
+  it "validates :index of indices.clear_cache" do
+    expect_raises(ArgumentError) { client.indices.clear_cache({:index => nil}) }
+    expect_raises(ArgumentError) { client.indices.clear_cache({:index => ""}) }
+    expect_raises(ArgumentError) { client.indices.clear_cache({:index => [","]}) }
+    client.recorder.requests.should be_empty
+  end
 end

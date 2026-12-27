@@ -15,7 +15,6 @@ module Elasticsearch
         it "explain a Document" do
           subject.indices.create({:index => "test_index"})
           subject.create({:index   => "test_index",
-                          :type    => "_doc",
                           :id      => "1",
                           :refresh => "true",
                           :body    => {
