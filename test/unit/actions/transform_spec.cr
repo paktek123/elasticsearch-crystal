@@ -70,9 +70,71 @@ describe "Transform (fake transport)" do
     r.body.should be_nil
   end
 
+  it "start_transform sends POST with the query params" do
+    client.transform.start_transform({:transform_id => "t1", :timeout => "5s", :from => "now-1d", :initial_delay => "10s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_transform/t1/_start"
+    r.params.should eq({"timeout" => "5s", "from" => "now-1d", "initial_delay" => "10s"})
+    r.body.should be_nil
+  end
+
+  it "stop_transform sends POST with the query params" do
+    client.transform.stop_transform({:transform_id => "t1", :allow_no_match => false, :force => true, :timeout => "5s",
+                                     :wait_for_checkpoint => false, :wait_for_completion => true})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_transform/t1/_stop"
+    r.params.should eq({"allow_no_match" => "false", "force" => "true", "timeout" => "5s",
+                        "wait_for_checkpoint" => "false", "wait_for_completion" => "true"})
+    r.body.should be_nil
+  end
+
+  it "reset_transform sends POST with the query params" do
+    client.transform.reset_transform({:transform_id => "t1", :force => true, :timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_transform/t1/_reset"
+    r.params.should eq({"force" => "true", "timeout" => "5s"})
+    r.body.should be_nil
+  end
+
+  it "schedule_now_transform sends POST with the query params" do
+    client.transform.schedule_now_transform({:transform_id => "t1", :timeout => "5s", :defer => false})
+    r = client.recorder.last
+    r.method.should eq "POST"
+    r.path.should eq "_transform/t1/_schedule_now"
+    r.params.should eq({"timeout" => "5s", "defer" => "false"})
+    r.body.should be_nil
+  end
+
+  it "get_transform_stats sends GET for one or several transforms" do
+    client.transform.get_transform_stats({:transform_id => "t1", :allow_no_match => false, :basic => true,
+                                          :from => 1, :size => 2, :timeout => "5s"})
+    r = client.recorder.last
+    r.method.should eq "GET"
+    r.path.should eq "_transform/t1/_stats"
+    r.params.should eq({"allow_no_match" => "false", "basic" => "true", "from" => "1", "size" => "2", "timeout" => "5s"})
+    r.body.should be_nil
+
+    client.transform.get_transform_stats({:transform_id => ["a", "b"]})
+    client.recorder.last.path.should eq "_transform/a,b/_stats"
+  end
+
   it "percent-encodes the transform ID" do
     client.transform.delete_transform({:transform_id => "a/b?c"})
     client.recorder.last.path.should eq "_transform/a%2Fb%3Fc"
+
+    client.transform.start_transform({:transform_id => "a/b?c"})
+    client.recorder.last.path.should eq "_transform/a%2Fb%3Fc/_start"
+    client.transform.stop_transform({:transform_id => "a/b?c"})
+    client.recorder.last.path.should eq "_transform/a%2Fb%3Fc/_stop"
+    client.transform.reset_transform({:transform_id => "a/b?c"})
+    client.recorder.last.path.should eq "_transform/a%2Fb%3Fc/_reset"
+    client.transform.schedule_now_transform({:transform_id => "a/b?c"})
+    client.recorder.last.path.should eq "_transform/a%2Fb%3Fc/_schedule_now"
+    client.transform.get_transform_stats({:transform_id => "a/b?c"})
+    client.recorder.last.path.should eq "_transform/a%2Fb%3Fc/_stats"
   end
 
   it "raises on missing or blank required arguments without sending a request" do
@@ -83,12 +145,22 @@ describe "Transform (fake transport)" do
     expect_raises(ArgumentError) { client.transform.update_transform({:transform_id => "t1"}) }
     expect_raises(ArgumentError) { client.transform.delete_transform }
     expect_raises(ArgumentError) { client.transform.preview_transform }
+    expect_raises(ArgumentError) { client.transform.start_transform }
+    expect_raises(ArgumentError) { client.transform.stop_transform }
+    expect_raises(ArgumentError) { client.transform.reset_transform }
+    expect_raises(ArgumentError) { client.transform.schedule_now_transform }
+    expect_raises(ArgumentError) { client.transform.get_transform_stats }
     ["", "..", nil].each do |id|
       expect_raises(ArgumentError) { client.transform.put_transform({:transform_id => id, :body => body}) }
       expect_raises(ArgumentError) { client.transform.get_transform({:transform_id => id}) }
       expect_raises(ArgumentError) { client.transform.update_transform({:transform_id => id, :body => body}) }
       expect_raises(ArgumentError) { client.transform.delete_transform({:transform_id => id}) }
       expect_raises(ArgumentError) { client.transform.preview_transform({:transform_id => id}) }
+      expect_raises(ArgumentError) { client.transform.start_transform({:transform_id => id}) }
+      expect_raises(ArgumentError) { client.transform.stop_transform({:transform_id => id}) }
+      expect_raises(ArgumentError) { client.transform.reset_transform({:transform_id => id}) }
+      expect_raises(ArgumentError) { client.transform.schedule_now_transform({:transform_id => id}) }
+      expect_raises(ArgumentError) { client.transform.get_transform_stats({:transform_id => id}) }
     end
     client.recorder.requests.empty?.should be_true
   end

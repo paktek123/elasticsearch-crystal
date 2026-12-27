@@ -1020,7 +1020,8 @@ client.synonyms.delete_synonym_rule({:set_id => "my-set", :rule_id => "pc"})
 
 ### Transforms
 
-`client.transform` has `put_transform`, `get_transform`, `update_transform`, `delete_transform` and `preview_transform`.
+`client.transform` has `put_transform`, `get_transform`, `update_transform`, `delete_transform`, `preview_transform`, `start_transform`, `stop_transform`, `reset_transform`,
+`schedule_now_transform` and `get_transform_stats`.
 
 ```crystal
 definition = {
@@ -1034,6 +1035,9 @@ definition = {
 client.transform.preview_transform({:body => definition})
 client.transform.put_transform({:transform_id => "orders-by-customer", :body => definition})
 client.transform.get_transform({:transform_id => "orders-by-customer"})
+client.transform.start_transform({:transform_id => "orders-by-customer"})
+client.transform.get_transform_stats({:transform_id => "orders-by-customer"})
+client.transform.stop_transform({:transform_id => "orders-by-customer", :wait_for_completion => true})
 client.transform.delete_transform({:transform_id => "orders-by-customer"})
 ```
 
