@@ -54,6 +54,30 @@ describe "ES|QL query builder" do
       response = client.esql.query({:query => query}).as(JSON::Any)
       response["values"][0].as_a.map(&.as_s).should eq [value, value]
     end
+
+    # SAMPLE is in 8.19 and from 9.1 on, but not in 9.0.
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 1) || !Elasticsearch::Test.es_version_at_least?(client, 9, 0)
+      it "samples rows" do
+        query = Elasticsearch::ESQL.row(a: [1, 2, 3]).mv_expand("a").sample(0.5)
+        response = client.esql.query({:query => query}).as(JSON::Any)
+        response["columns"].as_a.map { |c| c["name"].as_s }.should eq ["a"]
+        response["values"].as_a.size.should be <= 3
+      end
+    else
+      pending "SAMPLE needs ES 8.19 or >= 9.1"
+    end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 2)
+      it "appends inline_stats columns to every row" do
+        query = Elasticsearch::ESQL.row(a: [1, 2, 3]).mv_expand("a")
+          .inline_stats({"the max" => "MAX(a)"}).sort("a")
+        response = client.esql.query({:query => query}).as(JSON::Any)
+        response["columns"].as_a.map { |c| c["name"].as_s }.should eq ["a", "the max"]
+        response["values"].as_a.map { |row| row.as_a.map(&.as_i) }.should eq [[1, 3], [2, 3], [3, 3]]
+      end
+    else
+      pending "INLINE STATS needs ES >= 9.2"
+    end
   else
     pending "the ES|QL builder specs need ES >= 8.19"
   end

@@ -284,11 +284,23 @@ The services are `ai21`, `alibabacloud`, `amazonbedrock`, `amazonsagemaker`, `an
 Available methods: `put`, `put_<service>`, `get`, `delete`, `update`, `inference`, `text_embedding`, `sparse_embedding`, `rerank`, `completion`, `embedding` (Elasticsearch 9.4+, experimental), `chat_completion` (9.6+), and `decision` and `document_extraction` (9.6+, experimental).
 `chat_completion` is the non-streaming API, named `non_streaming_chat_completion` in the 9.6 specification and elasticsearch-py 9.6.0.
 `put`, `put_<service>` and `update` bodies can carry provider credentials (`service_settings.api_key`) and the client speaks plain HTTP, so use them over a trusted network or a TLS-terminating proxy.
-Streaming endpoints (`stream_completion`, streaming chat completion) are out of scope.
 
 ```
 # Elasticsearch 9.6+, against a `chat_completion` endpoint you have created
 client.inference.chat_completion({:inference_id => "my-chat", :body => {"messages" => [{"role" => "user", "content" => "hello"}]}})
+```
+
+`stream_completion` (8.16+) and `chat_completion_streaming` (8.18+, also available as `chat_completion_unified`) yield each server-sent event as a `JSON::Any` while the answer is generated. An HTTP error, or an `error` event in the middle of the stream, raises `Elasticsearch::ApiError` or a subclass. For chat completion errors, `reason` is the error `message`; `error.body` has the provider-specific details (`code`, `type`, `param`). `break` stops reading.
+
+```
+client.inference.stream_completion({:inference_id => "my-completion", :body => {"input" => "What is Crystal?"}}) do |event|
+  event["completion"].as_a.each { |part| print part["delta"].as_s }
+end
+
+body = {"messages" => [{"role" => "user", "content" => "What is Crystal?"}]}
+client.inference.chat_completion_streaming({:inference_id => "my-chat", :body => body}) do |event|
+  print event.dig?("choices", 0, "delta", "content").try(&.as_s?)
+end
 ```
 
 ### Trained model upload
@@ -442,6 +454,22 @@ client.security.get_stats # per-node statistics, Elasticsearch 9.2+
 ```
 
 Elasticsearch rejects settings for a security index that does not exist yet.
+
+### Security application privileges and caches
+
+```
+client.security.put_privileges({:body => {"myapp" => {"read" => {"actions" => ["data:read/*"]}}}})
+client.security.get_privileges({:application => "myapp", :name => "read"}) # omit :name, or both, to list more
+client.security.delete_privileges({:application => "myapp", :name => "read"})
+
+# Evict cached entries, e.g. after changing realms or roles. "*" clears everything
+client.security.clear_cached_privileges({:application => "myapp"})
+client.security.clear_cached_realms({:realms => "*", :usernames => ["jdoe"]}) # omit :usernames for all users
+client.security.clear_cached_roles({:name => "logs-reader"})
+client.security.clear_api_key_cache({:ids => "*"})
+```
+
+`:name`, `:realms`, `:ids` and the `:application` of `clear_cached_privileges` also accept an Array. The `:application` of `get_privileges` and `delete_privileges` is a single name (`get_privileges` supports `*` and a trailing wildcard). `put_privileges` and `delete_privileges` accept `:refresh`.
 
 ### Security native users
 
@@ -713,9 +741,10 @@ store.delete(ids)
 Strategies:
 
 - `DenseVectorStrategy.new(similarity: "cosine", num_candidates: nil, hybrid: false, rank_constant: nil, rank_window_size: nil)`: approximate kNN. `hybrid: true` adds a BM25 match and fuses both with the `rrf` retriever (Elasticsearch 8.16+). RRF needs a paid or trial license; on a basic license the search raises `Elasticsearch::ApiError`.
+- `DenseVectorScriptScoreStrategy.new(similarity: "cosine")`: exact kNN with a `script_score` query on an unindexed `dense_vector` field, with the same similarities as above. Choose it over `DenseVectorStrategy` for small or heavily filtered data sets: it has full recall, but scores every document that passes the filter, so it slows down as that number grows. The vector field name must not contain quotes or backslashes. With `dot_product`, use unit-length vectors: large products all score about 1 and lose their order.
 - `BM25Strategy.new(k1: nil, b: nil)`: full-text search, no embedding service needed. Leave `k1` and `b` nil where custom similarities are not allowed.
 
-Sparse vector (ELSER) and script-score strategies are not included.
+A sparse vector (ELSER) strategy is not included.
 
 `add_texts(texts, metadata, ids)` creates the index with the strategy's mapping if it is absent; an existing index is used as it is, without checking its mapping. A document with an existing id is replaced. Rejected documents raise `Elasticsearch::Helpers::BulkIndexError`, and others may already be indexed by then, so pass your own ids if you need to retry safely. `delete(ids)` ignores unknown ids and returns how many documents were deleted.
 
@@ -1059,6 +1088,20 @@ client.simulate.ingest({:pipeline => "my-pipeline", :body => {
   "docs"                   => [{"_index" => "my_index", "_source" => {"a" => "b"}}],
   "pipeline_substitutions" => {"my-pipeline" => {"processors" => [{"set" => {"field" => "foo", "value" => "bar"}}]}},
 }})
+```
+
+The database configurations used by the `geoip` and `ip_location` processors (`geoip`: Elasticsearch 8.15+; `ip_location`: 8.16+; and 9.x) are
+managed with `client.ingest.put_geoip_database`, `get_geoip_database`, `delete_geoip_database`,
+`put_ip_location_database`, `get_ip_location_database` and `delete_ip_location_database`. `:id` is required except
+on `get`; `get` and `delete` also take several ids. The downloads need a MaxMind or IPinfo account.
+
+```crystal
+client.ingest.put_geoip_database({:id => "my-city-db", :body => {
+  "name"    => "GeoLite2-City",
+  "maxmind" => {"account_id" => ENV["MAXMIND_ACCOUNT_ID"]},
+}})
+client.ingest.get_geoip_database
+client.ingest.delete_geoip_database({:id => "my-city-db"})
 ```
 
 ### Search applications
@@ -1517,14 +1560,16 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand` and `lookup_join` (with `on:`). `LOOKUP JOIN` needs 8.18+ or 9.x.
+Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`). There is no functions module: write functions inside expression strings. `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
 Elasticsearch::ESQL.row(message: "a \"quoted\" value").dissect("message", "%{first} %{rest}")
+Elasticsearch::ESQL.ts("metrics-*").stats("SUM(RATE(requests))", by: "TBUCKET(1 hour)")
+Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["name", "os"]).sample(0.1)
 ```
 
-**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect` and `grok` are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats` and `by:` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok` and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
 
