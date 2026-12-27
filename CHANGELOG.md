@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `with_options` accepts `bearer_token`, and `user` with `password`; like `api_key` they replace every client-level credential (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#439](https://github.com/paktek123/elasticsearch-crystal/issues/439))
 - Vector store helper: `VectorStore#delete(filter:)` deletes the documents that match a metadata filter (Elasticsearch 8.19 and 9.x). ([#445](https://github.com/paktek123/elasticsearch-crystal/issues/445))
 ### Fixed
 - `msearch` and `msearch_template` compile with argument hashes whose values are not all Arrays or Strings, and raise `ArgumentError` for a `:body` that is neither. ([#379](https://github.com/paktek123/elasticsearch-crystal/issues/379))
