@@ -204,7 +204,7 @@ jobs:
   yaml-tests:
     name: YAML tests (ES ${{ matrix.es }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -221,8 +221,10 @@ jobs:
           xpack.security.enabled: "false"
           # Some APIs, such as query rules, need more than a basic license.
           xpack.license.self_generated.type: trial
+          # The machine learning tests open jobs and deploy small models.
+          xpack.ml.enabled: "true"
           path.repo: /tmp
-          ES_JAVA_OPTS: -Xms512m -Xmx512m
+          ES_JAVA_OPTS: -Xms2g -Xmx2g
         ports:
           - 9250:9200
     steps:

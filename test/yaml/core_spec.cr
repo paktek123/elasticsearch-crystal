@@ -39,7 +39,8 @@ ENABLED = ["ping", "info_stack.yml",
            "indices",
            "dangling_indices", "features", "graph", "license", "migration",
            "search_application", "searchable_snapshots", "simulate", "snapshot", "ssl.yml", "streams",
-           "text_structure", "transform", "xpack_info.yml"]
+           "text_structure", "transform", "xpack_info.yml",
+           "machine_learning"]
 
 # Files that cannot pass yet, by path under `tests/`, each with the reason and issue number.
 SKIP = {
@@ -49,6 +50,8 @@ SKIP = {
   "indices/recovery.yml"                                 => "needs an Array :index, #448",
   "indices/resolve_cluster.yml"                          => "needs Array query parameters, #447",
   "license/10_stack.yml"                                 => "the cluster rejects the test license as invalid, #451",
+  "machine_learning/model_snapshots.yml"                 => "indices.refresh needs an Array :index, #472",
+  "machine_learning/upgrade_job_snapshot.yml"            => "indices.refresh needs an Array :index, #472",
   "ssl.yml"                                              => "the certificates API needs security enabled, #451",
   "search_application/20_behavioral_analytics.yml"       => "deprecated APIs the client does not have, #451",
   "search_application/30_behavioral_analytics_event.yml" => "deprecated APIs the client does not have, #451",
