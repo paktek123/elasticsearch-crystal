@@ -3,3 +3,5 @@ shard.lock
 
 /docs/
 /tmp/
+/e2e/lib/
+/e2e/bin/

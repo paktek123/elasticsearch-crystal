@@ -1,0 +1,7 @@
+# A small application that uses this shard the way a user's project would.
+name: catalog
+version: 0.1.0
+
+dependencies:
+  elasticsearch-crystal:
+    path: ..

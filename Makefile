@@ -1,5 +1,5 @@
 # Test cluster URL (ES_CRYSTAL_TEST_URL, default http://localhost:9250) is read by test/spec_helper.cr.
-.PHONY: install format build unit-test unit-test-strict unit-test-mt api-coverage run-secure-test run-test yaml-tests yaml-tests-secured yaml-tests-checkout
+.PHONY: install format build unit-test unit-test-strict unit-test-mt api-coverage run-secure-test run-test yaml-tests yaml-tests-secured yaml-tests-checkout e2e-test
 
 install:
 	shards install
@@ -41,6 +41,10 @@ run-test:
 	@status=0; for dir in actions async_search autoscaling cat cluster connector dsl dangling_indices encryption enrich eql esql features fleet graph helpers ilm indices ingest inference license logstash migration ml nodes prometheus query_rules rollup search_application shutdown searchable_snapshots simulate slm snapshot streams synonyms tasks text_structure transform sql watcher xpack; do \
 		echo "== $$dir"; crystal spec test/integration/$$dir/* || status=1; \
 	done; exit $$status
+
+# A sample application (e2e/) that installs this shard as a dependency. Needs the same cluster as run-test.
+e2e-test:
+	cd e2e && shards install && crystal spec --verbose
 
 # Runs the enabled tests of elastic/elasticsearch-clients-tests (see test/yaml/core_spec.cr) against
 # the integration cluster, which they wipe. Set ES_BRANCH to the branch matching its version.
