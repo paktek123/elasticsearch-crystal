@@ -42,6 +42,7 @@ describe "Dangling indices and resolve_cluster (fake transport)" do
   it "resolve_cluster sends GET with an optional name and the query params" do
     client.indices.resolve_cluster
     client.recorder.last.path.should eq "_resolve/cluster"
+    client.recorder.last.params.should be_empty
     client.indices.resolve_cluster({:name => ["logs", "remote1:logs"], :ignore_unavailable => true,
                                     :allow_no_indices => false, :expand_wildcards => "open", :timeout => "5s"})
     r = client.recorder.last
@@ -49,6 +50,15 @@ describe "Dangling indices and resolve_cluster (fake transport)" do
     r.path.should eq "_resolve/cluster/logs,remote1%3Alogs"
     r.params.should eq({"ignore_unavailable" => "true", "allow_no_indices" => "false", "expand_wildcards" => "open", "timeout" => "5s"})
     r.body.should be_nil
+  end
+
+  it "resolve_cluster sends both boolean values of ignore_throttled in the query string" do
+    [true, false].each do |value|
+      client.indices.resolve_cluster({:name => "logs", :ignore_throttled => value})
+      r = client.recorder.last
+      url = Elasticsearch::API::Common::Client.build_url(r.path, r.params)
+      url.should eq "_resolve/cluster/logs?ignore_throttled=#{value}"
+    end
   end
 
   it "resolve_cluster rejects a blank name" do

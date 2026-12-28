@@ -748,7 +748,8 @@ module Elasticsearch
 
         private def compress_body(body : String) : Bytes
           io = IO::Memory.new
-          Compress::Gzip::Writer.open(io, &.write(body.to_slice))
+          level = config.compression_level || Compress::Gzip::DEFAULT_COMPRESSION
+          Compress::Gzip::Writer.open(io, level, &.write(body.to_slice))
           io.to_slice
         end
 

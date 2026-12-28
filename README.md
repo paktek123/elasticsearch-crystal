@@ -1,6 +1,6 @@
 ![CI](https://github.com/paktek123/elasticsearch-crystal/actions/workflows/ci.yml/badge.svg?branch=master)
 
-<a href="https://www.buymeacoffee.com/neeran" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: auto !important;width: auto !important;" ></a>
+<a href="https://github.com/sponsors/paktek123" target="_blank"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub"></a>
 
 # Elasticsearch-crystal
 
@@ -609,6 +609,14 @@ client.search({:index => "vectors", :body => {
 }})
 ```
 
+On Elasticsearch 9.3+, a `float` vector can also be indexed as the base64 string of its big-endian `Float32` values, which is smaller than a JSON array and faster to parse. Elasticsearch 8.19 and 9.0 to 9.2 reject this form.
+
+```crystal
+packed = Elasticsearch::Helpers.pack_dense_vector([0.1, 0.9, 0.0])
+client.index({:index => "vectors", :body => {"vec" => packed}})
+Elasticsearch::Helpers.unpack_dense_vector(packed) # => Array(Float32)
+```
+
 Note: the standalone `_knn_search` endpoint was removed in Elasticsearch 9.0 and is not supported; use the `knn` option or a `retriever` of `_search`. For `semantic_text` fields and semantic queries, see "Inference and semantic search" above.
 
 ### Evaluating kNN recall (Elasticsearch 9.6+, experimental)
@@ -637,7 +645,7 @@ client.search({:index => "vectors", :body => {
 ## Query DSL
 
 `Elasticsearch::DSL` builds search bodies in code (Elasticsearch 8.19 and 9.x). `Q` makes queries, `A` makes
-aggregations and `Search` puts them together; pass it as the `:body` of `client.search`.
+aggregations, `R` makes retrievers and `Search` puts them together; pass it as the `:body` of `client.search`.
 
 ```crystal
 alias Q = Elasticsearch::DSL::Q
@@ -681,20 +689,28 @@ Elasticsearch::DSL::Search.new.size(0)
     `script_score(query, script:)`
   - Joining: `nested(path, query)`, `has_child(type, query)`, `has_parent(parent_type, query)`
   - Full text: `match`, `match_phrase`, `match_phrase_prefix`, `match_bool_prefix`, `multi_match`, `query_string`,
-    `simple_query_string`
-  - Term level: `term`, `terms`, `range`, `exists`, `prefix`, `wildcard`, `fuzzy`, `regexp`
+    `simple_query_string`, `combined_fields(query, fields)`, `kql(query)` (9.0+, preview before 9.1)
+  - Term level: `term`, `terms`, `range`, `exists`, `prefix`, `wildcard`, `fuzzy`, `regexp`,
+    `terms_set(field, terms)`, `bitmap_terms(field, value)` (9.6+)
   - Vector and semantic: `knn(field, query_vector)` (8.12+), `semantic(field, query)` and
-    `sparse_vector(field, inference_id:, query:)` (both 8.15+)
+    `sparse_vector(field, inference_id:, query:)` (both 8.15+), `dense_vector(field, query_vector)` (9.6+)
   - Geo: `geo_distance(field, location, distance:)`, `geo_bounding_box(field, box)`
+  - Specialized: `more_like_this(like, fields:)`, `distance_feature(field, origin:, pivot:)`,
+    `rank_feature(field)`, `percolate(field, document:)` (or `documents:`), `pinned(organic, ids:)`
+    (or `docs:`), `rule(organic, ruleset_ids:, match_criteria:)` (8.15+)
 - `raw` builds any other query type, and combines with `&`, `|` and `~` like the rest:
-  `Q.raw("kql", {query: "title: crystal"})`.
+  `Q.raw("parent_id", {type: "answer", id: "1"})`.
 - Aggregations, nested with `aggs(name, aggregation)`; extra named arguments become options:
   - Metrics: `avg`, `sum`, `min`, `max`, `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`,
-    `top_hits`.
-  - Buckets: `terms`, `significant_terms`, `date_histogram`, `histogram`, `range`, `date_range`, `missing`,
-    `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`.
-  - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `derivative`, `cumulative_sum`,
-    `bucket_script`, `bucket_selector`, `bucket_sort`.
+    `top_hits`, `top_metrics(metrics, sort:)`, `weighted_avg(value:, weight:)`, `percentile_ranks(field, values)`,
+    `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `roaring_bitmap` (9.6+).
+  - Buckets: `terms`, `multi_terms(terms)`, `rare_terms`, `significant_terms`, `significant_text`,
+    `categorize_text`, `date_histogram`, `auto_date_histogram`, `histogram`, `range`, `date_range`, `missing`,
+    `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `sampler`,
+    `random_sampler(probability)`, `geohash_grid`, `geotile_grid`.
+  - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `stats_bucket`, `percentiles_bucket`,
+    `derivative`, `cumulative_sum`, `moving_fn(buckets_path, script, window:)`, `bucket_script`,
+    `bucket_selector`, `bucket_sort`.
   - Any other type: `raw(type, params)`.
 - `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
   elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
@@ -727,6 +743,40 @@ end
 `runtime_mappings`, `suggest`, `retriever` (Elasticsearch 8.14+) and `extra` for any other body field. Combinations
 are not checked by the client: the server rejects `retriever` together with `query` (so also `filter` and
 `exclude`), `knn`, `search_after`, `sort` or `rescore`, and accepts it with `min_score`.
+
+### Retrievers
+
+`R` builds the tree for `Search#retriever`, which also still takes a Hash or NamedTuple. A `filter:` takes `Q`
+queries, and retrievers nest:
+
+```crystal
+alias R = Elasticsearch::DSL::R
+
+text = R.standard(Q.match("title", "crystal"), filter: Q.term("genre", "tech"))
+vector = R.knn("embedding", [0.1, 0.2, 0.3], k: 10, num_candidates: 100)
+
+# Weighted entries of `rrf` need Elasticsearch 9.2+.
+search = Elasticsearch::DSL::Search.new.retriever(R.rrf([text, {retriever: vector, weight: 2}], rank_window_size: 50))
+
+R.linear([{retriever: text, weight: 2, normalizer: "minmax"}, {retriever: vector}])
+R.rrf(query: "crystal", fields: ["title", "summary"]) # no sub-retrievers
+```
+
+Extra named arguments become retriever options (`filter:`, `min_score:`, `_name:`, `rank_window_size:`, ...). The
+minimum versions are below. Some retrievers, such as `rrf`, also need a paid or trial license.
+
+| Helper | Elasticsearch |
+| --- | --- |
+| `standard(query)`, `knn(field, query_vector)` (or `query_vector_builder:`) | 8.14+ |
+| `rrf(retrievers)` | 8.14+; `weight` on an entry 9.2+ |
+| `linear(retrievers)`, with `weight` and `normalizer` on an entry | 8.18+ |
+| `rrf` and `linear` with `query:` and `fields:` | 8.19, 9.1+ |
+| `text_similarity_reranker(retriever, field:, inference_text:)` | 8.15+ |
+| `rescorer(retriever, rescore:)` | 8.18+ |
+| `rule(retriever, ruleset_ids:, match_criteria:)` | 8.17+ |
+| `pinned(retriever, ids:)` or `pinned(retriever, docs:)` | 8.19, 9.1+ |
+| `diversify(retriever, type:, field:)` | 9.3+ (preview) |
+| `raw(type, params)`, for anything else | |
 
 Approximate kNN search (Elasticsearch 8.4+) can be combined with a query:
 
@@ -2154,6 +2204,11 @@ client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :c
 - Compressed responses need no setting: Crystal's `HTTP::Client` sends `Accept-Encoding: gzip, deflate` and decompresses the response before the client parses it, with or without `:compression`. Elasticsearch compresses responses when `http.compression` is enabled (the default over plain HTTP; off by default when HTTPS is enabled). Request compression is not affected by that setting.
 - If you set an `Accept-Encoding` header yourself, `HTTP::Client` no longer decompresses, and the normal form of `perform_request` raises on a gzip response. Set `Accept-Encoding` only with the streaming (block) form, where the body arrives as sent by the server.
 - Empty bodies are not compressed, nor are bodies of requests that already carry a `Content-Encoding` header.
+- `:compression_level` sets the gzip level, from `0` (no compression, fastest) to `9` (smallest body), as an Integer or numeric String; when unset, zlib's default level is used. A lower level trades body size for CPU time, e.g. for bulk indexing. It does not turn compression on by itself: set `:compression => true` too, except with `:server_mode => :serverless`, where compression is already on. Other values raise `ArgumentError` when the client is built.
+
+```crystal
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :compression => true, :compression_level => 1})
+```
 
 ## Documentation
 
@@ -2231,7 +2286,7 @@ Right now this although covers most of the Elasticsearch API, still lacks certai
 
 ## API coverage
 
-See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch). Private, feature-flagged and serverless-only endpoints are listed separately rather than counted as missing, missing experimental and deprecated endpoints are marked, and the summary also counts the missing stable ones.
+See [API_COVERAGE.md](API_COVERAGE.md) for a generated report of implemented, missing and stale endpoints and params versus the official Elasticsearch specification (9.6 branch). Private, feature-flagged and serverless-only endpoints are listed separately rather than counted as missing, missing experimental and deprecated endpoints are marked, and the summary also counts the missing stable ones. Endpoints the specification names differently from the client are listed in `RENAMED` in `scripts/api_coverage_lib.cr`.
 
 ## Issues and Bugs
 

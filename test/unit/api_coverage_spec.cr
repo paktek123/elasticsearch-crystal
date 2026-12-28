@@ -329,4 +329,58 @@ describe ApiCoverage do
       diff.call(src).should be_nil
     end
   end
+
+  describe "renamed endpoints" do
+    # A spec with these `inference` endpoints, each a POST with `inference_id` and `timeout`.
+    inference_spec = ->(names : Array(String)) do
+      endpoints = names.map { |n| %({"name":"inference.#{n}","request":{"namespace":"a","name":"Request"}}) }
+      ApiCoverage.parse_spec(<<-JSON)
+        {"endpoints":[#{endpoints.join(",")}],
+         "types":[{"name":{"namespace":"a","name":"Request"},"query":[{"name":"timeout"}],"path":[{"name":"inference_id"}]}]}
+        JSON
+    end
+
+    actions = File.join(__DIR__, "../../src/elasticsearch/api/actions")
+    inference = ApiCoverage.parse_client(actions).select(&.namespace.==("inference"))
+    chat = inference.select(&.name.starts_with?("chat_completion"))
+
+    it "counts the 9.6 name as implemented by chat_completion" do
+      r = ApiCoverage.diff(inference_spec.call(["chat_completion_unified", "non_streaming_chat_completion"]), chat)["inference"]
+      r.implemented.should eq(["chat_completion_unified", "non_streaming_chat_completion"])
+      r.missing.should be_empty
+      r.client_only.should be_empty
+      r.diffs.should be_empty
+    end
+
+    it "counts the names on the specification's main branch as implemented" do
+      names = ["chat_completion", "chat_completion_streaming", "chat_completion_unified"]
+      r = ApiCoverage.diff(inference_spec.call(names), chat)["inference"]
+      r.implemented.should eq(names)
+      r.client_only.should be_empty
+      r.diffs.should be_empty
+    end
+
+    it "does not count an entry whose client method does not exist" do
+      names = ["chat_completion_streaming", "non_streaming_chat_completion"]
+      r = ApiCoverage.diff(inference_spec.call(names), [] of ApiCoverage::ClientEndpoint)["inference"]
+      r.implemented.should be_empty
+      r.missing.should eq(names)
+    end
+
+    it "still compares the query and path params" do
+      src = "def chat_completion(arguments)\n  Utils.__validate_and_extract_params arguments, [:extra]\nend"
+      client = [ApiCoverage.parse_client_file("inference", "chat_completion.cr", src).not_nil!]
+      d = ApiCoverage.diff(inference_spec.call(["non_streaming_chat_completion"]), client)["inference"].diffs.first
+      d.endpoint.should eq("non_streaming_chat_completion")
+      d.spec_only_query.should eq(["timeout"])
+      d.client_only_query.should eq(["extra"])
+      d.spec_only_path.should eq(["inference_id"])
+      d.client_only_path.should be_empty
+    end
+
+    it "lists the client method as client-only when the spec has neither name" do
+      r = ApiCoverage.diff(inference_spec.call(["chat_completion_unified"]), chat)["inference"]
+      r.client_only.should eq(["chat_completion"])
+    end
+  end
 end
