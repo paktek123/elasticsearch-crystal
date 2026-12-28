@@ -609,6 +609,14 @@ client.search({:index => "vectors", :body => {
 }})
 ```
 
+On Elasticsearch 9.3+, a `float` vector can also be indexed as the base64 string of its big-endian `Float32` values, which is smaller than a JSON array and faster to parse. Elasticsearch 8.19 and 9.0 to 9.2 reject this form.
+
+```crystal
+packed = Elasticsearch::Helpers.pack_dense_vector([0.1, 0.9, 0.0])
+client.index({:index => "vectors", :body => {"vec" => packed}})
+Elasticsearch::Helpers.unpack_dense_vector(packed) # => Array(Float32)
+```
+
 Note: the standalone `_knn_search` endpoint was removed in Elasticsearch 9.0 and is not supported; use the `knn` option or a `retriever` of `_search`. For `semantic_text` fields and semantic queries, see "Inference and semantic search" above.
 
 ### Evaluating kNN recall (Elasticsearch 9.6+, experimental)

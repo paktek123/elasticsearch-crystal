@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::Helpers.pack_dense_vector` and `unpack_dense_vector` convert a `float` `dense_vector` to and from its base64 form (indexing it needs Elasticsearch 9.3+). ([#485](https://github.com/paktek123/elasticsearch-crystal/issues/485))
 - `:compression_level` setting (0 to 9): gzip level of compressed request bodies (client-side; Elasticsearch 8.19 and 9.x). ([#484](https://github.com/paktek123/elasticsearch-crystal/issues/484))
 - Query DSL helpers on `DSL::A`: `top_metrics`, `weighted_avg`, `percentile_ranks`, `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `multi_terms`, `auto_date_histogram`, `rare_terms`, `significant_text`, `categorize_text`, `sampler`, `random_sampler`, `geohash_grid`, `geotile_grid`, `stats_bucket`, `percentiles_bucket` and `moving_fn` (Elasticsearch 8.19 and 9.x), and `roaring_bitmap` (9.6+). ([#483](https://github.com/paktek123/elasticsearch-crystal/issues/483))
 - Query DSL helpers on `DSL::Q`: `combined_fields`, `more_like_this`, `terms_set`, `distance_feature`, `rank_feature`, `pinned` and `percolate` (Elasticsearch 8.19 and 9.x), `rule` (8.15+), `kql` (9.0+, preview before 9.1), `bitmap_terms` and `dense_vector` (9.6+). ([#482](https://github.com/paktek123/elasticsearch-crystal/issues/482))
