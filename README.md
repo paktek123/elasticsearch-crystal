@@ -694,11 +694,15 @@ Elasticsearch::DSL::Search.new.size(0)
   `Q.raw("parent_id", {type: "answer", id: "1"})`.
 - Aggregations, nested with `aggs(name, aggregation)`; extra named arguments become options:
   - Metrics: `avg`, `sum`, `min`, `max`, `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`,
-    `top_hits`.
-  - Buckets: `terms`, `significant_terms`, `date_histogram`, `histogram`, `range`, `date_range`, `missing`,
-    `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`.
-  - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `derivative`, `cumulative_sum`,
-    `bucket_script`, `bucket_selector`, `bucket_sort`.
+    `top_hits`, `top_metrics(metrics, sort:)`, `weighted_avg(value:, weight:)`, `percentile_ranks(field, values)`,
+    `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `roaring_bitmap` (9.6+).
+  - Buckets: `terms`, `multi_terms(terms)`, `rare_terms`, `significant_terms`, `significant_text`,
+    `categorize_text`, `date_histogram`, `auto_date_histogram`, `histogram`, `range`, `date_range`, `missing`,
+    `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `sampler`,
+    `random_sampler(probability)`, `geohash_grid`, `geotile_grid`.
+  - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `stats_bucket`, `percentiles_bucket`,
+    `derivative`, `cumulative_sum`, `moving_fn(buckets_path, script, window:)`, `bucket_script`,
+    `bucket_selector`, `bucket_sort`.
   - Any other type: `raw(type, params)`.
 - `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
   elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
