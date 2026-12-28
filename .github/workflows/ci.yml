@@ -303,14 +303,65 @@ jobs:
       - name: Run security YAML tests
         run: make yaml-tests-secured ES_BRANCH=${{ matrix.branch }}
 
+  # A sample application that installs the shard as a dependency and uses it against a cluster.
+  e2e:
+    name: End-to-end (ES ${{ matrix.es }}, Crystal ${{ matrix.crystal }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - es: "8.19.27"
+            crystal: latest
+            os: ubuntu-latest
+          - es: "9.6.0"
+            crystal: latest
+            os: ubuntu-latest
+          # The minimum supported Crystal, as in `build`.
+          - es: "9.6.0"
+            crystal: "1.0.0"
+            os: ubuntu-22.04
+    services:
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:${{ matrix.es }}
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9250:9200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1.10.0
+        with:
+          crystal: ${{ matrix.crystal }}
+      - name: Check formatting
+        if: matrix.crystal == 'latest'
+        run: crystal tool format --check e2e/src e2e/spec
+      - name: Wait for Elasticsearch
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "localhost:9250/_cluster/health?wait_for_status=yellow&timeout=10s"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Elasticsearch did not become healthy" >&2
+          exit 1
+      - name: Run end-to-end specs
+        run: make e2e-test
+
   # The one check branch protection requires, so matrix changes don't need a rule change.
   ci-passed:
     name: CI passed
     if: always()
-    needs: [build, integration, integration-secured, integration-ml]
+    needs: [build, integration, integration-secured, integration-ml, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless every job succeeded
-        if: needs.build.result != 'success' || needs.integration.result != 'success' || needs.integration-secured.result != 'success' || needs.integration-ml.result != 'success'
+        if: needs.build.result != 'success' || needs.integration.result != 'success' || needs.integration-secured.result != 'success' || needs.integration-ml.result != 'success' || needs.e2e.result != 'success'
         run: exit 1
