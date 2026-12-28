@@ -1879,6 +1879,14 @@ Elasticsearch::ESQL.from("books")
 | Methods | Elasticsearch |
 | --- | --- |
 | `count`, `count_distinct`, `sum`, `avg`, `min`, `max`, `median`, `percentile` | 8.11+ |
+| `date_trunc`, `date_extract`, `date_format`, `date_parse`, `now` | 8.11+ |
+| `coalesce`, `greatest`, `least` | 8.11+ |
+| `to_string`, `to_integer`, `to_long`, `to_double`, `to_boolean`, `to_datetime`, `to_ip` | 8.11+ |
+| `date_diff` | 8.13+ |
+| `bucket` | 8.14+ |
+| `top`, `weighted_avg` | 8.15+ |
+| `std_dev` | 8.18+ or 9.0+ |
+| `categorize` (platinum or trial license) | 8.18+ or 9.0+ (preview in 8.18 and 9.0) |
 | `values` | 8.14+ (preview before 9.4) |
 | `match`, `qstr` | 8.17+ or 9.0+ (preview before 9.1) |
 | `kql` | 8.18+ or 9.0+ (preview before 9.1) |
@@ -1886,6 +1894,14 @@ Elasticsearch::ESQL.from("books")
 | `multi_match` | 9.1 to 9.3 only (preview, removed in 9.4) |
 | `knn` | 9.2+ (preview before 9.4) |
 | `score` | 9.3+ (preview) |
+
+A String in a field or date argument is a column name; use `F.literal(value)` for a value and `F.expression(text)` to nest a function. `coalesce`, `greatest` and `least` take no bare String, so each one is `F.field(name)` or `F.literal(value)`. Time spans such as `"1 month"` are validated:
+
+```crystal
+Elasticsearch::ESQL.from("staff")
+  .eval(label: F.coalesce(F.field("nickname"), F.literal("none")))
+  .stats(total: F.count, by: F.date_trunc("1 month", "hired"))
+```
 
 Options are a Hash or NamedTuple (`match` 8.18+, `qstr` 8.19+, `kql` 9.3+). `qstr` and `kql` take a query in their own syntax: quoting keeps it inside the string, but its operators still apply, so prefer `match` for user input. `score` inserts its expression as it is. There is no `term`: no released Elasticsearch has `TERM`.
 
