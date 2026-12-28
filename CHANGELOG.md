@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::Helpers.pack_dense_vector` and `unpack_dense_vector` convert a `float` `dense_vector` to and from its base64 form (indexing it needs Elasticsearch 9.3+). ([#485](https://github.com/paktek123/elasticsearch-crystal/issues/485))
 - The YAML test runner covers the security tests and `ssl.yml` against a security-enabled cluster (`make yaml-tests-secured`; Elasticsearch 8.19 and 9.x). ([#475](https://github.com/paktek123/elasticsearch-crystal/issues/475))
 - The YAML test runner covers the machine learning tests (Elasticsearch 8.19 and 9.x). ([#474](https://github.com/paktek123/elasticsearch-crystal/issues/474))
 - The YAML test runner covers the watcher and connector (`entsearch`) tests (Elasticsearch 8.19 and 9.x). ([#473](https://github.com/paktek123/elasticsearch-crystal/issues/473))
