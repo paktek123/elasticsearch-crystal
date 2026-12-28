@@ -681,13 +681,17 @@ Elasticsearch::DSL::Search.new.size(0)
     `script_score(query, script:)`
   - Joining: `nested(path, query)`, `has_child(type, query)`, `has_parent(parent_type, query)`
   - Full text: `match`, `match_phrase`, `match_phrase_prefix`, `match_bool_prefix`, `multi_match`, `query_string`,
-    `simple_query_string`
-  - Term level: `term`, `terms`, `range`, `exists`, `prefix`, `wildcard`, `fuzzy`, `regexp`
+    `simple_query_string`, `combined_fields(query, fields)`, `kql(query)` (9.0+, preview before 9.1)
+  - Term level: `term`, `terms`, `range`, `exists`, `prefix`, `wildcard`, `fuzzy`, `regexp`,
+    `terms_set(field, terms)`, `bitmap_terms(field, value)` (9.6+)
   - Vector and semantic: `knn(field, query_vector)` (8.12+), `semantic(field, query)` and
-    `sparse_vector(field, inference_id:, query:)` (both 8.15+)
+    `sparse_vector(field, inference_id:, query:)` (both 8.15+), `dense_vector(field, query_vector)` (9.6+)
   - Geo: `geo_distance(field, location, distance:)`, `geo_bounding_box(field, box)`
+  - Specialized: `more_like_this(like, fields:)`, `distance_feature(field, origin:, pivot:)`,
+    `rank_feature(field)`, `percolate(field, document:)` (or `documents:`), `pinned(organic, ids:)`
+    (or `docs:`), `rule(organic, ruleset_ids:, match_criteria:)` (8.15+)
 - `raw` builds any other query type, and combines with `&`, `|` and `~` like the rest:
-  `Q.raw("kql", {query: "title: crystal"})`.
+  `Q.raw("parent_id", {type: "answer", id: "1"})`.
 - Aggregations, nested with `aggs(name, aggregation)`; extra named arguments become options:
   - Metrics: `avg`, `sum`, `min`, `max`, `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`,
     `top_hits`.

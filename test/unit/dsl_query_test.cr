@@ -142,6 +142,62 @@ describe Elasticsearch::DSL::Q do
       %({"geo_bounding_box":{"pin":{"top_left":[-74,41],"bottom_right":[-71,40]},"boost":2}})
   end
 
+  it "renders kql, combined_fields and more_like_this" do
+    render Q.kql("title: crystal", default_field: "title"), %({"kql":{"query":"title: crystal","default_field":"title"}})
+    render Q.combined_fields("a b", [:title, "body^2"], operator: "and"),
+      %({"combined_fields":{"query":"a b","fields":["title","body^2"],"operator":"and"}})
+    render Q.more_like_this("crystal"), %({"more_like_this":{"like":"crystal"}})
+    render Q.more_like_this(["a", {_index: "books", _id: "1"}], fields: [:title], min_term_freq: 1),
+      %({"more_like_this":{"like":["a",{"_index":"books","_id":"1"}],"fields":["title"],"min_term_freq":1}})
+  end
+
+  it "renders the term set and vector queries" do
+    render Q.terms_set(:tags, {"a", "b"}, minimum_should_match_field: "required", boost: 2),
+      %({"terms_set":{"tags":{"terms":["a","b"],"minimum_should_match_field":"required","boost":2}}})
+    render Q.terms_set("tags", ["a"], minimum_should_match_script: {source: "1"}),
+      %({"terms_set":{"tags":{"terms":["a"],"minimum_should_match_script":{"source":"1"}}}})
+    render Q.terms_set("tags", ["a"], minimum_should_match: 1),
+      %({"terms_set":{"tags":{"terms":["a"],"minimum_should_match":1}}})
+    render Q.bitmap_terms(:id, "OjAAAA==", boost: 2), %({"bitmap_terms":{"field":"id","value":"OjAAAA==","boost":2}})
+    render Q.dense_vector(:vec, [1, 2], similarity_function: "dot_product"),
+      %({"dense_vector":{"field":"vec","query_vector":[1,2],"similarity_function":"dot_product"}})
+    render Q.dense_vector("vec", "AAAA"), %({"dense_vector":{"field":"vec","query_vector":"AAAA"}})
+    render Q.dense_vector("vec", query_vector_builder: {text_embedding: {model_id: "m", model_text: "t"}}),
+      %({"dense_vector":{"field":"vec","query_vector_builder":{"text_embedding":{"model_id":"m","model_text":"t"}}}})
+  end
+
+  it "renders the specialized queries" do
+    render Q.distance_feature(:at, origin: "now", pivot: "7d", boost: 2),
+      %({"distance_feature":{"field":"at","origin":"now","pivot":"7d","boost":2}})
+    render Q.rank_feature(:pagerank), %({"rank_feature":{"field":"pagerank"}})
+    render Q.rank_feature("pagerank", saturation: {pivot: 8}),
+      %({"rank_feature":{"field":"pagerank","saturation":{"pivot":8}}})
+    render Q.pinned(A_, ids: ["1", "2"]), %({"pinned":{"organic":#{TA},"ids":["1","2"]}})
+    render Q.pinned(A_, docs: [{_index: "books", _id: "1"}]),
+      %({"pinned":{"organic":#{TA},"docs":[{"_index":"books","_id":"1"}]}})
+    render Q.rule(A_, ruleset_ids: ["r"], match_criteria: {user_query: "x"}, boost: 2),
+      %({"rule":{"organic":#{TA},"ruleset_ids":["r"],"match_criteria":{"user_query":"x"},"boost":2}})
+    render Q.percolate(:query, document: {title: "x"}), %({"percolate":{"field":"query","document":{"title":"x"}}})
+    render Q.percolate("query", documents: [{title: "x"}], name: "n"),
+      %({"percolate":{"field":"query","documents":[{"title":"x"}],"name":"n"}})
+    render Q.percolate("query", index: "books", id: "1"),
+      %({"percolate":{"field":"query","index":"books","id":"1"}})
+  end
+
+  it "combines the third slice of queries with &, | and ~" do
+    [
+      Q.kql("a: b"), Q.bitmap_terms("n", "AAAA"), Q.dense_vector("v", [1]), Q.combined_fields("x", ["t"]),
+      Q.more_like_this("x"), Q.terms_set("t", ["a"], minimum_should_match: 1),
+      Q.distance_feature("at", origin: "now", pivot: "1d"), Q.rank_feature("r"), Q.pinned(A_, ids: ["1"]),
+      Q.rule(A_, ruleset_ids: "r", match_criteria: {q: "x"}), Q.percolate("q", document: {t: "x"}),
+    ].each do |query|
+      json = query.to_json
+      render query & A_, %({"bool":{"must":[#{json},#{TA}]}})
+      render query | A_, %({"bool":{"should":[#{json},#{TA}]}})
+      render ~query, %({"bool":{"must_not":[#{json}]}})
+    end
+  end
+
   it "renders raw queries, which combine like any other" do
     raw = Q.raw("kql", {query: "a: b"})
     kql = %({"kql":{"query":"a: b"}})
