@@ -68,6 +68,11 @@ module Elasticsearch
       # * `:max_response_size` - bytes (default 512 MiB) a response body may have after
       #   decompression when it is read in full; for the streaming APIs, each event.
       #   `nil` or 0 disables the limit
+      # * `:compression` - gzip request bodies (default `false`, `true` with
+      #   `:server_mode => :serverless`)
+      # * `:compression_level` - gzip level of compressed request bodies, 0 (no
+      #   compression) to 9 (smallest); zlib's default when unset. It does not turn
+      #   `:compression` on
       # * `:max_retries` - times a failed request is retried on the next node (default 3,
       #   0 disables); POST is only retried when no connection could be opened
       # * `:retry_on_status` - `Array(Int32)` of 4xx/5xx statuses to retry (default
@@ -143,6 +148,8 @@ module Elasticsearch
         getter max_idle_time : Float64
         # Bytes, nil for no limit.
         getter max_response_size : Int32?
+        # Gzip level of request bodies, nil for the default.
+        getter compression_level : Int32?
         getter max_retries : Int32
         getter retry_on_status : Array(Int32)
         getter? retry_on_timeout : Bool
@@ -260,6 +267,7 @@ module Elasticsearch
           @max_dead_node_backoff = backoff_from(effective, :max_dead_node_backoff, 30.0)
           @max_idle_time = non_negative_from(effective, :max_idle_time, 50.0)
           @max_response_size = max_response_size_from(effective[:max_response_size]?)
+          @compression_level = compression_level_from(effective[:compression_level]?)
           @max_retries = max_retries_from(effective[:max_retries]?)
           @retry_on_status = retry_on_status_from(effective[:retry_on_status]?)
           @retry_on_timeout = flag_from(effective, :retry_on_timeout)
@@ -584,6 +592,18 @@ module Elasticsearch
             raise ArgumentError.new(":max_response_size must be nil or an integer number of bytes, 0 to #{Int32::MAX}, got #{value.inspect}")
           end
           size unless size == 0
+        end
+
+        private def compression_level_from(value) : Int32?
+          return if value.nil?
+          level = case value
+                  when Int32  then value
+                  when String then value.to_i?
+                  end
+          unless level && 0 <= level <= 9
+            raise ArgumentError.new(":compression_level must be an integer from 0 to 9, got #{value.inspect}")
+          end
+          level
         end
 
         private def max_retries_from(value) : Int32
