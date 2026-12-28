@@ -32,6 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The typed methods (`search_as`, `to_records_as`, ...) raise `JSON::ParseException`, naming the type, whenever a value does not fit, including for `BigDecimal` properties and custom converters that raise another exception type (client-side; Elasticsearch 7.x, 8.x and 9.x).
 - The API coverage report counts `inference.non_streaming_chat_completion` and, on the specification's `main` branch, `inference.chat_completion_streaming` as implemented (tooling only). ([#486](https://github.com/paktek123/elasticsearch-crystal/issues/486))
 
+### Changed
+- **Behaviour change:** `perform_request` raises `ArgumentError` when given an `Authorization` header and the client has credentials of its own (client-side). ([#227](https://github.com/paktek123/elasticsearch-crystal/issues/227))
+
 ## [0.17.0] - 2026-12-27
 
 **Supported versions:** Crystal `>= 1.0.0, < 2.0.0` (CI: 1.0.0 and latest). Elasticsearch 8.19 and 9.4 to 9.6 (CI: 8.19.27, 9.4.10, 9.5.9 and 9.6.0). Elasticsearch 7.x is untested.

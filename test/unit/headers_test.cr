@@ -33,6 +33,25 @@ module HeadersTestHelper
 end
 
 describe "Transport headers" do
+  it "rejects a per-request Authorization header on a client with credentials" do
+    HeadersTestHelper.with_server do |port|
+      base = {:scheme => "http", :host => "127.0.0.1", :port => port, :allow_insecure_auth => true}
+      header = {"AUTHORIZATION" => "Bearer s3cret"}
+      [{:api_key => "k3y"}, {:bearer_token => "t0ken"}, {:user => "u", :password => "pw"}].each do |auth|
+        client = Elasticsearch::API::Client.new(base.merge(auth))
+        {client, client.with_options(opaque_id: "job"), client.cat}.each do |target|
+          error = expect_raises(ArgumentError, /Authorization header/) { target.perform_request("GET", "", headers: header) }
+          error.message.to_s.should_not contain("s3cret")
+          expect_raises(ArgumentError, /Authorization header/) { target.perform_request("GET", "", headers: header) { } }
+        end
+        # Other headers are unaffected, and `with_options` still replaces the credentials
+        client.perform_request("GET", "", headers: {"X-Trace" => "abc"})
+        client.with_options(headers: header).perform_request("GET", "")
+        HeadersTestHelper::LAST.first["Authorization"].should eq "Bearer s3cret"
+      end
+    end
+  end
+
   it "applies the :scheme rule to an Authorization header of the client or of a request" do
     header = {"authorization" => "Basic x"}
     HeadersTestHelper.with_server do |port|
