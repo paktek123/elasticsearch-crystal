@@ -49,6 +49,36 @@ describe Elasticsearch::DSL::A do
     }.each { |aggregation, json| render aggregation, json }
   end
 
+  it "renders the further metric aggregations" do
+    {
+      A.top_metrics("price", sort: {year: "desc"}, size: 2) => %({"top_metrics":{"metrics":{"field":"price"},"sort":{"year":"desc"},"size":2}}),
+      A.top_metrics([:price, {field: "n", missing: 0}], sort: "_score") => %({"top_metrics":{"metrics":[{"field":"price"},{"field":"n","missing":0}],"sort":"_score"}}),
+      A.weighted_avg(value: "grade", weight: {field: "w", missing: 1}, format: "0") => %({"weighted_avg":{"value":{"field":"grade"},"weight":{"field":"w","missing":1},"format":"0"}}),
+      A.percentile_ranks("ms", [100, 500], keyed: false) => %({"percentile_ranks":{"field":"ms","values":[100,500],"keyed":false}}),
+      A.median_absolute_deviation("ms", compression: 100) => %({"median_absolute_deviation":{"field":"ms","compression":100}}),
+      A.boxplot("ms") => %({"boxplot":{"field":"ms"}}),
+      A.string_stats(:tag, show_distribution: true) => %({"string_stats":{"field":"tag","show_distribution":true}}),
+      A.rate(unit: "month") => %({"rate":{"unit":"month"}}),
+      A.rate(:price, mode: "value_count") => %({"rate":{"field":"price","mode":"value_count"}}),
+      A.roaring_bitmap("id", missing: 0) => %({"roaring_bitmap":{"field":"id","missing":0}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
+  it "renders the further bucket aggregations" do
+    {
+      A.multi_terms(["genre", :year], size: 3)                 => %({"multi_terms":{"terms":[{"field":"genre"},{"field":"year"}],"size":3}}),
+      A.multi_terms(["genre", {field: "lang", missing: "en"}]) => %({"multi_terms":{"terms":[{"field":"genre"},{"field":"lang","missing":"en"}]}}),
+      A.auto_date_histogram("at", buckets: 10)                 => %({"auto_date_histogram":{"field":"at","buckets":10}}),
+      A.rare_terms("tag", max_doc_count: 2)                    => %({"rare_terms":{"field":"tag","max_doc_count":2}}),
+      A.significant_text("body", size: 3)                      => %({"significant_text":{"field":"body","size":3}}),
+      A.categorize_text("message")                             => %({"categorize_text":{"field":"message"}}),
+      A.sampler(shard_size: 100)                               => %({"sampler":{"shard_size":100}}),
+      A.random_sampler(0.1, seed: 7)                           => %({"random_sampler":{"probability":0.1,"seed":7}}),
+      A.geohash_grid("location", precision: 3)                 => %({"geohash_grid":{"field":"location","precision":3}}),
+      A.geotile_grid("location", precision: 8)                 => %({"geotile_grid":{"field":"location","precision":8}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
   it "renders the pipeline aggregations" do
     {
       A.avg_bucket("m>s", gap_policy: "skip") => %({"avg_bucket":{"buckets_path":"m>s","gap_policy":"skip"}}),
@@ -60,6 +90,9 @@ describe Elasticsearch::DSL::A do
       A.bucket_script({t: "s"}, "params.t * 2", format: "0") => %({"bucket_script":{"buckets_path":{"t":"s"},"script":"params.t * 2","format":"0"}}),
       A.bucket_selector({"t" => "s"}, {source: "params.t > 1"}) => %({"bucket_selector":{"buckets_path":{"t":"s"},"script":{"source":"params.t > 1"}}}),
       A.bucket_sort(sort: [{s: "desc"}], size: 3) => %({"bucket_sort":{"sort":[{"s":"desc"}],"size":3}}),
+      A.stats_bucket("m>s") => %({"stats_bucket":{"buckets_path":"m>s"}}),
+      A.percentiles_bucket("m>s", percents: [50]) => %({"percentiles_bucket":{"buckets_path":"m>s","percents":[50]}}),
+      A.moving_fn("s", "MovingFunctions.max(values)", window: 3, shift: 1) => %({"moving_fn":{"buckets_path":"s","script":"MovingFunctions.max(values)","window":3,"shift":1}}),
     }.each { |aggregation, json| render aggregation, json }
   end
 

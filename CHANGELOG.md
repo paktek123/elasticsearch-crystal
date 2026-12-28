@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Query DSL helpers on `DSL::A`: `top_metrics`, `weighted_avg`, `percentile_ranks`, `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `multi_terms`, `auto_date_histogram`, `rare_terms`, `significant_text`, `categorize_text`, `sampler`, `random_sampler`, `geohash_grid`, `geotile_grid`, `stats_bucket`, `percentiles_bucket` and `moving_fn` (Elasticsearch 8.19 and 9.x), and `roaring_bitmap` (9.6+). ([#483](https://github.com/paktek123/elasticsearch-crystal/issues/483))
 - The YAML test runner covers the security tests and `ssl.yml` against a security-enabled cluster (`make yaml-tests-secured`; Elasticsearch 8.19 and 9.x). ([#475](https://github.com/paktek123/elasticsearch-crystal/issues/475))
 - The YAML test runner covers the machine learning tests (Elasticsearch 8.19 and 9.x). ([#474](https://github.com/paktek123/elasticsearch-crystal/issues/474))
 - The YAML test runner covers the watcher and connector (`entsearch`) tests (Elasticsearch 8.19 and 9.x). ([#473](https://github.com/paktek123/elasticsearch-crystal/issues/473))
