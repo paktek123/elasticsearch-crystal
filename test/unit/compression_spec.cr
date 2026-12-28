@@ -29,8 +29,9 @@ private def with_server(settings = {:compression => true}, status = 200, &)
   end
 end
 
-private BULK_BODY = [{"index" => {"_id" => "1"}}, {"title" => "héllo"}]
-private NDJSON    = %({"index":{"_id":"1"}}\n{"title":"héllo"}\n)
+private BULK_BODY  = [{"index" => {"_id" => "1"}}, {"title" => "héllo"}]
+private NDJSON     = %({"index":{"_id":"1"}}\n{"title":"héllo"}\n)
+private REPETITIVE = NDJSON * 200
 
 describe "Compression" do
   it "gzips a JSON request body and asks for gzip responses" do
@@ -77,6 +78,58 @@ describe "Compression" do
     [1, "True", "yes", "gzip"].each do |value|
       with_server({:compression => value}) do |client, _|
         expect_raises(ArgumentError, ":compression") { client.perform_request("GET", "_search") }
+      end
+    end
+  end
+
+  it "compresses at :compression_level, also through namespaces and with_options" do
+    sizes = {} of Int32 => Int32
+    [0, 1, 9, "9"].each do |level|
+      with_server({:compression => true, :compression_level => level}) do |client, received|
+        {client, client.with_options(opaque_id: "child")}.each do |c|
+          c.perform_request("POST", "_bulk", body: REPETITIVE)
+          received.text.should eq(REPETITIVE)
+          c.indices.create({:index => "test", :body => REPETITIVE})
+          received.text.should eq(REPETITIVE)
+        end
+        sizes[level.to_i] = received.body.size
+      end
+    end
+    sizes[0].should be > REPETITIVE.bytesize
+    sizes[9].should be < sizes[0]
+  end
+
+  it "keeps the default level when :compression_level is unset" do
+    expected = IO::Memory.new
+    Compress::Gzip::Writer.open(expected, &.print(REPETITIVE))
+    with_server do |client, received|
+      client.perform_request("POST", "_bulk", body: REPETITIVE)
+      # The first 10 bytes are the gzip header, which holds a timestamp
+      received.body[10..].should eq(expected.to_slice[10..])
+    end
+  end
+
+  it "uses :compression_level with :server_mode => :serverless" do
+    with_server({:server_mode => :serverless, :compression_level => 0}) do |client, received|
+      client.perform_request("POST", "_bulk", body: REPETITIVE)
+      received.headers["Content-Encoding"].should eq("gzip")
+      received.body.size.should be > REPETITIVE.bytesize
+      received.text.should eq(REPETITIVE)
+    end
+  end
+
+  it "does not turn compression on with :compression_level alone" do
+    with_server({:compression_level => 9}) do |client, received|
+      client.perform_request("POST", "_bulk", body: REPETITIVE)
+      received.headers["Content-Encoding"]?.should be_nil
+      String.new(received.body).should eq(REPETITIVE)
+    end
+  end
+
+  it "rejects other :compression_level values when the client is built" do
+    [-1, 10, 1.0, true, false, "10", "-1", "1.5", "fast", "", nil].each do |value|
+      expect_raises(ArgumentError, ":compression_level") do
+        Elasticsearch::Test::Client.new({:compression_level => value})
       end
     end
   end

@@ -2138,6 +2138,11 @@ client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :c
 - Compressed responses need no setting: Crystal's `HTTP::Client` sends `Accept-Encoding: gzip, deflate` and decompresses the response before the client parses it, with or without `:compression`. Elasticsearch compresses responses when `http.compression` is enabled (the default over plain HTTP; off by default when HTTPS is enabled). Request compression is not affected by that setting.
 - If you set an `Accept-Encoding` header yourself, `HTTP::Client` no longer decompresses, and the normal form of `perform_request` raises on a gzip response. Set `Accept-Encoding` only with the streaming (block) form, where the body arrives as sent by the server.
 - Empty bodies are not compressed, nor are bodies of requests that already carry a `Content-Encoding` header.
+- `:compression_level` sets the gzip level, from `0` (no compression, fastest) to `9` (smallest body), as an Integer or numeric String; when unset, zlib's default level is used. A lower level trades body size for CPU time, e.g. for bulk indexing. It does not turn compression on by itself: set `:compression => true` too, except with `:server_mode => :serverless`, where compression is already on. Other values raise `ArgumentError` when the client is built.
+
+```crystal
+client = Elasticsearch::API::Client.new({:host => "localhost", :port => 9200, :compression => true, :compression_level => 1})
+```
 
 ## Documentation
 
