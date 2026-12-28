@@ -26,7 +26,7 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | fleet | 3 | 0 | 0 | 0 | 1 |
 | graph | 1 | 0 | 0 | 0 | 0 |
 | ilm | 11 | 0 | 0 | 0 | 0 |
-| indices | 71 | 0 | 0 | 0 | 7 |
+| indices | 71 | 0 | 0 | 0 | 6 |
 | inference | 44 | 0 | 0 | 0 | 1 |
 | ingest | 12 | 0 | 0 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
@@ -132,7 +132,6 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | get |  |  |  | `feature` |
 | get_alias |  | `local` |  |  |
 | get_field_mapping |  |  |  | `field` |
-| resolve_cluster | `ignore_throttled` |  |  |  |
 | segments |  | `verbose` |  |  |
 | stats |  | `allow_no_indices`, `ignore_unavailable` |  |  |
 

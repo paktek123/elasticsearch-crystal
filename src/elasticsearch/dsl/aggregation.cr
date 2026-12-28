@@ -89,6 +89,45 @@ module Elasticsearch
         build("histogram", field, options)
       end
 
+      # `metrics` is one or an Array of field names or `{field: ..., missing: ...}` entries:
+      # `A.top_metrics("price", sort: {year: "desc"})`
+      def top_metrics(metrics, *, sort, **options) : Aggregation
+        metrics = metrics.is_a?(Array) ? metrics.map { |metric| lookup(metric) } : lookup(metrics)
+        build_without_field("top_metrics", options, metrics: metrics, sort: sort)
+      end
+
+      # `value` and `weight` are field names or `{field: ..., missing: ...}` entries.
+      def weighted_avg(*, value, weight, **options) : Aggregation
+        build_without_field("weighted_avg", options, value: lookup(value), weight: lookup(weight))
+      end
+
+      def percentile_ranks(field, values : Array, **options) : Aggregation
+        build("percentile_ranks", field, options.merge(values: values))
+      end
+
+      def median_absolute_deviation(field, **options) : Aggregation
+        build("median_absolute_deviation", field, options)
+      end
+
+      def boxplot(field, **options) : Aggregation
+        build("boxplot", field, options)
+      end
+
+      def string_stats(field, **options) : Aggregation
+        build("string_stats", field, options)
+      end
+
+      # Goes inside a `date_histogram` or `composite`. Without a field it is the rate of documents:
+      # `A.rate(unit: "month")`
+      def rate(field = nil, **options) : Aggregation
+        build_without_field("rate", options.merge(field: field.try(&.to_s)))
+      end
+
+      # The distinct values of an `integer` or `long` field (Elasticsearch 9.6+).
+      def roaring_bitmap(field, **options) : Aggregation
+        build("roaring_bitmap", field, options)
+      end
+
       # `A.range("price", [{to: 10}, {from: 10}])`
       def range(field, ranges : Array, **options) : Aggregation
         build("range", field, options.merge(ranges: ranges))
@@ -104,6 +143,44 @@ module Elasticsearch
 
       def significant_terms(field, **options) : Aggregation
         build("significant_terms", field, options)
+      end
+
+      # Each term is a field name or a `{field: ..., missing: ...}` entry:
+      # `A.multi_terms(["genre", {field: "language", missing: "en"}])`
+      def multi_terms(terms : Array, **options) : Aggregation
+        build_without_field("multi_terms", options, terms: terms.map { |term| lookup(term) })
+      end
+
+      def auto_date_histogram(field, **options) : Aggregation
+        build("auto_date_histogram", field, options)
+      end
+
+      def rare_terms(field, **options) : Aggregation
+        build("rare_terms", field, options)
+      end
+
+      def significant_text(field, **options) : Aggregation
+        build("significant_text", field, options)
+      end
+
+      def categorize_text(field, **options) : Aggregation
+        build("categorize_text", field, options)
+      end
+
+      def sampler(**options) : Aggregation
+        build_without_field("sampler", options)
+      end
+
+      def random_sampler(probability, **options) : Aggregation
+        build_without_field("random_sampler", options, probability: probability)
+      end
+
+      def geohash_grid(field, **options) : Aggregation
+        build("geohash_grid", field, options)
+      end
+
+      def geotile_grid(field, **options) : Aggregation
+        build("geotile_grid", field, options)
       end
 
       # The body of a `filter` aggregation is the query itself, so it has no options.
@@ -152,6 +229,19 @@ module Elasticsearch
         build_without_field("max_bucket", options, buckets_path: buckets_path)
       end
 
+      def stats_bucket(buckets_path : String | Array, **options) : Aggregation
+        build_without_field("stats_bucket", options, buckets_path: buckets_path)
+      end
+
+      def percentiles_bucket(buckets_path : String | Array, **options) : Aggregation
+        build_without_field("percentiles_bucket", options, buckets_path: buckets_path)
+      end
+
+      # `A.moving_fn("sales", "MovingFunctions.max(values)", window: 3)`
+      def moving_fn(buckets_path : String | Array, script, *, window, **options) : Aggregation
+        build_without_field("moving_fn", options, buckets_path: buckets_path, script: script, window: window)
+      end
+
       def derivative(buckets_path : String | Array, **options) : Aggregation
         build_without_field("derivative", options, buckets_path: buckets_path)
       end
@@ -174,7 +264,7 @@ module Elasticsearch
         build_without_field("bucket_sort", options)
       end
 
-      # Any aggregation type: `A.raw("median_absolute_deviation", {field: "price"})`
+      # Any aggregation type: `A.raw("matrix_stats", {fields: ["price", "year"]})`
       def raw(type, params : Hash | NamedTuple, **options) : Aggregation
         Aggregation.new(type.to_s, DSL.json(params).as_h.merge(DSL.object(options)))
       end
@@ -187,6 +277,14 @@ module Elasticsearch
         params = DSL.object(options)
         required.each { |key, value| params[key.to_s] = DSL.json(value) }
         Aggregation.new(type, params)
+      end
+
+      private def lookup(field : String | Symbol)
+        {field: field.to_s}
+      end
+
+      private def lookup(entry)
+        entry
       end
 
       private def query_json(query : Query) : JSON::Any
