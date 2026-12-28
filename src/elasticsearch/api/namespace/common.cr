@@ -645,8 +645,16 @@ module Elasticsearch
           end
         end
 
+        # Raises `ArgumentError` for a per-request `Authorization` header when the client
+        # has credentials of its own, which would otherwise replace it.
+        private def refuse_conflicting_authorization(headers : Hash(String, String)) : Nil
+          return unless authorization_header?(headers)
+          return unless @settings[:token_provider]? || config.authorization_header
+          raise ArgumentError.new("The client has credentials, so a request cannot carry its own Authorization header; use a client without credentials")
+        end
+
         # The configured credentials, basic auth included, win over any `Authorization`
-        # header set so far. A `:token_provider` is asked on every call, so call this
+        # header of the client `:headers`. A `:token_provider` is asked on every call, so call this
         # once per request, before anything is sent: its errors are raised here.
         private def apply_authorization(headers : HTTP::Headers) : Nil
           if provider = @settings[:token_provider]?.as?(Elasticsearch::TokenProvider)
@@ -707,6 +715,7 @@ module Elasticsearch
                       else                      post_data
                       end
           has_body = !send_body.nil?
+          refuse_conflicting_authorization(headers) if headers
           request_headers = build_headers(headers, opaque_id, has_body: has_body, ndjson: ndjson)
           url = Client.build_url(path, query_params)
           prefix = config.path_prefix

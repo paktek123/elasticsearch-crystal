@@ -2017,7 +2017,7 @@ client.get({:index => "idx", :id => "1", :opaque_id => "job-42"})
 client.perform_request("GET", "idx/_search", {} of String => String, nil, {"X-Trace" => "abc"}, "job-42")
 ```
 
-Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`, and so does an `Authorization` header over plain `http` unless `:allow_insecure_auth => true` is set. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
+Any header can be overridden (e.g. `User-Agent`). Header names and values containing CR or LF raise `ArgumentError`, and so does an `Authorization` header over plain `http` unless `:allow_insecure_auth => true` is set. A per-request `Authorization` header also raises `ArgumentError` when the client has credentials (`:api_key`, `:bearer_token`, `:user` or `:token_provider`); to send it instead of them, use `with_options(headers: ...)` (not available with `:token_provider`) or a client without credentials. `X-Opaque-Id` shows up in tasks and slow logs on Elasticsearch 7.x, 8.x and 9.x.
 
 ## Upgrading to 9.x
 

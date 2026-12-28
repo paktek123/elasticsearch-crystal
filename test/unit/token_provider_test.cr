@@ -76,10 +76,14 @@ describe "Elasticsearch::TokenProvider" do
     end
   end
 
-  it "wins over a per-request Authorization header" do
+  it "rejects a per-request Authorization header without asking for a token" do
     with_server do |port, received|
-      client_for(port, SequenceProvider.new(["provided"])).perform_request("GET", "", headers: {"authorization" => "Basic other"})
-      received.should eq ["Bearer provided"]
+      provider = SequenceProvider.new(["provided"])
+      expect_raises(ArgumentError, /Authorization header/) do
+        client_for(port, provider).perform_request("GET", "", headers: {"authorization" => "Basic other"})
+      end
+      received.should be_empty
+      provider.calls.should eq 0
     end
   end
 
