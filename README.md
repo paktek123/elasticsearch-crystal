@@ -637,7 +637,7 @@ client.search({:index => "vectors", :body => {
 ## Query DSL
 
 `Elasticsearch::DSL` builds search bodies in code (Elasticsearch 8.19 and 9.x). `Q` makes queries, `A` makes
-aggregations and `Search` puts them together; pass it as the `:body` of `client.search`.
+aggregations, `R` makes retrievers and `Search` puts them together; pass it as the `:body` of `client.search`.
 
 ```crystal
 alias Q = Elasticsearch::DSL::Q
@@ -727,6 +727,40 @@ end
 `runtime_mappings`, `suggest`, `retriever` (Elasticsearch 8.14+) and `extra` for any other body field. Combinations
 are not checked by the client: the server rejects `retriever` together with `query` (so also `filter` and
 `exclude`), `knn`, `search_after`, `sort` or `rescore`, and accepts it with `min_score`.
+
+### Retrievers
+
+`R` builds the tree for `Search#retriever`, which also still takes a Hash or NamedTuple. A `filter:` takes `Q`
+queries, and retrievers nest:
+
+```crystal
+alias R = Elasticsearch::DSL::R
+
+text = R.standard(Q.match("title", "crystal"), filter: Q.term("genre", "tech"))
+vector = R.knn("embedding", [0.1, 0.2, 0.3], k: 10, num_candidates: 100)
+
+# Weighted entries of `rrf` need Elasticsearch 9.2+.
+search = Elasticsearch::DSL::Search.new.retriever(R.rrf([text, {retriever: vector, weight: 2}], rank_window_size: 50))
+
+R.linear([{retriever: text, weight: 2, normalizer: "minmax"}, {retriever: vector}])
+R.rrf(query: "crystal", fields: ["title", "summary"]) # no sub-retrievers
+```
+
+Extra named arguments become retriever options (`filter:`, `min_score:`, `_name:`, `rank_window_size:`, ...). The
+minimum versions are below. Some retrievers, such as `rrf`, also need a paid or trial license.
+
+| Helper | Elasticsearch |
+| --- | --- |
+| `standard(query)`, `knn(field, query_vector)` (or `query_vector_builder:`) | 8.14+ |
+| `rrf(retrievers)` | 8.14+; `weight` on an entry 9.2+ |
+| `linear(retrievers)`, with `weight` and `normalizer` on an entry | 8.18+ |
+| `rrf` and `linear` with `query:` and `fields:` | 8.19, 9.1+ |
+| `text_similarity_reranker(retriever, field:, inference_text:)` | 8.15+ |
+| `rescorer(retriever, rescore:)` | 8.18+ |
+| `rule(retriever, ruleset_ids:, match_criteria:)` | 8.17+ |
+| `pinned(retriever, ids:)` or `pinned(retriever, docs:)` | 8.19, 9.1+ |
+| `diversify(retriever, type:, field:)` | 9.3+ (preview) |
+| `raw(type, params)`, for anything else | |
 
 Approximate kNN search (Elasticsearch 8.4+) can be combined with a query:
 

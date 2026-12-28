@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Query DSL: `DSL::R` builds typed retriever trees (`standard`, `knn`, `rrf`, `linear`, `text_similarity_reranker`, `rescorer`, `rule`, `pinned`, `diversify`, `raw`), and `DSL::Search#retriever` accepts them (Elasticsearch 8.19 and 9.x; `diversify` 9.3+, weighted `rrf` entries 9.2+). ([#481](https://github.com/paktek123/elasticsearch-crystal/issues/481))
 - The YAML test runner covers the security tests and `ssl.yml` against a security-enabled cluster (`make yaml-tests-secured`; Elasticsearch 8.19 and 9.x). ([#475](https://github.com/paktek123/elasticsearch-crystal/issues/475))
 - The YAML test runner covers the machine learning tests (Elasticsearch 8.19 and 9.x). ([#474](https://github.com/paktek123/elasticsearch-crystal/issues/474))
 - The YAML test runner covers the watcher and connector (`entsearch`) tests (Elasticsearch 8.19 and 9.x). ([#473](https://github.com/paktek123/elasticsearch-crystal/issues/473))
