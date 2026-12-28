@@ -69,6 +69,77 @@ describe Elasticsearch::DSL::Search do
     end
   end
 
+  it "runs combined_fields and terms_set queries" do
+    client = Elasticsearch::Test.client
+    index = "dsl_terms_set_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      client.indices.create({:index => index, :body => {"mappings" => {"properties" => {
+        "title"    => {"type" => "text"},
+        "summary"  => {"type" => "text"},
+        "tags"     => {"type" => "keyword"},
+        "required" => {"type" => "integer"},
+      }}}})
+      [{"crystal", "guide", ["a", "b"], 2}, {"ruby", "guide", ["a"], 2}].each_with_index do |(title, summary, tags, required), i|
+        body = {"title" => title, "summary" => summary, "tags" => tags, "required" => required}
+        client.index({:index => index, :id => i.to_s, :body => body})
+      end
+      client.indices.refresh({:index => index})
+
+      {
+        Q.combined_fields("crystal guide", ["title", "summary"], operator: "and"),
+        Q.terms_set("tags", ["a", "b"], minimum_should_match_field: "required"),
+      }.each do |query|
+        response = client.search({:index => index, :body => Elasticsearch::DSL::Search.new.query(query)}).as(JSON::Any)
+        response["hits"]["hits"].as_a.map(&.["_id"].as_s).should eq ["0"]
+      end
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
+
+  it "runs a kql query" do
+    skip_unless_es(">= 9.0")
+    client = Elasticsearch::Test.client
+    index = "dsl_kql_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      client.indices.create({:index => index, :body => {"mappings" => {"properties" => {"title" => {"type" => "text"}}}}})
+      ["crystal guide", "ruby guide"].each_with_index do |title, i|
+        client.index({:index => index, :id => i.to_s, :body => {"title" => title}})
+      end
+      client.indices.refresh({:index => index})
+
+      search = Elasticsearch::DSL::Search.new.query(Q.kql("title: crystal"))
+      response = client.search({:index => index, :body => search}).as(JSON::Any)
+      response["hits"]["hits"].as_a.map(&.["_id"].as_s).should eq ["0"]
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
+
+  it "runs a dense_vector query" do
+    skip_unless_es(">= 9.6")
+    client = Elasticsearch::Test.client
+    index = "dsl_dense_vector_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      client.indices.create({:index => index, :body => {"mappings" => {"properties" => {
+        "vec" => {"type" => "dense_vector", "dims" => 3, "similarity" => "cosine"},
+      }}}})
+      [[1, 0, 0], [0, 1, 0], [9, 1, 0]].each_with_index do |vec, i|
+        client.index({:index => index, :id => i.to_s, :body => {"vec" => vec}})
+      end
+      client.indices.refresh({:index => index})
+
+      search = Elasticsearch::DSL::Search.new.query(Q.dense_vector("vec", [1, 0, 0]))
+      response = client.search({:index => index, :body => search}).as(JSON::Any)
+      response["hits"]["hits"].as_a.map(&.["_id"].as_s).should eq ["0", "2", "1"]
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
+
   it "runs histogram, pipeline and composite aggregations" do
     client = Elasticsearch::Test.client
     index = "dsl_aggregation_test"
