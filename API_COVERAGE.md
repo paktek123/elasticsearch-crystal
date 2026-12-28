@@ -27,7 +27,7 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | graph | 1 | 0 | 0 | 0 | 0 |
 | ilm | 11 | 0 | 0 | 0 | 0 |
 | indices | 71 | 0 | 0 | 0 | 6 |
-| inference | 43 | 1 | 1 | 1 | 1 |
+| inference | 44 | 0 | 0 | 0 | 1 |
 | ingest | 12 | 0 | 0 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
 | logstash | 3 | 0 | 0 | 0 | 0 |
@@ -136,14 +136,6 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | stats |  | `allow_no_indices`, `ignore_unavailable` |  |  |
 
 ## inference
-
-### Missing from client (1)
-
-`non_streaming_chat_completion`
-
-### In client but not in spec (1)
-
-`chat_completion`
 
 ### Param differences
 

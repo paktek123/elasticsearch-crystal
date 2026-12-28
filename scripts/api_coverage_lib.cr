@@ -52,6 +52,16 @@ module ApiCoverage
 
   ROOT = "_root"
 
+  # Spec endpoints implemented by a client method of another name (in the same namespace),
+  # used when there is no method of the endpoint's own name.
+  RENAMED = {
+    # The 9.6 name of what the specification's `main` branch calls `chat_completion`.
+    "inference.non_streaming_chat_completion" => "chat_completion",
+    # On `main`. The client has `chat_completion_streaming` as the second method of
+    # chat_completion_unified.cr, which is scanned under the name of its first.
+    "inference.chat_completion_streaming" => "chat_completion_unified",
+  }
+
   # Options the client consumes itself; they are never sent as query params.
   CLIENT_ONLY_OPTIONS = Set{"ignore", "request_timeout", "opaque_id"}
 
@@ -276,10 +286,15 @@ module ApiCoverage
     reports = Hash(String, NamespaceReport).new { |h, k| h[k] = NamespaceReport.new }
     by_key = {} of String => ClientEndpoint
     client.each { |c| by_key["#{c.namespace}.#{c.name}"] = c }
+    renamed = Set(String).new
 
     spec.each do |key, s|
       r = reports[s.namespace]
-      if (c = by_key[key]?)
+      c = by_key[key]?
+      if !c && (name = RENAMED[key]?) && (c = by_key["#{s.namespace}.#{name}"]?)
+        renamed << "#{s.namespace}.#{name}"
+      end
+      if c
         r.implemented << s.name
         d = param_diff(s, c, common)
         r.diffs << d unless d.empty?
@@ -292,7 +307,8 @@ module ApiCoverage
       end
     end
     client.each do |c|
-      reports[c.namespace].client_only << c.name unless spec.has_key?("#{c.namespace}.#{c.name}")
+      key = "#{c.namespace}.#{c.name}"
+      reports[c.namespace].client_only << c.name unless spec.has_key?(key) || renamed.includes?(key)
     end
     reports.each_value do |r|
       r.implemented.sort!
