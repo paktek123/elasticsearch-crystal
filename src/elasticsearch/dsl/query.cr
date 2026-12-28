@@ -360,10 +360,67 @@ module Elasticsearch
         Query.new("geo_bounding_box", DSL.object(options).merge({field.to_s => DSL.json(box)}))
       end
 
+      # Kibana Query Language (Elasticsearch 9.0+, preview before 9.1).
+      def kql(query, **options) : Query
+        compound("kql", {query: query}, options)
+      end
+
+      # `value` is a base64-encoded roaring bitmap of the values to match (Elasticsearch 9.6+).
+      def bitmap_terms(field, value : String, **options) : Query
+        compound("bitmap_terms", {field: field.to_s, value: value}, options)
+      end
+
+      # Exact scoring of every document with a vector (Elasticsearch 9.6+).
+      # Pass `query_vector_builder:` instead of a vector to have the cluster build one.
+      def dense_vector(field, query_vector : Array | String | Nil = nil, **options) : Query
+        compound("dense_vector", {field: field.to_s, query_vector: query_vector}, options)
+      end
+
+      def combined_fields(query, fields : Array, **options) : Query
+        compound("combined_fields", {query: query, fields: fields}, options)
+      end
+
+      # `like` is a text, a document such as `{_index: "books", _id: "1"}`, or an Array of either.
+      def more_like_this(like, *, fields : Array? = nil, **options) : Query
+        compound("more_like_this", {like: like, fields: fields}, options)
+      end
+
+      # Needs `minimum_should_match:`, `minimum_should_match_field:` or `minimum_should_match_script:`.
+      def terms_set(field, terms : Enumerable, **options) : Query
+        body = DSL.object(options).merge({"terms" => DSL.json(terms.to_a)})
+        Query.new("terms_set", {field.to_s => JSON::Any.new(body)})
+      end
+
+      # For date and `geo_point` fields: `Q.distance_feature("published_at", origin: "now", pivot: "7d")`
+      def distance_feature(field, *, origin, pivot, **options) : Query
+        compound("distance_feature", {field: field.to_s, origin: origin, pivot: pivot}, options)
+      end
+
+      # `Q.rank_feature("pagerank", saturation: {pivot: 8})`
+      def rank_feature(field, **options) : Query
+        compound("rank_feature", {field: field.to_s}, options)
+      end
+
+      # Ranks the documents given by `ids:` or `docs:` above the results of `organic`.
+      def pinned(organic : Query, **options) : Query
+        compound("pinned", {organic: organic}, options)
+      end
+
+      # Applies query rules to `organic` (Elasticsearch 8.15+).
+      def rule(organic : Query, *, ruleset_ids, match_criteria, **options) : Query
+        compound("rule", {organic: organic, ruleset_ids: ruleset_ids, match_criteria: match_criteria}, options)
+      end
+
+      # Matches the stored queries in `field` against `document:` or `documents:`,
+      # or against an indexed document given by `index:` and `id:`.
+      def percolate(field, **options) : Query
+        compound("percolate", {field: field.to_s}, options)
+      end
+
       # Any other query type, with `params` (a Hash, NamedTuple or JSON object) as its body.
       # `type` and `params` are sent as given, so don't take them from untrusted input.
       #
-      # `Q.raw("kql", {query: "title: crystal"})`
+      # `Q.raw("parent_id", {type: "answer", id: "1"})`
       def raw(type, params, **options) : Query
         body = DSL.json(params).as_h? || raise ArgumentError.new("The params of a '#{type}' query must be an object")
         Query.new(type.to_s, DSL.object(options).merge(body))
