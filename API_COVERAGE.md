@@ -9,7 +9,7 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | Namespace | Implemented | Missing | Missing (stable) | Client-only (not in spec) | Endpoints with param differences |
 |---|---|---|---|---|---|
 | _internal | 0 | 0 | 0 | 0 | 0 |
-| _root | 47 | 0 | 0 | 0 | 13 |
+| _root | 47 | 0 | 0 | 0 | 4 |
 | async_search | 4 | 0 | 0 | 0 | 0 |
 | autoscaling | 4 | 0 | 0 | 0 | 0 |
 | cat | 27 | 0 | 0 | 0 | 2 |
@@ -26,8 +26,8 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | fleet | 3 | 0 | 0 | 0 | 1 |
 | graph | 1 | 0 | 0 | 0 | 0 |
 | ilm | 11 | 0 | 0 | 0 | 0 |
-| indices | 71 | 0 | 0 | 0 | 11 |
-| inference | 43 | 1 | 1 | 1 | 1 |
+| indices | 71 | 0 | 0 | 0 | 7 |
+| inference | 44 | 0 | 0 | 0 | 1 |
 | ingest | 12 | 0 | 0 | 0 | 0 |
 | license | 7 | 0 | 0 | 0 | 0 |
 | logstash | 3 | 0 | 0 | 0 | 0 |
@@ -65,19 +65,10 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 
 | Endpoint | Query in spec, not in client | Query in client, not in spec | Path in spec, not in client | Path in client, not in spec |
 |---|---|---|---|---|
-| bulk |  |  |  | `type` |
-| count |  |  |  | `type` |
 | create |  | `op_type` |  |  |
-| delete |  |  |  | `type` |
-| delete_by_query |  |  |  | `type` |
-| exists |  |  |  | `type` |
-| get |  |  |  | `type` |
-| index |  |  |  | `type` |
 | msearch | `include_named_queries_score` |  |  |  |
 | scroll | `scroll` |  |  | `scroll` |
-| search |  |  |  | `type` |
 | termvectors |  |  |  | `endpoint` |
-| update_by_query |  |  |  | `type` |
 
 ## async_search
 
@@ -141,23 +132,11 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | get |  |  |  | `feature` |
 | get_alias |  | `local` |  |  |
 | get_field_mapping |  |  |  | `field` |
-| get_mapping |  |  |  | `type` |
-| get_settings |  |  |  | `type` |
-| put_mapping |  |  |  | `type` |
 | resolve_cluster | `ignore_throttled` |  |  |  |
 | segments |  | `verbose` |  |  |
 | stats |  | `allow_no_indices`, `ignore_unavailable` |  |  |
-| validate_query |  |  |  | `type` |
 
 ## inference
-
-### Missing from client (1)
-
-`non_streaming_chat_completion`
-
-### In client but not in spec (1)
-
-`chat_completion`
 
 ### Param differences
 
