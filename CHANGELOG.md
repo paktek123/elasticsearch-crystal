@@ -8,12 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Query DSL helpers on `DSL::Q`: `combined_fields`, `more_like_this`, `terms_set`, `distance_feature`, `rank_feature`, `pinned` and `percolate` (Elasticsearch 8.19 and 9.x), `rule` (8.15+), `kql` (9.0+, preview before 9.1), `bitmap_terms` and `dense_vector` (9.6+). ([#482](https://github.com/paktek123/elasticsearch-crystal/issues/482))
+- Query DSL: `DSL::R` builds typed retriever trees (`standard`, `knn`, `rrf`, `linear`, `text_similarity_reranker`, `rescorer`, `rule`, `pinned`, `diversify`, `raw`), and `DSL::Search#retriever` accepts them (Elasticsearch 8.19 and 9.x; `diversify` 9.3+, weighted `rrf` entries 9.2+). ([#481](https://github.com/paktek123/elasticsearch-crystal/issues/481))
 - The YAML test runner covers the security tests and `ssl.yml` against a security-enabled cluster (`make yaml-tests-secured`; Elasticsearch 8.19 and 9.x). ([#475](https://github.com/paktek123/elasticsearch-crystal/issues/475))
 - The YAML test runner covers the machine learning tests (Elasticsearch 8.19 and 9.x). ([#474](https://github.com/paktek123/elasticsearch-crystal/issues/474))
 - The YAML test runner covers the watcher and connector (`entsearch`) tests (Elasticsearch 8.19 and 9.x). ([#473](https://github.com/paktek123/elasticsearch-crystal/issues/473))
 - `:max_response_size` setting (bytes, default 512 MiB, `nil` disables): a larger response body, counted after decompression, raises `Elasticsearch::ResponseTooLargeError` and is not retried. For the streaming inference APIs it applies to each event (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#142](https://github.com/paktek123/elasticsearch-crystal/issues/142))
 
 ### Fixed
+- `indices.resolve_cluster` now accepts the deprecated `:ignore_throttled` query parameter when resolving an index expression. ([#480](https://github.com/paktek123/elasticsearch-crystal/issues/480))
 - The `indices` methods where `:index` is optional accept an Array of names of any element type, such as `Array(JSON::Any)`, as other list arguments do (Elasticsearch 8.19 and 9.x). ([#472](https://github.com/paktek123/elasticsearch-crystal/issues/472))
 - Index names, ids and other path arguments given as `.` or `..` raise `ArgumentError`. A blank name or id also raises `ArgumentError` in the document, script, async search, EQL, index, alias, template, data stream, snapshot, ingest pipeline and ILM policy APIs that require one, and in `tasks.cancel`, `nodes.reload_secure_settings`, `indices.clear_cache`, `indices.put_mapping` and `ml.delete_expired_data` when it is given (client-side; Elasticsearch 7.x, 8.x and 9.x).
 - `indices.rollover`, `indices.shrink` and `termvectors` percent-encode their path arguments, so date math names such as `<logs-{now/d}-1>` work (client-side; Elasticsearch 7.x, 8.x and 9.x).
