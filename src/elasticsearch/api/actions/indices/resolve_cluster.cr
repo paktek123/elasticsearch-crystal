@@ -10,6 +10,7 @@ module Elasticsearch
         # @option arguments [Boolean] :ignore_unavailable Whether missing or closed concrete targets are ignored
         # @option arguments [Boolean] :allow_no_indices Whether to allow expressions that resolve to no indices
         # @option arguments [String] :expand_wildcards Which indices wildcards match (options: open, closed, hidden, none, all)
+        # @option arguments [Boolean] :ignore_throttled Whether to ignore frozen indices (deprecated since 7.16; requires :name)
         # @option arguments [Time] :timeout Maximum time to wait for remote clusters to respond
         #
         # @see https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-indices-resolve-cluster
@@ -19,6 +20,7 @@ module Elasticsearch
             :ignore_unavailable,
             :allow_no_indices,
             :expand_wildcards,
+            :ignore_throttled,
             :timeout,
           ]
 

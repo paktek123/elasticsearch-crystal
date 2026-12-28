@@ -1,6 +1,7 @@
 require "json"
 
 require "./aggregation"
+require "./retriever"
 
 module Elasticsearch
   module DSL
@@ -185,10 +186,11 @@ module Elasticsearch
         with_field("suggest", object_at("suggest").merge({name.to_s => JSON::Any.new(suggester)}))
       end
 
-      # Sets the retriever tree (Elasticsearch 8.14+), replacing any earlier one.
+      # Sets the retriever tree (Elasticsearch 8.14+), replacing any earlier one. Build one
+      # with `DSL::R`, or pass a Hash or NamedTuple.
       # The server rejects it together with `query` (so also `filter` and `exclude`),
       # `knn`, `search_after`, `sort` or `rescore`; `min_score` is accepted.
-      def retriever(body : Hash | NamedTuple) : Search
+      def retriever(body : Retriever | Hash | NamedTuple) : Search
         with_field("retriever", body)
       end
 
