@@ -1,0 +1,61 @@
+require "../../spec_helper"
+
+private alias F = Elasticsearch::ESQL::Functions
+
+describe "ES|QL functions" do
+  client = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
+
+  if Elasticsearch::Test.es_version_at_least?(client, 8, 19)
+    it "groups stats by date_trunc and bucket" do
+      index = "esql_grouping_test"
+      client.indices.delete({:index => index, :ignore => 404})
+      client.indices.create({:index => index, :body => {
+        "mappings" => {"properties" => {"hired on" => {"type" => "date"}, "salary" => {"type" => "integer"}}},
+      }})
+      {"2024-01-05" => 10, "2024-01-20" => 30, "2024-02-10" => 50}.each do |date, salary|
+        client.index({:index => index, :id => date, :body => {"hired on" => date, "salary" => salary}})
+      end
+      client.indices.refresh({:index => index})
+
+      {F.date_trunc("1 month", "hired on"), F.bucket("hired on", "1 month")}.each do |month|
+        query = Elasticsearch::ESQL.from(index)
+          .stats(total: F.count, spread: F.std_dev("salary"), top: F.top("salary", 1, :desc),
+            mean: F.weighted_avg("salary", "salary"), by: "month = #{month}")
+          .sort("month").keep("total", "spread", "top", "mean", "month")
+        rows = client.esql.query({:query => query}).as(JSON::Any)["values"].as_a
+
+        rows.map { |row| row[0].as_i }.should eq [2, 1]
+        rows.map { |row| row[1].as_f }.should eq [10.0, 0.0]
+        rows.map { |row| row[2].as_i }.should eq [30, 50]
+        rows.map { |row| row[3].as_f }.should eq [25.0, 50.0]
+        rows.map { |row| row[4].as_s }.should eq ["2024-01-01T00:00:00.000Z", "2024-02-01T00:00:00.000Z"]
+      end
+      client.indices.delete({:index => index})
+    end
+
+    it "runs the date, conditional and conversion functions" do
+      start = F.expression(F.to_datetime(F.literal("2024-03-15T10:00:00.000Z")))
+      query = Elasticsearch::ESQL.row(day: "2024-03-01", n: "7")
+        .eval({
+          "parsed"  => F.date_parse("yyyy-MM-dd", "day"),
+          "diff"    => F.date_diff("day", F.expression(F.date_parse("yyyy-MM-dd", "day")), start),
+          "year"    => F.date_extract("year", start),
+          "month"   => F.date_format(start, "yyyy-MM"),
+          "recent"  => "#{F.now} > #{F.to_datetime("day")}",
+          "first"   => F.coalesce(F.field("day"), F.literal("none")),
+          "high"    => F.greatest(F.expression(F.to_integer("n")), 3),
+          "low"     => F.least(F.expression(F.to_long("n")), F.expression(F.to_long(F.literal(3)))),
+          "double"  => F.to_double("n"),
+          "text"    => F.to_string(F.literal(5)),
+          "boolean" => F.to_boolean(F.literal("TRUE")),
+          "ip"      => F.to_ip(F.literal("10.0.0.1")),
+        })
+        .keep("diff", "year", "month", "recent", "first", "high", "low", "double", "text", "boolean", "ip")
+      row = client.esql.query({:query => query}).as(JSON::Any)["values"][0]
+
+      row.should eq JSON.parse(%([14, 2024, "2024-03", true, "2024-03-01", 7, 3, 7.0, "5", true, "10.0.0.1"]))
+    end
+  else
+    pending "the ES|QL function specs need ES >= 8.19"
+  end
+end
