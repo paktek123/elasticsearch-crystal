@@ -10,9 +10,10 @@ module Elasticsearch
   # ```
   #
   # Column, index and policy names are escaped or validated, and the values given to
-  # `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and `user_agent` options are quoted. **Expression strings**
+  # `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and `user_agent` and `ip_location` options are quoted. **Expression strings**
   # (`where`, `eval`, `stats`, `inline_stats`, `by:`, the prompt of `completion`, a String
-  # `query_vector:` of `mmr` and the input of `uri_parts`, `registered_domain` and `user_agent`) are inserted as they are: never interpolate user
+  # `query_vector:` of `mmr` and the input of `uri_parts`, `registered_domain`, `user_agent`
+  # and `ip_location`) are inserted as they are: never interpolate user
   # input into them, use `?` placeholders and the request's `params`, or `ESQL::Functions`, instead.
   #
   # Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an
@@ -432,6 +433,20 @@ module Elasticsearch
         add(command)
       end
 
+      # `IP_LOCATION prefix = expression [WITH {option: value, ...}]` adds the location of
+      # an IP address as `prefix.*` columns (9.5+ preview). *expression* is inserted as
+      # it is; put parentheses around it if it uses an operator.
+      def ip_location(prefix : Name, expression : String, *, database_file : String? = nil,
+                      properties : Array(String)? = nil, first_only : Bool? = nil) : Query
+        options = [] of String
+        options << %("database_file": #{ESQL.literal(database_file)}) if database_file
+        options << %("properties": #{ESQL.literal(properties)}) if properties
+        options << %("first_only": #{first_only}) unless first_only.nil?
+        command = "IP_LOCATION #{ESQL.identifier(prefix)} = #{expression}"
+        command += " WITH { #{options.join(", ")} }" unless options.empty?
+        add(command)
+      end
+
       # `SORT column [ASC|DESC] [NULLS FIRST|LAST], ...`. Columns are names, not expressions.
       def sort(*columns : Name) : Query
         sort(columns.to_a)
@@ -487,10 +502,19 @@ module Elasticsearch
         list("RENAME", pairs)
       end
 
-      # `LIMIT rows`
-      def limit(rows : Int) : Query
+      # `LIMIT rows [BY grouping, ...]`; with `by:`, keeps up to *rows* rows per group
+      # (9.4+ preview, 9.6+ GA). `by:` expressions are inserted as they are.
+      def limit(rows : Int, *, by : String | Enumerable(String) | Nil = nil) : Query
         raise ArgumentError.new("limit cannot be negative") if rows < 0
-        add("LIMIT #{rows}")
+        command = "LIMIT #{rows}"
+        groups = groupings("limit", by)
+        command += " BY #{groups}" if groups
+        add(command)
+      end
+
+      # `DEDUP`: removes rows that are duplicates across all columns (9.6+ preview).
+      def dedup : Query
+        add("DEDUP")
       end
 
       # `ENRICH policy [ON field] [WITH field, ... | WITH new = field, ...]`
