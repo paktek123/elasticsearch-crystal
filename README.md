@@ -812,6 +812,28 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", con
 - After a failure that raises (a failed item with `raise_on_error`, a `BulkRequestError` or a connection error), no new chunks are sent; those in flight finish, including their retries, then the first failure is raised to the caller.
 - Each request uses one pooled connection, so keep the client's `:pool_size` (default 10, per node) at least `concurrency`, plus what other fibers need from the same client. Otherwise requests wait for a free connection.
 
+Pass `on_success` and `on_flush` to get generated ids and to report progress:
+
+```crystal
+ids = [] of String
+on_success = ->(action : Elasticsearch::Helpers::BulkAction, item : JSON::Any) do
+  ids << item[action.op]["_id"].as_s
+end
+on_flush = ->(succeeded : Int32, failed : Int32) do
+  puts "#{succeeded} succeeded, #{failed} failed"
+end
+
+indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index",
+  on_success: on_success, on_flush: on_flush)
+indexer.run(docs.map { |doc| Elasticsearch::Helpers::BulkAction.new("index", source: doc) })
+```
+
+- When a chunk is finished, retries included, `on_success` is called once for each of its successful items, then `on_flush` once with the totals so far.
+- Both work with `run` and `consume`, and are only called from the fiber that called it, also with `concurrency` above 1. A slow callback delays the sending of further chunks.
+- A chunk whose request fails gets no `on_flush`; `on_success` is still called for items accepted before a failed retry.
+- An exception raised by a callback stops the run: no callback is called after it, and it is raised once the requests in flight have finished. Those chunks may still be applied.
+- Without `on_success`, successful items are not kept.
+
 ## Vector store helper
 
 `Elasticsearch::Helpers::VectorStore` stores texts with metadata in one index and searches them, with a pluggable retrieval strategy.
