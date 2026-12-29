@@ -72,11 +72,15 @@ module Elasticsearch
     #
     # With `concurrency` above 1, up to that many chunks are sent at once, each by
     # its own fiber, so chunks may be applied in any order. Only the fiber calling
-    # `run`/`consume` updates the totals and raises errors.
+    # `run`/`consume` updates the totals, calls the callbacks and raises errors.
+    #
+    # Once a chunk is finished, retries included, `on_success` is called with each
+    # successful action and its response item (e.g. `{"index" => {"_id" => ...}}`),
+    # then `on_flush` with the running success and failure counts. A chunk whose
+    # request failed gets no `on_flush`. An exception raised by a callback stops
+    # the run; no callback is called after it, and it is raised to the caller once
+    # the requests in flight have finished.
     class BulkIndexer
-      # What sending a chunk gave: {ok count, failed items}, or the exception raised.
-      private alias Outcome = {Int32, Array(JSON::Any)} | Exception
-
       def initialize(@client : Elasticsearch::API::Client,
                      @index : String? = nil,
                      @chunk_size : Int32 = 500,
@@ -88,13 +92,15 @@ module Elasticsearch
                      @initial_backoff : Time::Span = 2.seconds,
                      @max_backoff : Time::Span = 600.seconds,
                      @flush_interval : Time::Span? = nil,
-                     @concurrency : Int32 = 1)
+                     @concurrency : Int32 = 1,
+                     @on_success : Proc(BulkAction, JSON::Any, Nil)? = nil,
+                     @on_flush : Proc(Int32, Int32, Nil)? = nil)
         raise ArgumentError.new("concurrency must be at least 1") if @concurrency < 1
       end
 
       # Index everything in `actions`, returning `{success_count, errors}`.
       def run(actions : Enumerable(BulkAction)) : BulkResult
-        state = State.new(@concurrency)
+        state = State.new(@concurrency, @on_success, @on_flush)
         buffer = Buffer.new
         begin
           actions.each do |action|
@@ -116,7 +122,7 @@ module Elasticsearch
       # Consume `channel` until it is closed. If `flush_interval` is set, a
       # partially filled chunk is flushed after that long without new actions.
       def consume(channel : Channel(BulkAction)) : BulkResult
-        state = State.new(@concurrency)
+        state = State.new(@concurrency, @on_success, @on_flush)
         buffer = Buffer.new
         interval = @flush_interval
         # Fixed schedule: the deadline moves only when a flush happens, not on
@@ -225,17 +231,12 @@ module Elasticsearch
         state.in_flight += 1
         results = state.results
         spawn do
-          outcome = begin
-            deliver(chunk)
-          rescue ex
-            ex
-          end
-          results.send(outcome) # buffered, never blocks
+          results.send(deliver(chunk)) # buffered, never blocks
         end
         Fiber.yield # let the request start before reading more actions
       end
 
-      private def settle(outcome : Outcome, state : State) : Nil
+      private def settle(outcome : Delivery, state : State) : Nil
         state.in_flight -= 1
         state.record(outcome, @raise_on_error)
       end
@@ -260,30 +261,35 @@ module Elasticsearch
 
       # Sends one chunk, retrying 429-rejected items. Runs in a worker fiber
       # when `concurrency` is above 1, so it must not touch shared totals.
-      private def deliver(chunk : Chunk) : {Int32, Array(JSON::Any)}
+      # Does not raise: a failure is returned along with what succeeded before it.
+      private def deliver(chunk : Chunk) : Delivery
+        delivery = Delivery.new
         pending = chunk
         attempt = 0
-        success_count = 0
-        failed = [] of JSON::Any
-        loop do
-          retry, rejected, ok, other = send_chunk(pending)
-          success_count += ok
-          failed.concat(other)
-          if retry.empty? || attempt >= @max_retries
-            # items still rejected with 429 after the last attempt are errors
-            failed.concat(rejected)
-            break
+        begin
+          loop do
+            retry, rejected, ok, other = send_chunk(pending, delivery.succeeded)
+            delivery.success_count += ok
+            delivery.failed.concat(other)
+            if retry.empty? || attempt >= @max_retries
+              # items still rejected with 429 after the last attempt are errors
+              delivery.failed.concat(rejected)
+              break
+            end
+            sleep_for(backoff(attempt))
+            attempt += 1
+            pending = retry
           end
-          sleep_for(backoff(attempt))
-          attempt += 1
-          pending = retry
+        rescue ex
+          delivery.exception = ex
         end
-        {success_count, failed}
+        delivery
       end
 
       # Sends one chunk. Returns the chunk of 429-rejected items, their response
-      # items, the ok count and the other (non-retryable) failed items.
-      private def send_chunk(chunk : Chunk) : {Chunk, Array(JSON::Any), Int32, Array(JSON::Any)}
+      # items, the ok count and the other (non-retryable) failed items. Successful
+      # items are appended to `succeeded`, only if `on_success` wants them.
+      private def send_chunk(chunk : Chunk, succeeded : Array({BulkAction, JSON::Any})) : {Chunk, Array(JSON::Any), Int32, Array(JSON::Any)}
         status, body = send_bulk(chunk.body)
         retry = Buffer.new
         rejected = [] of JSON::Any
@@ -303,6 +309,7 @@ module Elasticsearch
           item_status = item.as_h.values.first["status"].as_i
           if item_status >= 200 && item_status < 300
             ok += 1
+            succeeded << {chunk.actions[i], item} if @on_success
           elsif item_status == 429
             retry.push(chunk.actions[i], chunk.lines[i])
             rejected << item
@@ -356,36 +363,61 @@ module Elasticsearch
         sleep span
       end
 
+      # What sending a chunk gave.
+      private class Delivery
+        property success_count = 0
+        getter failed = [] of JSON::Any
+        getter succeeded = [] of {BulkAction, JSON::Any}
+        # The exception that ended the delivery, if any.
+        property exception : Exception?
+      end
+
       # Totals of one `run`/`consume`, only touched by the calling fiber.
       private class State
         property in_flight = 0
-        getter results : Channel(Outcome)
+        getter results : Channel(Delivery)
         # True once a failure means that no further chunks are to be sent.
         getter? stopped = false
 
-        def initialize(concurrency : Int32)
-          @results = Channel(Outcome).new(concurrency)
+        def initialize(concurrency : Int32,
+                       @on_success : Proc(BulkAction, JSON::Any, Nil)?,
+                       @on_flush : Proc(Int32, Int32, Nil)?)
+          @results = Channel(Delivery).new(concurrency)
           @success_count = 0
           @errors = [] of JSON::Any
           @exception = nil.as(Exception?)
+          @callback_exception = nil.as(Exception?)
         end
 
-        # Adds a delivered chunk to the totals.
-        def record(outcome : {Int32, Array(JSON::Any)}, raise_on_error : Bool) : Nil
-          ok, failed = outcome
-          @success_count += ok
-          @errors.concat(failed)
-          @stopped = true if raise_on_error && !failed.empty?
+        # Adds a delivered chunk to the totals and calls the callbacks. The first
+        # failed request is the one raised.
+        def record(delivery : Delivery, raise_on_error : Bool) : Nil
+          @success_count += delivery.success_count
+          @errors.concat(delivery.failed)
+          if exception = delivery.exception
+            @exception = exception unless stopped?
+            @stopped = true
+          elsif raise_on_error && !delivery.failed.empty?
+            @stopped = true
+          end
+          notify(delivery)
         end
 
-        # A chunk whose request failed; the first failure is the one raised.
-        def record(exception : Exception, raise_on_error : Bool) : Nil
-          @exception = exception unless stopped?
+        # Keeps what a callback raises, so that `drain` still runs to the end.
+        private def notify(delivery : Delivery) : Nil
+          return if @callback_exception
+          if on_success = @on_success
+            delivery.succeeded.each { |(action, item)| on_success.call(action, item) }
+          end
+          @on_flush.try(&.call(@success_count, @errors.size)) unless delivery.exception
+        rescue ex
+          @callback_exception = ex
           @stopped = true
         end
 
         # The totals, or raises the failure that stopped the run.
         def result : BulkResult
+          @callback_exception.try { |ex| raise ex }
           if stopped?
             raise @exception || BulkIndexError.new(@errors, @success_count)
           end
