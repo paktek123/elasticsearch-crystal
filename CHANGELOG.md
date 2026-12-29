@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Bulk helper: `on_success` is called with each successful action and its response item (to collect generated ids), and `on_flush` after each chunk with the running success and failure counts (client-side; Elasticsearch 8.19 and 9.x). ([#500](https://github.com/paktek123/elasticsearch-crystal/issues/500))
+- ES|QL builder: `limit` accepts `by:` (Elasticsearch 9.4+, GA 9.6), and new `dedup` (9.6+, preview) and `ip_location` (9.5+, preview) commands. ([#501](https://github.com/paktek123/elasticsearch-crystal/issues/501))
 - `ESQL::Functions` adds grouping, date, conditional and conversion functions, `std_dev`, `top` and `weighted_avg` (Elasticsearch 8.19 and 9.x). ([#487](https://github.com/paktek123/elasticsearch-crystal/issues/487))
 - `Elasticsearch::Helpers.pack_dense_vector` and `unpack_dense_vector` convert a `float` `dense_vector` to and from its base64 form (indexing it needs Elasticsearch 9.3+). ([#485](https://github.com/paktek123/elasticsearch-crystal/issues/485))
 - `:compression_level` setting (0 to 9): gzip level of compressed request bodies (client-side; Elasticsearch 8.19 and 9.x). ([#484](https://github.com/paktek123/elasticsearch-crystal/issues/484))
