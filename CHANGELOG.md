@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `Elasticsearch::Helpers::BulkAction` takes per-item metadata: `if_seq_no`, `if_primary_term`, `version`, `version_type`, `pipeline`, `require_alias`, `require_data_stream`, `retry_on_conflict` and `dynamic_templates` (Elasticsearch 8.19 and 9.x). ([#499](https://github.com/paktek123/elasticsearch-crystal/issues/499))
 - `ESQL::Functions` adds grouping, date, conditional and conversion functions, `std_dev`, `top` and `weighted_avg` (Elasticsearch 8.19 and 9.x). ([#487](https://github.com/paktek123/elasticsearch-crystal/issues/487))
 - `Elasticsearch::Helpers.pack_dense_vector` and `unpack_dense_vector` convert a `float` `dense_vector` to and from its base64 form (indexing it needs Elasticsearch 9.3+). ([#485](https://github.com/paktek123/elasticsearch-crystal/issues/485))
 - `:compression_level` setting (0 to 9): gzip level of compressed request bodies (client-side; Elasticsearch 8.19 and 9.x). ([#484](https://github.com/paktek123/elasticsearch-crystal/issues/484))

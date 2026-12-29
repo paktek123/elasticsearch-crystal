@@ -16,4 +16,29 @@ describe Elasticsearch::Helpers::BulkIndexer do
       client.indices.delete({:index => "bulk_helper_test", :ignore => 404})
     end
   end
+
+  it "reports a stale if_seq_no/if_primary_term as a 409 item" do
+    client = Elasticsearch::Test.client
+    index = "bulk_helper_conflict_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      client.indices.create({:index => index})
+      indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: index, raise_on_error: false)
+      indexer.run([Elasticsearch::Helpers::BulkAction.new("index", id: "1", source: {"n" => 1})]).errors.should be_empty
+      doc = client.get({:index => index, :id => "1"}).as(JSON::Any)
+      seq_no = doc["_seq_no"].as_i64
+      term = doc["_primary_term"].as_i64
+
+      update = Elasticsearch::Helpers::BulkAction.new("index", id: "1", source: {"n" => 2},
+        if_seq_no: seq_no, if_primary_term: term)
+      indexer.run([update]).errors.should be_empty
+      # the same values are now stale
+      result = indexer.run([update])
+      result.success_count.should eq 0
+      result.errors.size.should eq 1
+      result.errors[0]["index"]["status"].as_i.should eq 409
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
 end

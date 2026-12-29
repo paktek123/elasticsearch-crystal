@@ -226,6 +226,67 @@ describe Elasticsearch::Helpers::BulkIndexer do
     end
   end
 
+  it "writes each metadata option to the action line" do
+    action = Elasticsearch::Helpers::BulkAction
+    indexer = FakeBulkIndexer.new(bulk_client)
+    {
+      action.new("index", id: "1", source: {"a" => 1}, if_seq_no: 0) => %("if_seq_no":0),
+      action.new("index", id: "1", source: {"a" => 1}, if_primary_term: 2_i64) => %("if_primary_term":2),
+      action.new("index", id: "1", source: {"a" => 1}, version: 5_000_000_000) => %("version":5000000000),
+      action.new("index", id: "1", source: {"a" => 1}, version_type: "external") => %("version_type":"external"),
+      action.new("index", id: "1", source: {"a" => 1}, pipeline: "p1") => %("pipeline":"p1"),
+      action.new("index", id: "1", source: {"a" => 1}, require_alias: false) => %("require_alias":false),
+      action.new("index", id: "1", source: {"a" => 1}, require_data_stream: true) => %("require_data_stream":true),
+      action.new("update", id: "1", source: {"a" => 1}, retry_on_conflict: 3) => %("retry_on_conflict":3),
+      action.new("index", id: "1", source: {"a" => 1}, dynamic_templates: {"f" => "t"}) => %("dynamic_templates":{"f":"t"}),
+    }.each do |item, field|
+      indexer.serialize(item).should eq %({"#{item.op}":{"_id":"1",#{field}}}\n{"a":1}\n)
+    end
+  end
+
+  it "writes the options each op supports" do
+    action = Elasticsearch::Helpers::BulkAction
+    indexer = FakeBulkIndexer.new(bulk_client)
+    indexer.serialize(action.new("delete", id: "1", if_seq_no: 3, if_primary_term: 1, version: 2, version_type: "external"))
+      .should eq %({"delete":{"_id":"1","if_seq_no":3,"if_primary_term":1,"version":2,"version_type":"external"}}\n)
+    indexer.serialize(action.new("update", "t", "1", {"doc" => {"a" => 1}}, "r",
+      if_seq_no: 3, if_primary_term: 1, pipeline: "p", require_alias: true))
+      .should eq %({"update":{"_index":"t","_id":"1","routing":"r","if_seq_no":3,"if_primary_term":1,"pipeline":"p","require_alias":true}}\n{"doc":{"a":1}}\n)
+    indexer.serialize(action.new("create", id: "1", source: {"a" => 1}, version: 2, require_data_stream: false, dynamic_templates: {"f" => "t"}))
+      .should eq %({"create":{"_id":"1","version":2,"require_data_stream":false,"dynamic_templates":{"f":"t"}}}\n{"a":1}\n)
+  end
+
+  it "rejects options the op does not support" do
+    action = Elasticsearch::Helpers::BulkAction
+    doc = {"a" => 1}
+    templates = {"f" => "t"}
+    {
+      "update does not support version"             => -> { action.new("update", source: doc, version: 1) },
+      "update does not support version_type"        => -> { action.new("update", source: doc, version_type: "external") },
+      "index does not support retry_on_conflict"    => -> { action.new("index", source: doc, retry_on_conflict: 1) },
+      "create does not support retry_on_conflict"   => -> { action.new("create", source: doc, retry_on_conflict: 1) },
+      "delete does not support retry_on_conflict"   => -> { action.new("delete", retry_on_conflict: 0) },
+      "delete does not support pipeline"            => -> { action.new("delete", pipeline: "p") },
+      "delete does not support require_alias"       => -> { action.new("delete", require_alias: false) },
+      "delete does not support require_data_stream" => -> { action.new("delete", require_data_stream: true) },
+      "update does not support require_data_stream" => -> { action.new("update", source: doc, require_data_stream: false) },
+      "delete does not support dynamic_templates"   => -> { action.new("delete", dynamic_templates: templates) },
+      "update does not support dynamic_templates"   => -> { action.new("update", source: doc, dynamic_templates: templates) },
+    }.each do |message, build|
+      expect_raises(ArgumentError, "Bulk #{message}") { build.call }
+    end
+  end
+
+  it "keeps the metadata when retrying a 429 item" do
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 1)
+    indexer.responses = [[200, 429], [200]]
+    indexer.run([
+      Elasticsearch::Helpers::BulkAction.new("index", "t", "1", {"a" => 1}),
+      Elasticsearch::Helpers::BulkAction.new("index", "t", "2", {"a" => 2}, if_seq_no: 7, if_primary_term: 1, pipeline: "p"),
+    ]).success_count.should eq 2
+    indexer.bodies[1].should eq %({"index":{"_index":"t","_id":"2","if_seq_no":7,"if_primary_term":1,"pipeline":"p"}}\n{"a":2}\n)
+  end
+
   it "accepts an Iterator of actions" do
     indexer = FakeBulkIndexer.new(bulk_client)
     indexer.run(index_actions(3).each).success_count.should eq 3

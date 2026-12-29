@@ -800,6 +800,22 @@ result = indexer.run(actions) # => BulkResult(success_count, errors)
 
 Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`.
 
+`BulkAction.new` also takes the per-item metadata of `_bulk` as named arguments. An option the op does not support raises `ArgumentError`:
+
+| Option | Ops |
+| --- | --- |
+| `if_seq_no`, `if_primary_term` | all |
+| `version`, `version_type` | `index`, `create`, `delete` |
+| `pipeline`, `require_alias` | `index`, `create`, `update` |
+| `require_data_stream`, `dynamic_templates` (`Hash(String, String)`) | `index`, `create` |
+| `retry_on_conflict` | `update` |
+
+```crystal
+Elasticsearch::Helpers::BulkAction.new("index", id: "1", source: doc, if_seq_no: 5, if_primary_term: 1)
+```
+
+A version conflict is a failed item with status 409, handled as described under `raise_on_error`.
+
 Chunks are sent one at a time by default. Pass `concurrency` to have up to that many `_bulk` requests in flight:
 
 ```crystal
