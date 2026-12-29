@@ -804,8 +804,8 @@ Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pip
 
 | Option | Ops |
 | --- | --- |
-| `if_seq_no`, `if_primary_term` | all |
-| `version`, `version_type` | `index`, `create`, `delete` |
+| `if_seq_no`, `if_primary_term` | `index`, `update`, `delete` |
+| `version`, `version_type` | `index`, `delete` |
 | `pipeline`, `require_alias` | `index`, `create`, `update` |
 | `require_data_stream`, `dynamic_templates` (`Hash(String, String)`) | `index`, `create` |
 | `retry_on_conflict` | `update` |
@@ -813,6 +813,8 @@ Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pip
 ```crystal
 Elasticsearch::Helpers::BulkAction.new("index", id: "1", source: doc, if_seq_no: 5, if_primary_term: 1)
 ```
+
+Pass `if_seq_no` and `if_primary_term` together, not with `version`, and not with `retry_on_conflict` above 0. Pass `version` with `version_type: "external"` or `"external_gte"`. On `update`, `pipeline` only applies to the `upsert` document, not to a partial `doc` update.
 
 A version conflict is a failed item with status 409, handled as described under `raise_on_error`.
 

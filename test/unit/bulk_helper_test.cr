@@ -230,8 +230,7 @@ describe Elasticsearch::Helpers::BulkIndexer do
     action = Elasticsearch::Helpers::BulkAction
     indexer = FakeBulkIndexer.new(bulk_client)
     {
-      action.new("index", id: "1", source: {"a" => 1}, if_seq_no: 0) => %("if_seq_no":0),
-      action.new("index", id: "1", source: {"a" => 1}, if_primary_term: 2_i64) => %("if_primary_term":2),
+      action.new("index", id: "1", source: {"a" => 1}, if_seq_no: 0, if_primary_term: 2_i64) => %("if_seq_no":0,"if_primary_term":2),
       action.new("index", id: "1", source: {"a" => 1}, version: 5_000_000_000) => %("version":5000000000),
       action.new("index", id: "1", source: {"a" => 1}, version_type: "external") => %("version_type":"external"),
       action.new("index", id: "1", source: {"a" => 1}, pipeline: "p1") => %("pipeline":"p1"),
@@ -252,8 +251,9 @@ describe Elasticsearch::Helpers::BulkIndexer do
     indexer.serialize(action.new("update", "t", "1", {"doc" => {"a" => 1}}, "r",
       if_seq_no: 3, if_primary_term: 1, pipeline: "p", require_alias: true))
       .should eq %({"update":{"_index":"t","_id":"1","routing":"r","if_seq_no":3,"if_primary_term":1,"pipeline":"p","require_alias":true}}\n{"doc":{"a":1}}\n)
-    indexer.serialize(action.new("create", id: "1", source: {"a" => 1}, version: 2, require_data_stream: false, dynamic_templates: {"f" => "t"}))
-      .should eq %({"create":{"_id":"1","version":2,"require_data_stream":false,"dynamic_templates":{"f":"t"}}}\n{"a":1}\n)
+    indexer.serialize(action.new("create", id: "1", source: {"a" => 1}, pipeline: "p", require_alias: true,
+      require_data_stream: false, dynamic_templates: {"f" => "t"}))
+      .should eq %({"create":{"_id":"1","pipeline":"p","require_alias":true,"require_data_stream":false,"dynamic_templates":{"f":"t"}}}\n{"a":1}\n)
   end
 
   it "rejects options the op does not support" do
@@ -261,6 +261,10 @@ describe Elasticsearch::Helpers::BulkIndexer do
     doc = {"a" => 1}
     templates = {"f" => "t"}
     {
+      "create does not support if_seq_no"           => -> { action.new("create", source: doc, if_seq_no: 1, if_primary_term: 1) },
+      "create does not support if_primary_term"     => -> { action.new("create", source: doc, if_primary_term: 1) },
+      "create does not support version"             => -> { action.new("create", source: doc, version: 1) },
+      "create does not support version_type"        => -> { action.new("create", source: doc, version_type: "external") },
       "update does not support version"             => -> { action.new("update", source: doc, version: 1) },
       "update does not support version_type"        => -> { action.new("update", source: doc, version_type: "external") },
       "index does not support retry_on_conflict"    => -> { action.new("index", source: doc, retry_on_conflict: 1) },
@@ -275,6 +279,13 @@ describe Elasticsearch::Helpers::BulkIndexer do
     }.each do |message, build|
       expect_raises(ArgumentError, "Bulk #{message}") { build.call }
     end
+  end
+
+  it "requires if_seq_no and if_primary_term together" do
+    action = Elasticsearch::Helpers::BulkAction
+    message = "Bulk if_seq_no and if_primary_term must be given together"
+    expect_raises(ArgumentError, message) { action.new("index", source: {"a" => 1}, if_seq_no: 0) }
+    expect_raises(ArgumentError, message) { action.new("delete", if_primary_term: 1) }
   end
 
   it "keeps the metadata when retrying a 429 item" do

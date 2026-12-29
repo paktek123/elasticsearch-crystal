@@ -39,9 +39,11 @@ module Elasticsearch
     #
     # The other named arguments are the per-item metadata of `_bulk`; those left
     # nil are not sent. Raises ArgumentError if the op does not support one:
-    # `version` and `version_type` are not for `update`, `pipeline` and
-    # `require_alias` not for `delete`, `retry_on_conflict` is only for `update`,
+    # `if_seq_no` and `if_primary_term` are not for `create`, `version` and
+    # `version_type` not for `create` or `update`, `pipeline` and `require_alias`
+    # not for `delete`, `retry_on_conflict` is only for `update`,
     # `require_data_stream` and `dynamic_templates` only for `index` and `create`.
+    # `if_seq_no` and `if_primary_term` must be given together, else ArgumentError.
     struct BulkAction
       getter op : String
       getter index : String?
@@ -74,13 +76,18 @@ module Elasticsearch
         if @op != "delete" && source.nil?
           raise ArgumentError.new("Bulk #{@op} requires a source")
         end
-        reject_option("version", version, @op == "update")
-        reject_option("version_type", @version_type, @op == "update")
+        reject_option("if_seq_no", if_seq_no, @op == "create")
+        reject_option("if_primary_term", if_primary_term, @op == "create")
+        reject_option("version", version, {"create", "update"}.includes?(@op))
+        reject_option("version_type", @version_type, {"create", "update"}.includes?(@op))
         reject_option("pipeline", @pipeline, @op == "delete")
         reject_option("require_alias", @require_alias, @op == "delete")
         reject_option("retry_on_conflict", retry_on_conflict, @op != "update")
         reject_option("require_data_stream", @require_data_stream, !{"index", "create"}.includes?(@op))
         reject_option("dynamic_templates", @dynamic_templates, !{"index", "create"}.includes?(@op))
+        if if_seq_no.nil? != if_primary_term.nil?
+          raise ArgumentError.new("Bulk if_seq_no and if_primary_term must be given together")
+        end
         @if_seq_no = if_seq_no.try(&.to_i64)
         @if_primary_term = if_primary_term.try(&.to_i64)
         @version = version.try(&.to_i64)
