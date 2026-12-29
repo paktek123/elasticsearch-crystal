@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- ES|QL builder: the `ESQL.promql` source command (Elasticsearch 9.4+ preview, 9.5+ GA; `time:` 9.5+) and `Query#ts_collapse` (9.5+ preview). ([#503](https://github.com/paktek123/elasticsearch-crystal/issues/503))
 - `ESQL::Functions` adds grouping, date, conditional and conversion functions, `std_dev`, `top` and `weighted_avg` (Elasticsearch 8.19 and 9.x). ([#487](https://github.com/paktek123/elasticsearch-crystal/issues/487))
 - `Elasticsearch::Helpers.pack_dense_vector` and `unpack_dense_vector` convert a `float` `dense_vector` to and from its base64 form (indexing it needs Elasticsearch 9.3+). ([#485](https://github.com/paktek123/elasticsearch-crystal/issues/485))
 - `:compression_level` setting (0 to 9): gzip level of compressed request bodies (client-side; Elasticsearch 8.19 and 9.x). ([#484](https://github.com/paktek123/elasticsearch-crystal/issues/484))

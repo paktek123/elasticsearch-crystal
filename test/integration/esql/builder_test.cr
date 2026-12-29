@@ -1,4 +1,5 @@
 require "../../spec_helper"
+require "../../support_prometheus"
 
 describe "ES|QL query builder" do
   client = Elasticsearch::Test::Client.new({:host => "localhost", :port => 9250})
@@ -120,6 +121,26 @@ describe "ES|QL query builder" do
       end
     else
       pending "SET needs ES >= 9.4"
+    end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 5)
+      it "runs PROMQL instant and collapsed range queries" do
+        Elasticsearch::Test.with_prometheus_metric(client) do |stream, at|
+          instant = Elasticsearch::ESQL.promql("sum(cpu_usage)", name: "cpu.total", index: stream, time: at)
+          response = client.esql.query({:query => instant}).as(JSON::Any)
+          response["columns"].as_a.map { |c| c["name"].as_s }.should eq ["cpu.total", "step"]
+          response["values"][0][0].as_f.should eq 0.5
+
+          finish = Time.parse_rfc3339(at)
+          range = Elasticsearch::ESQL.promql("sum by (host) (cpu_usage)", name: "cpu", index: [stream],
+            start: finish - 5.minutes, end: finish, step: "1m", scrape_interval: 60).ts_collapse
+          response = client.esql.query({:query => range}).as(JSON::Any)
+          response["columns"].as_a.map { |c| c["name"].as_s }.sort.should eq ["cpu", "host", "step"]
+          response["values"].as_a.size.should eq 1
+        end
+      end
+    else
+      pending "PROMQL time: and TS_COLLAPSE need ES >= 9.5"
     end
   else
     pending "the ES|QL builder specs need ES >= 8.19"

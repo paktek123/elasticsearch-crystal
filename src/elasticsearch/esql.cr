@@ -120,6 +120,86 @@ module Elasticsearch
       source_command("TS", indices, metadata)
     end
 
+    # `PROMQL [option=value ...] [name=](expression)` runs a PromQL query on time
+    # series indices (9.4+ preview, 9.5+ GA; `time:` needs 9.5+). **The PromQL
+    # *expression* is inserted as it is**: never interpolate user input into it.
+    #
+    # *name* names the value column, which is otherwise named after the expression.
+    # *index* is one index or several (the server default is `metrics-*`). *start*,
+    # *end* and *time* take a `Time`, a String or a Unix timestamp in seconds. *step*
+    # and *scrape_interval* take a PromQL duration such as `5m`, or whole seconds.
+    # *start* and *end* go together, *step* excludes *buckets*, and *time* (an instant
+    # query) excludes all four.
+    #
+    # ```
+    # Elasticsearch::ESQL.promql("sum by (host) (rate(requests))", name: "rps", index: "metrics-*", step: "5m")
+    # ```
+    def self.promql(expression : String, *, name : Name? = nil, index : Name | Enumerable | Nil = nil,
+                    step : String | Number | Nil = nil, buckets : Int? = nil,
+                    start : Time | String | Number | Nil = nil, end end_time : Time | String | Number | Nil = nil,
+                    time : Time | String | Number | Nil = nil,
+                    scrape_interval : String | Number | Nil = nil) : Query
+      raise ArgumentError.new("promql needs an expression") if expression.blank?
+      if time && (start || end_time || step || buckets)
+        raise ArgumentError.new("promql time: cannot be combined with start:, end:, step: or buckets:")
+      end
+      raise ArgumentError.new("promql takes both start: and end:, or neither") if start.nil? != end_time.nil?
+      raise ArgumentError.new("promql takes step: or buckets:, not both") if step && buckets
+      raise ArgumentError.new("promql buckets: must be positive") if buckets && buckets <= 0
+
+      command = "PROMQL"
+      if index
+        indices = index.is_a?(Name) ? [index] : index.to_a
+        raise ArgumentError.new("promql index: needs at least one index") if indices.empty?
+        command += " index=#{indices.map { |i| source(i) }.join(",")}"
+      end
+      command += " step=#{promql_duration("step", step)}" if step
+      command += " buckets=#{buckets}" if buckets
+      command += " start=#{promql_time("start", start)}" if start
+      command += " end=#{promql_time("end", end_time)}" if end_time
+      command += " time=#{promql_time("time", time)}" if time
+      command += " scrape_interval=#{promql_duration("scrape_interval", scrape_interval)}" if scrape_interval
+      command += " "
+      command += "#{promql_name(name)}=" if name
+      Query.new(["#{command}(#{expression})"])
+    end
+
+    # A positive PromQL duration (units from longest to shortest) or number of seconds.
+    private def self.promql_duration(option : String, value : String | Number) : String
+      text = value.to_s
+      valid = case value
+              when Int then value > 0
+              when String
+                text.matches?(/[1-9]/) && text.matches?(/\A(?:[0-9]+|(?:[0-9]+y)?(?:[0-9]+w)?(?:[0-9]+d)?(?:[0-9]+h)?(?:[0-9]+m)?(?:[0-9]+s)?(?:[0-9]+ms)?)\z/)
+              else
+                false
+              end
+      unless valid
+        raise ArgumentError.new("Invalid promql #{option}: #{value.inspect}, expected a duration such as 5m or a number of seconds")
+      end
+      text
+    end
+
+    private def self.promql_time(option : String, value : Time | String | Number) : String
+      case value
+      in Time
+        literal(value.to_rfc3339(fraction_digits: value.nanosecond == 0 ? 0 : 3))
+      in String
+        literal(value)
+      in Number
+        unless value.is_a?(Int) || value.is_a?(Float) && value.finite?
+          raise ArgumentError.new("Invalid promql #{option}: #{value.inspect}")
+        end
+        value.to_s
+      end
+    end
+
+    # A dotted name is valid bare in other commands, but not as a `PROMQL` result name.
+    private def self.promql_name(name : Name) : String
+      rendered = identifier(name)
+      rendered.includes?('.') && !rendered.starts_with?('`') ? "`#{rendered}`" : rendered
+    end
+
     private def self.source_command(keyword : String, indices, metadata : Enumerable?) : Query
       command = "#{keyword} #{indices.map { |i| source(i) }.join(", ")}"
       if metadata
@@ -393,6 +473,13 @@ module Elasticsearch
           raise ArgumentError.new("sample probability must be between 0 and 1, exclusive")
         end
         add("SAMPLE #{ESQL.literal(probability)}")
+      end
+
+      # `TS_COLLAPSE`: turns the output of `ESQL.promql` into one row per series, with
+      # multi-valued value and `step` columns (9.5+ preview). The server only accepts it
+      # directly after `PROMQL`.
+      def ts_collapse : Query
+        add("TS_COLLAPSE")
       end
 
       # `METRICS_INFO`: one row per metric of a `ts` query (9.4+).

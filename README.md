@@ -1853,6 +1853,24 @@ query.mmr("title_vector", limit: 3, lambda: 0.5)
 | `completion` (needs a `completion` inference endpoint) | 9.2+ (preview before 9.3); `timeout:` 9.5+ |
 | `mmr` | 9.4+ (preview) |
 
+#### PromQL
+
+`ESQL.promql` starts a query with a PromQL expression on time series indices (Elasticsearch 9.4+ preview, 9.5+ GA; not in 8.19). The other commands can follow it:
+
+```crystal
+Elasticsearch::ESQL.promql("sum by (host) (rate(requests))", name: "rps",
+  index: "metrics-*", start: Time.utc - 1.hour, end: Time.utc, step: "5m")
+  .sort("rps DESC")
+
+# An instant query (9.5+)
+Elasticsearch::ESQL.promql("sum(requests)", time: Time.utc)
+
+# One row per series, with multi-valued value and step columns (9.5+ preview)
+Elasticsearch::ESQL.promql("rate(requests)", step: "5m").ts_collapse
+```
+
+Options are `name:` (the value column), `index:` (one or several), `step:`, `buckets:`, `start:`, `end:`, `time:` and `scrape_interval:`. Times are a `Time`, a String or a Unix timestamp; durations are PromQL durations such as `5m`, or whole seconds. `start:` and `end:` go together, `step:` excludes `buckets:`, and `time:` excludes all four (`ArgumentError`). The expression is inserted **as it is**: never interpolate user input into it.
+
 #### Query settings
 
 `set` adds `SET` directives, which are rendered before the source command (9.3+ preview, 9.4+ GA; individual settings have their own minimum version):
