@@ -1884,6 +1884,11 @@ Elasticsearch::ESQL.from("books")
 | `to_string`, `to_integer`, `to_long`, `to_double`, `to_boolean`, `to_datetime`, `to_ip` | 8.11+ |
 | `date_diff` | 8.13+ |
 | `bucket` | 8.14+ |
+| `rate`, `irate`, `increase`, `delta`, `idelta` | 9.2+ (preview before 9.4) |
+| `avg_over_time`, `min_over_time`, `max_over_time`, `sum_over_time`, `count_over_time`, `count_distinct_over_time`, `first_over_time`, `last_over_time`, `present_over_time`, `absent_over_time` | 9.2+ (preview before 9.4) |
+| `deriv`, `percentile_over_time`, `stddev_over_time`, `variance_over_time` | 9.3+ (preview before 9.4) |
+| `tbucket` | 9.2+; with a bucket count 9.4+ |
+| `trange` | 9.3+ |
 | `top`, `weighted_avg` | 8.15+ |
 | `std_dev` | 8.18+ or 9.0+ |
 | `categorize` (platinum or trial license) | 8.18+ or 9.0+ (preview in 8.18 and 9.0) |
@@ -1901,6 +1906,14 @@ A String in a field or date argument is a column name; use `F.literal(value)` fo
 Elasticsearch::ESQL.from("staff")
   .eval(label: F.coalesce(F.field("nickname"), F.literal("none")))
   .stats(total: F.count, by: F.date_trunc("1 month", "hired"))
+```
+
+The time series aggregations (`rate` to `absent_over_time` above) go in the `stats` of an `ESQL.ts` query. Wrap one in `F.expression` to aggregate it across series. Except `count_distinct_over_time` and `percentile_over_time`, they take an optional window, a time span like the size of `tbucket` (before 9.4, a multiple of it):
+
+```crystal
+Elasticsearch::ESQL.ts("metrics")
+  .where(F.trange("1 day"))
+  .stats(total: F.sum(F.expression(F.rate("requests", "10 minutes"))), by: F.tbucket("1 hour"))
 ```
 
 Options are a Hash or NamedTuple (`match` 8.18+, `qstr` 8.19+, `kql` 9.3+). `qstr` and `kql` take a query in their own syntax: quoting keeps it inside the string, but its operators still apply, so prefer `match` for user input. `score` inserts its expression as it is. There is no `term`: no released Elasticsearch has `TERM`.
