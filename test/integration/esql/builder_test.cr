@@ -142,6 +142,53 @@ describe "ES|QL query builder" do
     else
       pending "PROMQL time: and TS_COLLAPSE need ES >= 9.5"
     end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 6)
+      it "highlights matching text" do
+        client.indices.delete({:index => "esql_highlight_test", :ignore => 404})
+        client.indices.create({:index => "esql_highlight_test", :body => {
+          "mappings" => {"properties" => {"title" => {"type" => "text"}}},
+        }})
+        client.index({:index => "esql_highlight_test", :id => "1", :body => {"title" => "crystal guide"}})
+        client.indices.refresh({:index => "esql_highlight_test"})
+
+        functions = Elasticsearch::ESQL::Functions
+        match = functions.match("title", "crystal")
+        base = Elasticsearch::ESQL.from("esql_highlight_test")
+        {
+          base.highlight(%("crystal"), on: "title")                                          => "highlight_title",
+          base.highlight(functions.expression(match), on: "title", prefix: "hl_")            => "hl_title",
+          base.where(match).highlight(on: "*", with: {pre_tags: "<em>", post_tags: "</em>"}) => "highlight_title",
+        }.each do |query, column|
+          response = client.esql.query({:query => query.keep(column)}).as(JSON::Any)
+          response["values"][0][0].as_s.should eq "<em>crystal</em> guide"
+        end
+        client.indices.delete({:index => "esql_highlight_test"})
+      end
+    else
+      pending "HIGHLIGHT needs ES >= 9.6"
+    end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 4)
+      it "limits rows per group" do
+        query = Elasticsearch::ESQL.row(a: [1, 2, 3, 4]).mv_expand("a").eval(b: "a % 2")
+          .sort("a").limit(1, by: "b").sort("a")
+        response = client.esql.query({:query => query}).as(JSON::Any)
+        response["values"].as_a.map { |row| row.as_a.map(&.as_i) }.should eq [[1, 1], [2, 0]]
+      end
+    else
+      pending "LIMIT BY needs ES >= 9.4"
+    end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 6)
+      it "removes duplicate rows" do
+        query = Elasticsearch::ESQL.row(a: [1, 2, 1]).mv_expand("a").dedup.sort("a")
+        response = client.esql.query({:query => query}).as(JSON::Any)
+        response["values"].as_a.map { |row| row[0].as_i }.should eq [1, 2]
+      end
+    else
+      pending "DEDUP needs ES >= 9.6"
+    end
   else
     pending "the ES|QL builder specs need ES >= 8.19"
   end

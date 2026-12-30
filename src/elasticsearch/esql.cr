@@ -10,9 +10,10 @@ module Elasticsearch
   # ```
   #
   # Column, index and policy names are escaped or validated, and the values given to
-  # `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and `user_agent` options are quoted. **Expression strings**
+  # `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and `user_agent` and `ip_location` options are quoted. **Expression strings**
   # (`where`, `eval`, `stats`, `inline_stats`, `by:`, the prompt of `completion`, a String
-  # `query_vector:` of `mmr` and the input of `uri_parts`, `registered_domain` and `user_agent`) are inserted as they are: never interpolate user
+  # `query_vector:` of `mmr` and the input of `uri_parts`, `registered_domain`, `user_agent`
+  # and `ip_location`) are inserted as they are: never interpolate user
   # input into them, use `?` placeholders and the request's `params`, or `ESQL::Functions`, instead.
   #
   # Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an
@@ -382,6 +383,66 @@ module Elasticsearch
         add(command + with_clause(lambda ? {"lambda" => lambda} : nil))
       end
 
+      # `HIGHLIGHT [prefix = "p"] [query] [ON field, ... | ON *] [WITH {...}]` adds
+      # highlighted fragments of text fields as `highlight_<field>` columns, or
+      # `<prefix><field>` (9.6+).
+      #
+      # A String *query* is quoted, as query string syntax. To use a full-text function,
+      # pass an `ESQL::Functions::Expression`, which is inserted as it is. Without a
+      # *query*, the server reuses the full-text conditions of an earlier `where`.
+      # *on* is one field, a list, or `"*"` for every text and keyword field.
+      #
+      # ```
+      # F = Elasticsearch::ESQL::Functions
+      #
+      # Elasticsearch::ESQL.from("books").highlight(user_input, on: "title")
+      # Elasticsearch::ESQL.from("books")
+      #   .highlight(F.expression(F.match("title", user_input)), on: "title")
+      # ```
+      def highlight(query : String | Functions::Expression | Nil = nil, *, on : Name | Enumerable | Nil = nil,
+                    prefix : String? = nil, with options : Hash | NamedTuple | Nil = nil) : Query
+        command = "HIGHLIGHT"
+        command += " prefix = #{ESQL.literal(prefix)}" if prefix
+        case query
+        when String                then command += " #{ESQL.literal(query)}"
+        when Functions::Expression then command += " #{query.text}"
+        end
+        if on
+          fields = on.is_a?(Name) ? [on] : on.to_a
+          wildcard = fields.map(&.to_s) == ["*"]
+          command += " ON #{wildcard ? "*" : column_list("highlight on:", fields)}"
+        end
+        add(command + with_clause(options))
+      end
+
+      # `DENSE_VECTOR input, ...`, `DENSE_VECTOR output = input` (with `as:`) or
+      # `DENSE_VECTOR suffix = "s" ON input, ...` embeds text or image columns with an
+      # inference endpoint (9.6+ preview). The vectors go into `<input>_dense_vector`
+      # unless `as:` (one input only) or `suffix:` is given. *type* is `text` (the
+      # server default) or `image`.
+      def dense_vector(*inputs : Name, as output : Name? = nil, suffix : String? = nil,
+                       inference_id : String? = nil, type : String | Symbol | Nil = nil,
+                       timeout : String? = nil) : Query
+        dense_vector(inputs.to_a, as: output, suffix: suffix, inference_id: inference_id,
+          type: type, timeout: timeout)
+      end
+
+      # :ditto:
+      def dense_vector(inputs : Enumerable = [] of String, *, as output : Name? = nil,
+                       suffix : String? = nil, inference_id : String? = nil,
+                       type : String | Symbol | Nil = nil, timeout : String? = nil) : Query
+        names = inputs.to_a
+        columns = column_list("dense_vector", names)
+        raise ArgumentError.new("dense_vector takes as: or suffix:, not both") if output && suffix
+        raise ArgumentError.new("dense_vector as: takes one input column") if output && names.size > 1
+        command = "DENSE_VECTOR "
+        command += "#{ESQL.identifier(output)} = " if output
+        command += "suffix = #{ESQL.literal(suffix)} ON " if suffix
+        options = inference_options(inference_id, timeout)
+        options["type"] = type.to_s if type
+        add(command + columns + with_clause(options))
+      end
+
       # `WHERE expression`; several expressions are parenthesized and joined with `AND`.
       def where(*expressions : String) : Query
         clause = expressions.size == 1 ? expressions.first : expressions.map { |e| "(#{e})" }.join(" AND ")
@@ -519,6 +580,20 @@ module Elasticsearch
         add(command)
       end
 
+      # `IP_LOCATION prefix = expression [WITH {option: value, ...}]` adds the location of
+      # an IP address as `prefix.*` columns (9.5+ preview). *expression* is inserted as
+      # it is; put parentheses around it if it uses an operator.
+      def ip_location(prefix : Name, expression : String, *, database_file : String? = nil,
+                      properties : Array(String)? = nil, first_only : Bool? = nil) : Query
+        options = [] of String
+        options << %("database_file": #{ESQL.literal(database_file)}) if database_file
+        options << %("properties": #{ESQL.literal(properties)}) if properties
+        options << %("first_only": #{first_only}) unless first_only.nil?
+        command = "IP_LOCATION #{ESQL.identifier(prefix)} = #{expression}"
+        command += " WITH { #{options.join(", ")} }" unless options.empty?
+        add(command)
+      end
+
       # `SORT column [ASC|DESC] [NULLS FIRST|LAST], ...`. Columns are names, not expressions.
       def sort(*columns : Name) : Query
         sort(columns.to_a)
@@ -574,10 +649,19 @@ module Elasticsearch
         list("RENAME", pairs)
       end
 
-      # `LIMIT rows`
-      def limit(rows : Int) : Query
+      # `LIMIT rows [BY grouping, ...]`; with `by:`, keeps up to *rows* rows per group
+      # (9.4+ preview, 9.6+ GA). `by:` expressions are inserted as they are.
+      def limit(rows : Int, *, by : String | Enumerable(String) | Nil = nil) : Query
         raise ArgumentError.new("limit cannot be negative") if rows < 0
-        add("LIMIT #{rows}")
+        command = "LIMIT #{rows}"
+        groups = groupings("limit", by)
+        command += " BY #{groups}" if groups
+        add(command)
+      end
+
+      # `DEDUP`: removes rows that are duplicates across all columns (9.6+ preview).
+      def dedup : Query
+        add("DEDUP")
       end
 
       # `ENRICH policy [ON field] [WITH field, ... | WITH new = field, ...]`
