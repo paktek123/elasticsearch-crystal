@@ -7,9 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Query DSL helpers on `DSL::A`: `geo_bounds`, `geo_centroid`, `geo_distance`, `geohex_grid`, `geo_line`, `ip_range`, `ip_prefix`, `variable_width_histogram`, `adjacency_matrix`, `diversified_sampler`, `children`, `parent`, `extended_stats_bucket`, `cumulative_cardinality`, `serial_diff`, `normalize` and `moving_percentiles` (Elasticsearch 8.19 and 9.x; `geohex_grid` and `geo_line` need a Gold license or higher). ([#514](https://github.com/paktek123/elasticsearch-crystal/issues/514))
 - Query DSL helpers on `DSL::Q`: `span_term`, `span_near`, `span_or`, `span_not`, `span_first`, `span_containing`, `span_within`, `span_multi`, `span_field_masking`, `intervals`, `geo_shape`, `geo_grid` and `parent_id` (Elasticsearch 8.19 and 9.x). ([#515](https://github.com/paktek123/elasticsearch-crystal/issues/515))
 - Bulk helper: `on_success` is called with each successful action and its response item (to collect generated ids), and `on_flush` after each chunk with the running success and failure counts (client-side; Elasticsearch 8.19 and 9.x). ([#500](https://github.com/paktek123/elasticsearch-crystal/issues/500))
 - ES|QL builder: `limit` accepts `by:` (Elasticsearch 9.4+, GA 9.6), and new `dedup` (9.6+, preview) and `ip_location` (9.5+, preview) commands. ([#501](https://github.com/paktek123/elasticsearch-crystal/issues/501))
+- `Elasticsearch::Helpers::BulkAction` takes per-item metadata: `if_seq_no`, `if_primary_term`, `version`, `version_type`, `pipeline`, `require_alias`, `require_data_stream`, `retry_on_conflict` and `dynamic_templates` (Elasticsearch 8.19 and 9.x). ([#499](https://github.com/paktek123/elasticsearch-crystal/issues/499))
+- ES|QL builder: the `ESQL.promql` source command (Elasticsearch 9.4+ preview, 9.5+ GA; `time:` 9.5+) and `Query#ts_collapse` (9.5+ preview). ([#503](https://github.com/paktek123/elasticsearch-crystal/issues/503))
+- `ESQL::Functions` adds string functions: `concat`, `substring`, `left`, `right`, `length`, `trim`, `ltrim`, `rtrim`, `to_lower`, `to_upper`, `reverse`, `repeat`, `replace`, `split`, `starts_with`, `ends_with` and `locate` (Elasticsearch 8.19 and 9.x), and `contains` (9.2+). ([#504](https://github.com/paktek123/elasticsearch-crystal/issues/504))
+- `ESQL::Functions` adds the time series aggregations (`rate`, `avg_over_time` and others), `tbucket` and `trange` (Elasticsearch 9.2+; some need 9.3+ or 9.4+), and `count`, `sum`, `avg` and the other older aggregations also take an `Expression`. ([#505](https://github.com/paktek123/elasticsearch-crystal/issues/505))
 - `ESQL::Functions` adds grouping, date, conditional and conversion functions, `std_dev`, `top` and `weighted_avg` (Elasticsearch 8.19 and 9.x). ([#487](https://github.com/paktek123/elasticsearch-crystal/issues/487))
 - `Elasticsearch::Helpers.pack_dense_vector` and `unpack_dense_vector` convert a `float` `dense_vector` to and from its base64 form (indexing it needs Elasticsearch 9.3+). ([#485](https://github.com/paktek123/elasticsearch-crystal/issues/485))
 - `:compression_level` setting (0 to 9): gzip level of compressed request bodies (client-side; Elasticsearch 8.19 and 9.x). ([#484](https://github.com/paktek123/elasticsearch-crystal/issues/484))
@@ -20,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The YAML test runner covers the machine learning tests (Elasticsearch 8.19 and 9.x). ([#474](https://github.com/paktek123/elasticsearch-crystal/issues/474))
 - The YAML test runner covers the watcher and connector (`entsearch`) tests (Elasticsearch 8.19 and 9.x). ([#473](https://github.com/paktek123/elasticsearch-crystal/issues/473))
 - `:max_response_size` setting (bytes, default 512 MiB, `nil` disables): a larger response body, counted after decompression, raises `Elasticsearch::ResponseTooLargeError` and is not retried. For the streaming inference APIs it applies to each event (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#142](https://github.com/paktek123/elasticsearch-crystal/issues/142))
+- ES|QL builder: new `highlight` (Elasticsearch 9.6+) and `dense_vector` (9.6+, preview) commands. ([#502](https://github.com/paktek123/elasticsearch-crystal/issues/502))
 
 ### Fixed
 - `indices.resolve_cluster` now accepts the deprecated `:ignore_throttled` query parameter when resolving an index expression. ([#480](https://github.com/paktek123/elasticsearch-crystal/issues/480))

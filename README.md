@@ -708,14 +708,19 @@ Elasticsearch::DSL::Search.new.size(0)
 - Aggregations, nested with `aggs(name, aggregation)`; extra named arguments become options:
   - Metrics: `avg`, `sum`, `min`, `max`, `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`,
     `top_hits`, `top_metrics(metrics, sort:)`, `weighted_avg(value:, weight:)`, `percentile_ranks(field, values)`,
-    `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `roaring_bitmap` (9.6+).
+    `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `roaring_bitmap` (9.6+), `geo_bounds`,
+    `geo_centroid`, `geo_line(point:, sort:)` (Gold license or higher).
   - Buckets: `terms`, `multi_terms(terms)`, `rare_terms`, `significant_terms`, `significant_text`,
     `categorize_text`, `date_histogram`, `auto_date_histogram`, `histogram`, `range`, `date_range`, `missing`,
     `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `sampler`,
-    `random_sampler(probability)`, `geohash_grid`, `geotile_grid`.
+    `random_sampler(probability)`, `geohash_grid`, `geotile_grid`, `geohex_grid` (Gold license or higher),
+    `geo_distance(field, origin:, ranges:)`, `ip_range(field, ranges)`, `ip_prefix(field, prefix_length:)`,
+    `variable_width_histogram(field, buckets:)`, `adjacency_matrix(filters)`, `diversified_sampler`,
+    `children(type)`, `parent(type)`.
   - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `stats_bucket`, `percentiles_bucket`,
     `derivative`, `cumulative_sum`, `moving_fn(buckets_path, script, window:)`, `bucket_script`,
-    `bucket_selector`, `bucket_sort`.
+    `bucket_selector`, `bucket_sort`, `extended_stats_bucket`, `cumulative_cardinality`, `serial_diff`,
+    `normalize(buckets_path, method:)`, `moving_percentiles(buckets_path, window:)`.
   - Any other type: `raw(type, params)`.
 - `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
   elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
@@ -804,6 +809,24 @@ result = indexer.run(actions) # => BulkResult(success_count, errors)
 ```
 
 Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`.
+
+`BulkAction.new` also takes the per-item metadata of `_bulk` as named arguments. An option the op does not support raises `ArgumentError`:
+
+| Option | Ops |
+| --- | --- |
+| `if_seq_no`, `if_primary_term` | `index`, `update`, `delete` |
+| `version`, `version_type` | `index`, `delete` |
+| `pipeline`, `require_alias` | `index`, `create`, `update` |
+| `require_data_stream`, `dynamic_templates` (`Hash(String, String)`) | `index`, `create` |
+| `retry_on_conflict` | `update` |
+
+```crystal
+Elasticsearch::Helpers::BulkAction.new("index", id: "1", source: doc, if_seq_no: 5, if_primary_term: 1)
+```
+
+Pass `if_seq_no` and `if_primary_term` together, not with `version`, and not with `retry_on_conflict` above 0. Pass `version` with `version_type: "external"` or `"external_gte"`. On `update`, `pipeline` only applies to the `upsert` document, not to a partial `doc` update.
+
+A version conflict is a failed item with status 409, handled as described under `raise_on_error`.
 
 Chunks are sent one at a time by default. Pass `concurrency` to have up to that many `_bulk` requests in flight:
 
@@ -1880,6 +1903,43 @@ query.mmr("title_vector", limit: 3, lambda: 0.5)
 | `completion` (needs a `completion` inference endpoint) | 9.2+ (preview before 9.3); `timeout:` 9.5+ |
 | `mmr` | 9.4+ (preview) |
 
+#### Highlighting and embeddings
+
+`highlight` adds highlighted fragments as `highlight_<field>` columns (9.6+), and `dense_vector` embeds text or image columns with an inference endpoint (9.6+, preview):
+
+```crystal
+books = Elasticsearch::ESQL.from("books")
+F = Elasticsearch::ESQL::Functions
+
+books.highlight(user_input, on: "title") # or a list, or "*"
+books.highlight(F.expression(F.match("title", user_input)), on: "title", prefix: "hl_", with: {number_of_fragments: 0})
+books.where(F.match("title", user_input)).highlight # reuses the WHERE condition
+
+books.dense_vector("title", "body")                # title_dense_vector, body_dense_vector
+books.dense_vector("title", as: "title_vector", inference_id: "my-embeddings")
+books.dense_vector("title", "body", suffix: "_dv") # title_dv, body_dv
+```
+
+A String query of `highlight` is quoted (as query string syntax), even if it looks like a function call; only an `ESQL::Functions::Expression` is inserted as it is. `dense_vector` also takes `type:` (`text` or `image`) and `timeout:`.
+
+#### PromQL
+
+`ESQL.promql` starts a query with a PromQL expression on time series indices (Elasticsearch 9.4+ preview, 9.5+ GA; not in 8.19). The other commands can follow it:
+
+```crystal
+Elasticsearch::ESQL.promql("sum by (host) (rate(requests))", name: "rps",
+  index: "metrics-*", start: Time.utc - 1.hour, end: Time.utc, step: "5m")
+  .sort("rps DESC")
+
+# An instant query (9.5+)
+Elasticsearch::ESQL.promql("sum(requests)", time: Time.utc)
+
+# One row per series, with multi-valued value and step columns (9.5+ preview)
+Elasticsearch::ESQL.promql("rate(requests)", step: "5m").ts_collapse
+```
+
+Options are `name:` (the value column), `index:` (one or several), `step:`, `buckets:`, `start:`, `end:`, `time:` and `scrape_interval:`. Times are a `Time`, a String or a Unix timestamp; durations are PromQL durations such as `5m`, or whole seconds. `start:` and `end:` go together, `step:` excludes `buckets:`, and `time:` excludes all four (`ArgumentError`). The expression is inserted **as it is**: never interpolate user input into it.
+
 #### Query settings
 
 `set` adds `SET` directives, which are rendered before the source command (9.3+ preview, 9.4+ GA; individual settings have their own minimum version):
@@ -1910,7 +1970,18 @@ Elasticsearch::ESQL.from("books")
 | `coalesce`, `greatest`, `least` | 8.11+ |
 | `to_string`, `to_integer`, `to_long`, `to_double`, `to_boolean`, `to_datetime`, `to_ip` | 8.11+ |
 | `date_diff` | 8.13+ |
+| `concat`, `substring`, `left`, `right`, `length`, `trim`, `ltrim`, `rtrim`, `replace`, `split`, `starts_with`, `ends_with` | 8.11+ |
+| `to_lower`, `to_upper` | 8.13+ |
+| `locate` | 8.14+ |
+| `repeat` | 8.15+ |
+| `reverse` | 8.16+ |
+| `contains` | 9.2+ |
 | `bucket` | 8.14+ |
+| `rate`, `irate`, `increase`, `delta`, `idelta` | 9.2+ (preview before 9.4) |
+| `avg_over_time`, `min_over_time`, `max_over_time`, `sum_over_time`, `count_over_time`, `count_distinct_over_time`, `first_over_time`, `last_over_time`, `present_over_time`, `absent_over_time` | 9.2+ (preview before 9.4) |
+| `deriv`, `percentile_over_time`, `stddev_over_time`, `variance_over_time` | 9.3+ (preview before 9.4) |
+| `tbucket` | 9.2+; with a bucket count 9.4+ |
+| `trange` | 9.3+ |
 | `top`, `weighted_avg` | 8.15+ |
 | `std_dev` | 8.18+ or 9.0+ |
 | `categorize` (platinum or trial license) | 8.18+ or 9.0+ (preview in 8.18 and 9.0) |
@@ -1922,12 +1993,20 @@ Elasticsearch::ESQL.from("books")
 | `knn` | 9.2+ (preview before 9.4) |
 | `score` | 9.3+ (preview) |
 
-A String in a field or date argument is a column name; use `F.literal(value)` for a value and `F.expression(text)` to nest a function. `coalesce`, `greatest` and `least` take no bare String, so each one is `F.field(name)` or `F.literal(value)`. Time spans such as `"1 month"` are validated:
+A String in a field or date argument is a column name; use `F.literal(value)` for a value and `F.expression(text)` to nest a function. `coalesce`, `concat`, `greatest` and `least` take no bare String, so each one is `F.field(name)` or `F.literal(value)`. Search text, delimiters and patterns, such as the prefix of `starts_with` or the regex of `replace`, are values: a String there is quoted. Time spans such as `"1 month"` are validated:
 
 ```crystal
 Elasticsearch::ESQL.from("staff")
   .eval(label: F.coalesce(F.field("nickname"), F.literal("none")))
   .stats(total: F.count, by: F.date_trunc("1 month", "hired"))
+```
+
+The time series aggregations (`rate` to `absent_over_time` above) go in the `stats` of an `ESQL.ts` query. Wrap one in `F.expression` to aggregate it across series. Except `count_distinct_over_time` and `percentile_over_time`, they take an optional window, a time span like the size of `tbucket` (before 9.4, a multiple of it):
+
+```crystal
+Elasticsearch::ESQL.ts("metrics")
+  .where(F.trange("1 day"))
+  .stats(total: F.sum(F.expression(F.rate("requests", "10 minutes"))), by: F.tbucket("1 hour"))
 ```
 
 Options are a Hash or NamedTuple (`match` 8.18+, `qstr` 8.19+, `kql` 9.3+). `qstr` and `kql` take a query in their own syntax: quoting keeps it inside the string, but its operators still apply, so prefer `match` for user input. `score` inserts its expression as it is. There is no `term`: no released Elasticsearch has `TERM`.

@@ -55,6 +55,78 @@ describe "ES|QL functions" do
 
       row.should eq JSON.parse(%([14, 2024, "2024-03", true, "2024-03-01", 7, 3, 7.0, "5", true, "10.0.0.1"]))
     end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 4)
+      it "sums rates of a time series index by tbucket" do
+        index = "esql_time_series_test"
+        client.indices.delete({:index => index, :ignore => 404})
+        client.indices.create({:index => index, :body => {
+          "settings" => {
+            "index.mode" => "time_series", "index.routing_path" => ["host"],
+            "index.time_series.start_time" => "2023-12-31T00:00:00Z",
+            "index.time_series.end_time" => "2024-01-02T00:00:00Z",
+          },
+          "mappings" => {"properties" => {
+            "@timestamp" => {"type" => "date"},
+            "host"       => {"type" => "keyword", "time_series_dimension" => true},
+            "requests"   => {"type" => "long", "time_series_metric" => "counter"},
+          }},
+        }})
+        {"a", "b"}.each do |host|
+          {"00:00", "00:20", "00:40", "01:00", "01:20", "01:40"}.each_with_index do |time, n|
+            client.index({:index => index, :body => {"@timestamp" => "2024-01-01T#{time}:00Z", "host" => host, "requests" => n * 1200}})
+          end
+        end
+        client.indices.refresh({:index => index})
+
+        query = Elasticsearch::ESQL.ts(index)
+          .where(F.trange("2023-12-31T23:00:00Z", "2024-01-01T03:00:00Z"))
+          .stats(total: F.sum(F.expression(F.rate("requests"))), by: "bucket = #{F.tbucket("1 hour")}")
+          .sort("bucket").keep("total", "bucket")
+        rows = client.esql.query({:query => query}).as(JSON::Any)["values"].as_a
+
+        rows.map { |row| row[1].as_s }.should eq ["2024-01-01T00:00:00.000Z", "2024-01-01T01:00:00.000Z"]
+        # Each host adds 1 request a second; the exact rate depends on extrapolation.
+        rows.each { |row| row[0].as_f.should be > 0 }
+        client.indices.delete({:index => index})
+      end
+    else
+      pending "the ES|QL time series spec needs ES >= 9.4"
+    end
+
+    it "runs the string functions" do
+      name = F.field("name")
+      query = Elasticsearch::ESQL.row(name: "a;b;c", padded: "  x  ")
+        .eval({
+          "joined"   => F.concat(name, F.literal(%( "d"))),
+          "part"     => F.substring("name", 3, 1),
+          "ends"     => F.concat(F.expression(F.left("name", 1)), F.expression(F.right("name", 1))),
+          "size"     => F.length("name"),
+          "trimmed"  => F.trim("padded"),
+          "upper"    => F.to_upper("name"),
+          "reversed" => F.reverse("name"),
+          "twice"    => F.repeat("name", 2),
+          "replaced" => F.replace(F.literal("a1.b"), %q(\d\.), "-"),
+          "parts"    => F.split("name", ";"),
+          "starts"   => F.starts_with("name", "a;"),
+          "position" => F.locate("name", ";", 3),
+        })
+        .keep("joined", "part", "ends", "size", "trimmed", "upper", "reversed", "twice", "replaced",
+          "parts", "starts", "position")
+      row = client.esql.query({:query => query}).as(JSON::Any)["values"][0]
+
+      row.should eq JSON.parse(%(["a;b;c \\"d\\"", "b", "ac", 5, "x", "A;B;C", "c;b;a", "a;b;ca;b;c", "a-b",
+        ["a", "b", "c"], true, 4]))
+    end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 2)
+      it "runs contains" do
+        query = Elasticsearch::ESQL.row(name: "crystal").eval(found: F.contains("name", "yst")).keep("found")
+        client.esql.query({:query => query}).as(JSON::Any)["values"][0][0].as_bool.should be_true
+      end
+    else
+      pending "CONTAINS needs ES >= 9.2"
+    end
   else
     pending "the ES|QL function specs need ES >= 8.19"
   end

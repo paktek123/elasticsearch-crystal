@@ -15,9 +15,9 @@ module Elasticsearch
     #
     # A *field* (or date) argument takes a column name: a String or Symbol there is
     # always a name. To put a value or another function there, pass an `Expression`
-    # made with `.literal` or `.expression`. `coalesce`, `greatest` and `least` mix
-    # columns and values, so they take no bare String: wrap each one in `.field` or
-    # `.literal`.
+    # made with `.literal` or `.expression`. `coalesce`, `concat`, `greatest` and
+    # `least` mix columns and values, so they take no bare String: wrap each one in
+    # `.field` or `.literal`.
     #
     # ```
     # F.coalesce(F.field("nickname"), F.literal("none"))
@@ -99,50 +99,158 @@ module Elasticsearch
       end
 
       # `COUNT(*)`, or `COUNT(field)` counting its values. 8.11+.
-      def self.count(field : Name? = nil) : String
-        "COUNT(#{field ? ESQL.identifier(field) : "*"})"
+      def self.count(field : Operand? = nil) : String
+        "COUNT(#{field ? operand(field) : "*"})"
       end
 
       # `COUNT_DISTINCT(field[, precision])`, an approximate count. 8.11+.
-      def self.count_distinct(field : Name, precision : Int? = nil) : String
-        arguments = [ESQL.identifier(field)]
+      def self.count_distinct(field : Operand, precision : Int? = nil) : String
+        arguments = [operand(field)]
         arguments << ESQL.literal(precision) if precision
         call("COUNT_DISTINCT", arguments)
       end
 
       # `SUM(field)`. 8.11+.
-      def self.sum(field : Name) : String
-        call("SUM", [ESQL.identifier(field)])
+      def self.sum(field : Operand) : String
+        call("SUM", [operand(field)])
       end
 
       # `AVG(field)`. 8.11+.
-      def self.avg(field : Name) : String
-        call("AVG", [ESQL.identifier(field)])
+      def self.avg(field : Operand) : String
+        call("AVG", [operand(field)])
       end
 
       # `MIN(field)`. 8.11+.
-      def self.min(field : Name) : String
-        call("MIN", [ESQL.identifier(field)])
+      def self.min(field : Operand) : String
+        call("MIN", [operand(field)])
       end
 
       # `MAX(field)`. 8.11+.
-      def self.max(field : Name) : String
-        call("MAX", [ESQL.identifier(field)])
+      def self.max(field : Operand) : String
+        call("MAX", [operand(field)])
       end
 
       # `MEDIAN(field)`, an approximation. 8.11+.
-      def self.median(field : Name) : String
-        call("MEDIAN", [ESQL.identifier(field)])
+      def self.median(field : Operand) : String
+        call("MEDIAN", [operand(field)])
       end
 
       # `PERCENTILE(field, percentile)`, an approximation. 8.11+.
-      def self.percentile(field : Name, percentile : Int | Float) : String
-        call("PERCENTILE", [ESQL.identifier(field), ESQL.literal(percentile)])
+      def self.percentile(field : Operand, percentile : Int | Float) : String
+        call("PERCENTILE", [operand(field), ESQL.literal(percentile)])
       end
 
       # `VALUES(field)`, all values as a multivalue. 8.14+ (preview, GA in 9.4).
-      def self.values(field : Name) : String
-        call("VALUES", [ESQL.identifier(field)])
+      def self.values(field : Operand) : String
+        call("VALUES", [operand(field)])
+      end
+
+      # The functions from here to `.percentile_over_time` aggregate each time series,
+      # in the `stats` of an `ESQL.ts` query. A *window* is a time span such as
+      # `"10 minutes"`; before 9.4 it must be a multiple of the `.tbucket` size.
+      #
+      # ```
+      # Elasticsearch::ESQL.ts("metrics")
+      #   .stats(total: F.sum(F.expression(F.rate("requests", "10 minutes"))), by: F.tbucket("1 hour"))
+      # ```
+
+      # `RATE(field[, window])`, the per-second rate of increase of a counter. 9.2+ (preview, GA in 9.4).
+      def self.rate(field : Operand, window : String? = nil) : String
+        windowed("RATE", field, window)
+      end
+
+      # `IRATE(field[, window])`, the rate of a counter from its last two points. 9.2+ (preview, GA in 9.4).
+      def self.irate(field : Operand, window : String? = nil) : String
+        windowed("IRATE", field, window)
+      end
+
+      # `INCREASE(field[, window])`, the increase of a counter. 9.2+ (preview, GA in 9.4).
+      def self.increase(field : Operand, window : String? = nil) : String
+        windowed("INCREASE", field, window)
+      end
+
+      # `DELTA(field[, window])`, the change of a gauge. 9.2+ (preview, GA in 9.4).
+      def self.delta(field : Operand, window : String? = nil) : String
+        windowed("DELTA", field, window)
+      end
+
+      # `IDELTA(field[, window])`, the change of a gauge between its last two points. 9.2+ (preview, GA in 9.4).
+      def self.idelta(field : Operand, window : String? = nil) : String
+        windowed("IDELTA", field, window)
+      end
+
+      # `DERIV(field[, window])`, the derivative of a gauge, by linear regression. 9.3+ (preview, GA in 9.4).
+      def self.deriv(field : Operand, window : String? = nil) : String
+        windowed("DERIV", field, window)
+      end
+
+      # `AVG_OVER_TIME(field[, window])`, the average. 9.2+ (preview, GA in 9.4).
+      def self.avg_over_time(field : Operand, window : String? = nil) : String
+        windowed("AVG_OVER_TIME", field, window)
+      end
+
+      # `MIN_OVER_TIME(field[, window])`, the minimum. 9.2+ (preview, GA in 9.4).
+      def self.min_over_time(field : Operand, window : String? = nil) : String
+        windowed("MIN_OVER_TIME", field, window)
+      end
+
+      # `MAX_OVER_TIME(field[, window])`, the maximum. 9.2+ (preview, GA in 9.4).
+      def self.max_over_time(field : Operand, window : String? = nil) : String
+        windowed("MAX_OVER_TIME", field, window)
+      end
+
+      # `SUM_OVER_TIME(field[, window])`, the sum. 9.2+ (preview, GA in 9.4).
+      def self.sum_over_time(field : Operand, window : String? = nil) : String
+        windowed("SUM_OVER_TIME", field, window)
+      end
+
+      # `COUNT_OVER_TIME(field[, window])`, the number of values. 9.2+ (preview, GA in 9.4).
+      def self.count_over_time(field : Operand, window : String? = nil) : String
+        windowed("COUNT_OVER_TIME", field, window)
+      end
+
+      # `FIRST_OVER_TIME(field[, window])`, the earliest value. 9.2+ (preview, GA in 9.4).
+      def self.first_over_time(field : Operand, window : String? = nil) : String
+        windowed("FIRST_OVER_TIME", field, window)
+      end
+
+      # `LAST_OVER_TIME(field[, window])`, the latest value. 9.2+ (preview, GA in 9.4).
+      def self.last_over_time(field : Operand, window : String? = nil) : String
+        windowed("LAST_OVER_TIME", field, window)
+      end
+
+      # `STDDEV_OVER_TIME(field[, window])`, the population standard deviation. 9.3+ (preview, GA in 9.4).
+      def self.stddev_over_time(field : Operand, window : String? = nil) : String
+        windowed("STDDEV_OVER_TIME", field, window)
+      end
+
+      # `VARIANCE_OVER_TIME(field[, window])`, the population variance. 9.3+ (preview, GA in 9.4).
+      def self.variance_over_time(field : Operand, window : String? = nil) : String
+        windowed("VARIANCE_OVER_TIME", field, window)
+      end
+
+      # `PRESENT_OVER_TIME(field[, window])`, whether there is a value. 9.2+ (preview, GA in 9.4).
+      def self.present_over_time(field : Operand, window : String? = nil) : String
+        windowed("PRESENT_OVER_TIME", field, window)
+      end
+
+      # `ABSENT_OVER_TIME(field[, window])`, whether there is no value. 9.2+ (preview, GA in 9.4).
+      def self.absent_over_time(field : Operand, window : String? = nil) : String
+        windowed("ABSENT_OVER_TIME", field, window)
+      end
+
+      # `COUNT_DISTINCT_OVER_TIME(field[, precision])`, an approximate count. 9.2+
+      # (preview, GA in 9.4).
+      def self.count_distinct_over_time(field : Operand, precision : Int? = nil) : String
+        arguments = [operand(field)]
+        arguments << ESQL.literal(precision) if precision
+        call("COUNT_DISTINCT_OVER_TIME", arguments)
+      end
+
+      # `PERCENTILE_OVER_TIME(field, percentile)`, an approximation. 9.3+ (preview,
+      # GA in 9.4).
+      def self.percentile_over_time(field : Operand, percentile : Int | Float) : String
+        call("PERCENTILE_OVER_TIME", [operand(field), ESQL.literal(percentile)])
       end
 
       # `BUCKET(field, size)`: groups by a time span such as `"1 month"` (for dates),
@@ -156,6 +264,24 @@ module Elasticsearch
       # range. A String *from* or *to* is a value, such as a date. 8.14+.
       def self.bucket(field : Operand, buckets : Int, from : Value | Expression, to : Value | Expression) : String
         call("BUCKET", [operand(field), ESQL.literal(buckets), bound(from), bound(to)])
+      end
+
+      # `TBUCKET(size)`: groups the rows of an `ESQL.ts` query by time spans of
+      # `@timestamp`, such as `"1 hour"`. 9.2+.
+      def self.tbucket(size : String) : String
+        call("TBUCKET", [time_span(size)])
+      end
+
+      # `TBUCKET(buckets)`: at most about *buckets* groups, over the `@timestamp`
+      # range that the query filters on. 9.4+.
+      def self.tbucket(buckets : Int) : String
+        call("TBUCKET", [ESQL.literal(buckets)])
+      end
+
+      # `TBUCKET(buckets, from, to)`: at most about *buckets* groups covering the
+      # range. A String *from* or *to* is a value, such as a date. 9.4+.
+      def self.tbucket(buckets : Int, from : Value | Expression, to : Value | Expression) : String
+        call("TBUCKET", [ESQL.literal(buckets), bound(from), bound(to)])
       end
 
       # `CATEGORIZE(field)`, grouping similar text messages. Needs a platinum or trial
@@ -192,6 +318,18 @@ module Elasticsearch
       # options (`time_zone`, `locale`) need 9.3+.
       def self.date_parse(pattern : String, field : Operand, options : Hash | NamedTuple | Nil = nil) : String
         call("DATE_PARSE", [ESQL.literal(pattern), operand(field)], options)
+      end
+
+      # `TRANGE(offset)`: whether `@timestamp` is within a time span, such as
+      # `"1 hour"`, before now. For `where`. 9.3+.
+      def self.trange(offset : String) : String
+        call("TRANGE", [time_span(offset)])
+      end
+
+      # `TRANGE(start, end)`: whether `@timestamp` is in the range. A String is a
+      # value, such as a date, and an Int is epoch milliseconds. 9.3+.
+      def self.trange(start : Value | Expression, finish : Value | Expression) : String
+        call("TRANGE", [bound(start), bound(finish)])
       end
 
       # `NOW()`. 8.11+.
@@ -265,6 +403,110 @@ module Elasticsearch
       # `WEIGHTED_AVG(field, weight)`. 8.15+.
       def self.weighted_avg(field : Operand, weight : Operand) : String
         call("WEIGHTED_AVG", [operand(field), operand(weight)])
+      end
+
+      # `CONCAT(string, string, ...)`. 8.11+.
+      def self.concat(first : Argument, *rest : Argument) : String
+        variadic("CONCAT", first, *rest)
+      end
+
+      # `SUBSTRING(field, start[, length])`; positions start at 1, and a negative
+      # *start* counts from the end. 8.11+.
+      def self.substring(field : Operand, start : Int::Primitive | Expression, length : Int::Primitive | Expression | Nil = nil) : String
+        arguments = [operand(field), bound(start)]
+        arguments << bound(length) if length
+        call("SUBSTRING", arguments)
+      end
+
+      # `LEFT(field, length)`, the first *length* characters. 8.11+.
+      def self.left(field : Operand, length : Int::Primitive | Expression) : String
+        call("LEFT", [operand(field), bound(length)])
+      end
+
+      # `RIGHT(field, length)`, the last *length* characters. 8.11+.
+      def self.right(field : Operand, length : Int::Primitive | Expression) : String
+        call("RIGHT", [operand(field), bound(length)])
+      end
+
+      # `LENGTH(field)`, the number of characters. 8.11+.
+      def self.length(field : Operand) : String
+        call("LENGTH", [operand(field)])
+      end
+
+      # `TRIM(field)`, removing leading and trailing whitespace. 8.11+.
+      def self.trim(field : Operand) : String
+        call("TRIM", [operand(field)])
+      end
+
+      # `LTRIM(field)`, removing leading whitespace. 8.11+.
+      def self.ltrim(field : Operand) : String
+        call("LTRIM", [operand(field)])
+      end
+
+      # `RTRIM(field)`, removing trailing whitespace. 8.11+.
+      def self.rtrim(field : Operand) : String
+        call("RTRIM", [operand(field)])
+      end
+
+      # `TO_LOWER(field)`. 8.13+.
+      def self.to_lower(field : Operand) : String
+        call("TO_LOWER", [operand(field)])
+      end
+
+      # `TO_UPPER(field)`. 8.13+.
+      def self.to_upper(field : Operand) : String
+        call("TO_UPPER", [operand(field)])
+      end
+
+      # `REVERSE(field)`. 8.16+.
+      def self.reverse(field : Operand) : String
+        call("REVERSE", [operand(field)])
+      end
+
+      # `REPEAT(field, number)`. 8.15+.
+      def self.repeat(field : Operand, number : Int::Primitive | Expression) : String
+        call("REPEAT", [operand(field), bound(number)])
+      end
+
+      # `REPLACE(field, regex, replacement)`, replacing each match of the regular
+      # expression *regex*. 8.11+.
+      def self.replace(field : Operand, regex : String | Expression, replacement : String | Expression) : String
+        call("REPLACE", [operand(field), bound(regex), bound(replacement)])
+      end
+
+      # `SPLIT(field, delimiter)`, into a multivalue. *delimiter* must be a single
+      # byte. 8.11+.
+      def self.split(field : Operand, delimiter : String | Expression) : String
+        call("SPLIT", [operand(field), bound(delimiter)])
+      end
+
+      # `STARTS_WITH(field, prefix)`. 8.11+.
+      def self.starts_with(field : Operand, prefix : String | Expression) : String
+        call("STARTS_WITH", [operand(field), bound(prefix)])
+      end
+
+      # `ENDS_WITH(field, suffix)`. 8.11+.
+      def self.ends_with(field : Operand, suffix : String | Expression) : String
+        call("ENDS_WITH", [operand(field), bound(suffix)])
+      end
+
+      # `CONTAINS(field, substring)`. 9.2+.
+      def self.contains(field : Operand, substring : String | Expression) : String
+        call("CONTAINS", [operand(field), bound(substring)])
+      end
+
+      # `LOCATE(field, substring[, start])`, the position of *substring*, counting
+      # from 1, or 0 if it is not there. 8.14+.
+      def self.locate(field : Operand, substring : String | Expression, start : Int::Primitive | Expression | Nil = nil) : String
+        arguments = [operand(field), bound(substring)]
+        arguments << bound(start) if start
+        call("LOCATE", arguments)
+      end
+
+      private def self.windowed(function : String, field : Operand, window : String?) : String
+        arguments = [operand(field)]
+        arguments << time_span(window) if window
+        call(function, arguments)
       end
 
       private def self.operand(argument : Operand) : String

@@ -3,6 +3,32 @@ require "../support/fake_transport"
 private alias F = Elasticsearch::ESQL::Functions
 
 describe Elasticsearch::ESQL::Functions do
+  it "renders string functions" do
+    {
+      F.concat(F.field("title"), F.literal(" "), F.field("last name")) => %(CONCAT(title, " ", `last name`)),
+      F.concat(F.field("a"), F.field("b"))                             => "CONCAT(a, b)",
+      F.substring("name", 1)                                           => "SUBSTRING(name, 1)",
+      F.substring("name", -3, 2)                                       => "SUBSTRING(name, -3, 2)",
+      F.left("name", 3)                                                => "LEFT(name, 3)",
+      F.right("name", F.expression(F.length("code")))                  => "RIGHT(name, LENGTH(code))",
+      F.length(:name)                                                  => "LENGTH(name)",
+      F.trim("name")                                                   => "TRIM(name)",
+      F.ltrim("name")                                                  => "LTRIM(name)",
+      F.rtrim("name")                                                  => "RTRIM(name)",
+      F.to_lower("name")                                               => "TO_LOWER(name)",
+      F.to_upper(F.literal("a"))                                       => %(TO_UPPER("a")),
+      F.reverse("first name")                                          => "REVERSE(`first name`)",
+      F.repeat("name", 2)                                              => "REPEAT(name, 2)",
+      F.replace("name", %q(\s+"), "_")                                 => %q(REPLACE(name, "\\s+\"", "_")),
+      F.split("tags", ";")                                             => %(SPLIT(tags, ";")),
+      F.starts_with("first name", %(say "hi"))                         => %q(STARTS_WITH(`first name`, "say \"hi\"")),
+      F.ends_with("name", F.field("suffix"))                           => "ENDS_WITH(name, suffix)",
+      F.contains("name", "a")                                          => %(CONTAINS(name, "a")),
+      F.locate("name", "a")                                            => %(LOCATE(name, "a")),
+      F.locate("name", "a", 3)                                         => %(LOCATE(name, "a", 3)),
+    }.each { |actual, expected| actual.should eq expected }
+  end
+
   it "renders search functions" do
     F.match("title", "crystal").should eq %(MATCH(title, "crystal"))
     F.match(:year, 2024).should eq "MATCH(year, 2024)"
@@ -85,6 +111,58 @@ describe Elasticsearch::ESQL::Functions do
     F.top("n", 3, :DESC).should eq %(TOP(n, 3, "desc"))
     F.weighted_avg("n", "w").should eq "WEIGHTED_AVG(n, w)"
     expect_raises(ArgumentError) { F.top("n", 3, "up") }
+  end
+
+  it "renders aggregations of expressions" do
+    rate = F.expression(F.rate("requests"))
+    {F.count(rate), F.count_distinct(rate, 10), F.sum(rate), F.avg(rate)}.should eq(
+      {"COUNT(RATE(requests))", "COUNT_DISTINCT(RATE(requests), 10)", "SUM(RATE(requests))", "AVG(RATE(requests))"})
+    {F.min(rate), F.max(rate), F.median(rate), F.values(rate), F.percentile(rate, 95)}.should eq(
+      {"MIN(RATE(requests))", "MAX(RATE(requests))", "MEDIAN(RATE(requests))", "VALUES(RATE(requests))",
+       "PERCENTILE(RATE(requests), 95)"})
+  end
+
+  it "renders time series aggregations" do
+    {F.rate("n"), F.irate("n"), F.increase("n"), F.delta("n"), F.idelta("n"), F.deriv("n")}
+      .should eq({"RATE(n)", "IRATE(n)", "INCREASE(n)", "DELTA(n)", "IDELTA(n)", "DERIV(n)"})
+    {F.avg_over_time("n"), F.min_over_time("n"), F.max_over_time("n"), F.sum_over_time("n")}
+      .should eq({"AVG_OVER_TIME(n)", "MIN_OVER_TIME(n)", "MAX_OVER_TIME(n)", "SUM_OVER_TIME(n)"})
+    {F.count_over_time("n"), F.first_over_time("n"), F.last_over_time("n"), F.stddev_over_time("n")}
+      .should eq({"COUNT_OVER_TIME(n)", "FIRST_OVER_TIME(n)", "LAST_OVER_TIME(n)", "STDDEV_OVER_TIME(n)"})
+    {F.variance_over_time("n"), F.present_over_time("n"), F.absent_over_time("n")}
+      .should eq({"VARIANCE_OVER_TIME(n)", "PRESENT_OVER_TIME(n)", "ABSENT_OVER_TIME(n)"})
+    F.count_distinct_over_time("n").should eq "COUNT_DISTINCT_OVER_TIME(n)"
+    F.count_distinct_over_time("n", 3000).should eq "COUNT_DISTINCT_OVER_TIME(n, 3000)"
+    F.percentile_over_time(:n, 99.9).should eq "PERCENTILE_OVER_TIME(n, 99.9)"
+    F.sum(F.expression(F.rate("requests"))).should eq "SUM(RATE(requests))"
+  end
+
+  it "renders windows" do
+    {F.rate("n", "10 minutes"), F.irate("n", "1 m"), F.increase("n", "1 hour"), F.delta("n", "1 hour")}
+      .should eq({"RATE(n, 10 minutes)", "IRATE(n, 1 m)", "INCREASE(n, 1 hour)", "DELTA(n, 1 hour)"})
+    {F.idelta("n", "1 hour"), F.deriv("n", "1 hour"), F.avg_over_time("n", "1 hour"), F.min_over_time("n", "1 hour")}
+      .should eq({"IDELTA(n, 1 hour)", "DERIV(n, 1 hour)", "AVG_OVER_TIME(n, 1 hour)", "MIN_OVER_TIME(n, 1 hour)"})
+    {F.max_over_time("n", "1 day"), F.sum_over_time("n", "1 day"), F.count_over_time("n", "1 day")}
+      .should eq({"MAX_OVER_TIME(n, 1 day)", "SUM_OVER_TIME(n, 1 day)", "COUNT_OVER_TIME(n, 1 day)"})
+    {F.first_over_time("n", "1 day"), F.last_over_time("n", "1 day"), F.stddev_over_time("n", "1 day")}
+      .should eq({"FIRST_OVER_TIME(n, 1 day)", "LAST_OVER_TIME(n, 1 day)", "STDDEV_OVER_TIME(n, 1 day)"})
+    {F.variance_over_time("n", "1 day"), F.present_over_time("n", "1 day"), F.absent_over_time("n", "1 day")}
+      .should eq({"VARIANCE_OVER_TIME(n, 1 day)", "PRESENT_OVER_TIME(n, 1 day)", "ABSENT_OVER_TIME(n, 1 day)"})
+    expect_raises(ArgumentError) { F.rate("n", "10m) | DROP n") }
+    expect_raises(ArgumentError) { F.avg_over_time("n", "soon") }
+  end
+
+  it "renders tbucket and trange" do
+    F.tbucket("1 hour").should eq "TBUCKET(1 hour)"
+    F.tbucket(20).should eq "TBUCKET(20)"
+    F.tbucket(3, "2024-01-01T00:00:00Z", F.expression(F.now))
+      .should eq %(TBUCKET(3, "2024-01-01T00:00:00Z", NOW()))
+    F.trange("1 hour").should eq "TRANGE(1 hour)"
+    F.trange("2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z")
+      .should eq %(TRANGE("2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z"))
+    F.trange(1715300236000, F.expression(F.now)).should eq "TRANGE(1715300236000, NOW())"
+    expect_raises(ArgumentError) { F.tbucket("hourly") }
+    expect_raises(ArgumentError) { F.trange("1 hour) | DROP n") }
   end
 
   it "validates time spans" do

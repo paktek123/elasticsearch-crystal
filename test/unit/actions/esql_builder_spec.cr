@@ -20,6 +20,42 @@ describe Elasticsearch::ESQL do
     query.to_s.should eq "FROM employees\n| WHERE still_hired == true\n| SORT emp_no\n| KEEP first_name, last_name\n| LIMIT 3"
   end
 
+  it "renders promql" do
+    esql = Elasticsearch::ESQL
+    esql.promql("sum(rate(x))").to_s.should eq "PROMQL (sum(rate(x)))"
+    esql.promql("up", name: :rate, index: ["metrics-*", "remote:m", "a b"], step: "1m30s",
+      start: Time.utc(2026, 4, 1), end: "2026-04-01T01:00:00Z", scrape_interval: 15).to_s
+      .should eq %(PROMQL index=metrics-*,remote:m,"a b" step=1m30s start="2026-04-01T00:00:00Z" end="2026-04-01T01:00:00Z" scrape_interval=15 rate=(up))
+    esql.promql("up", index: "m", buckets: 50, start: 1775001600, end: 1775005200.5).to_s
+      .should eq "PROMQL index=m buckets=50 start=1775001600 end=1775005200.5 (up)"
+    esql.promql("up", step: 30, scrape_interval: "500ms").to_s.should eq "PROMQL step=30 scrape_interval=500ms (up)"
+    esql.promql("up", time: Time.utc(2026, 4, 1, 1, 2, 3, nanosecond: 4_000_000)).to_s
+      .should eq %(PROMQL time="2026-04-01T01:02:03.004Z" (up))
+    esql.promql("up", name: "http rate").to_s.should eq "PROMQL `http rate`=(up)"
+    esql.promql("up", name: "a.b").to_s.should eq "PROMQL `a.b`=(up)"
+    esql.promql("up", step: "5m").ts_collapse.limit(1).to_s.should eq "PROMQL step=5m (up)\n| TS_COLLAPSE\n| LIMIT 1"
+  end
+
+  it "rejects bad promql arguments" do
+    esql = Elasticsearch::ESQL
+    expect_raises(ArgumentError, "expression") { esql.promql(" ") }
+    expect_raises(ArgumentError, "not both") { esql.promql("up", step: "1m", buckets: 5) }
+    expect_raises(ArgumentError, "cannot be combined") { esql.promql("up", time: 1, start: 1) }
+    expect_raises(ArgumentError, "cannot be combined") { esql.promql("up", time: 1, end: 1) }
+    expect_raises(ArgumentError, "cannot be combined") { esql.promql("up", time: 1, step: "1m") }
+    expect_raises(ArgumentError, "cannot be combined") { esql.promql("up", time: 1, buckets: 5) }
+    expect_raises(ArgumentError, "both start: and end:") { esql.promql("up", start: 1) }
+    expect_raises(ArgumentError, "both start: and end:") { esql.promql("up", end: 1) }
+    expect_raises(ArgumentError, "buckets") { esql.promql("up", buckets: 0) }
+    expect_raises(ArgumentError, "at least one index") { esql.promql("up", index: [] of String) }
+    expect_raises(ArgumentError, "index name") { esql.promql("up", index: "a,b") }
+    ["", "0", "0m", "1.5m", "1s1m", "5 m", "5m\n", "m", "1m) | LIMIT 1", -1, 0, 1.5].each do |bad|
+      expect_raises(ArgumentError, "promql step") { esql.promql("up", step: bad) }
+      expect_raises(ArgumentError, "promql scrape_interval") { esql.promql("up", scrape_interval: bad) }
+    end
+    expect_raises(ArgumentError, "promql time") { esql.promql("up", time: Float64::NAN) }
+  end
+
   it "renders processing commands" do
     base = Q.from("i")
     {
@@ -121,6 +157,46 @@ describe Elasticsearch::ESQL do
     expect_raises(ArgumentError) { Q.branch.set(time_zone: "UTC") }
   end
 
+  it "renders highlight" do
+    base = Q.from("i")
+    functions = Elasticsearch::ESQL::Functions
+    match = functions.match("title", %(say "hi"))
+    {
+      base.highlight => "HIGHLIGHT",
+      base.highlight("fox") => %(HIGHLIGHT "fox"),
+      base.highlight(%(a "quick" \\ fox), on: "title") => %(HIGHLIGHT "a \\"quick\\" \\\\ fox" ON title),
+      base.highlight(match) => %(HIGHLIGHT "MATCH(title, \\"say \\\\\\"hi\\\\\\"\\")"),
+      base.highlight(functions.expression(match), on: :title) => %(HIGHLIGHT MATCH(title, "say \\"hi\\"") ON title),
+      base.highlight(on: ["title", "book body"]) => "HIGHLIGHT ON title, `book body`",
+      base.highlight("fox", on: "*") => %(HIGHLIGHT "fox" ON *),
+      base.highlight("fox", on: [:*]) => %(HIGHLIGHT "fox" ON *),
+      base.highlight(prefix: "hl_") => %(HIGHLIGHT prefix = "hl_"),
+      base.highlight("fox", on: "title", prefix: "") => %(HIGHLIGHT prefix = "" "fox" ON title),
+      base.highlight("fox", with: {number_of_fragments: 0}) => %(HIGHLIGHT "fox" WITH {"number_of_fragments": 0}),
+      base.highlight(on: "title", with: {"pre_tags" => [%(<b a="1">)]}) => %(HIGHLIGHT ON title WITH {"pre_tags": ["<b a=\\"1\\">"]}),
+    }.each do |query, command|
+      query.to_s.should eq "FROM i\n| #{command}"
+    end
+    expect_raises(ArgumentError, "highlight on: needs at least one column") { base.highlight("a", on: [] of String) }
+    expect_raises(ArgumentError) { base.highlight("a", on: "") }
+  end
+
+  it "renders dense_vector" do
+    base = Q.from("i")
+    {
+      base.dense_vector("title")                                => "DENSE_VECTOR title",
+      base.dense_vector("title", :"book body")                  => "DENSE_VECTOR title, `book body`",
+      base.dense_vector(["title", "body"])                      => "DENSE_VECTOR title, body",
+      base.dense_vector("title", as: "title vector")            => "DENSE_VECTOR `title vector` = title",
+      base.dense_vector(["title"], as: :v)                      => "DENSE_VECTOR v = title",
+      base.dense_vector("title", "body", suffix: %(_"v"))       => %(DENSE_VECTOR suffix = "_\\"v\\"" ON title, body),
+      base.dense_vector("img", inference_id: "e", type: :image) => %(DENSE_VECTOR img WITH {"inference_id": "e", "type": "image"}),
+      base.dense_vector("title", as: "v", timeout: "30s")       => %(DENSE_VECTOR v = title WITH {"timeout": "30s"}),
+    }.each do |query, command|
+      query.to_s.should eq "FROM i\n| #{command}"
+    end
+  end
+
   it "renders limit by, dedup and ip_location" do
     base = Q.from("i")
     {
@@ -136,6 +212,15 @@ describe Elasticsearch::ESQL do
     }.each do |query, command|
       query.to_s.should eq "FROM i\n| #{command}"
     end
+  end
+
+  it "rejects bad dense_vector arguments" do
+    base = Q.from("i")
+    expect_raises(ArgumentError, "one input column") { base.dense_vector("a", "b", as: "v") }
+    expect_raises(ArgumentError, "not both") { base.dense_vector("a", as: "v", suffix: "_v") }
+    expect_raises(ArgumentError, "at least one column") { base.dense_vector }
+    expect_raises(ArgumentError, "at least one column") { base.dense_vector([] of String, suffix: "_v") }
+    expect_raises(ArgumentError) { base.dense_vector("") }
   end
 
   it "rejects bad limit by and ip_location arguments" do
