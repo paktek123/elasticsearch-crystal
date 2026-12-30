@@ -417,10 +417,80 @@ module Elasticsearch
         compound("percolate", {field: field.to_s}, options)
       end
 
+      def span_term(field, value, **options) : Query
+        field_query("span_term", field, "value", value, options)
+      end
+
+      # `Q.span_near([Q.span_term("title", "quick"), Q.span_term("title", "fox")], slop: 1, in_order: true)`
+      def span_near(clauses : Array, *, slop = nil, in_order = nil, **options) : Query
+        compound("span_near", {clauses: clauses(clauses), slop: slop, in_order: in_order}, options)
+      end
+
+      def span_or(clauses : Array, **options) : Query
+        compound("span_or", {clauses: clauses(clauses)}, options)
+      end
+
+      def span_not(*, include included : Query, exclude : Query, **options) : Query
+        compound("span_not", {include: included, exclude: exclude}, options)
+      end
+
+      # `end:` is the highest position at which `match` may end.
+      def span_first(match : Query, *, end last, **options) : Query
+        compound("span_first", {match: match, end: last}, options)
+      end
+
+      def span_containing(*, big : Query, little : Query, **options) : Query
+        compound("span_containing", {big: big, little: little}, options)
+      end
+
+      def span_within(*, big : Query, little : Query, **options) : Query
+        compound("span_within", {big: big, little: little}, options)
+      end
+
+      # `match` is a `prefix`, `wildcard`, `fuzzy`, `regexp` or `range` query.
+      def span_multi(match : Query, **options) : Query
+        compound("span_multi", {match: match}, options)
+      end
+
+      # Lets a span query on another field take part in one on `field`.
+      def span_field_masking(field, query : Query, **options) : Query
+        compound("span_field_masking", {field: field.to_s, query: query}, options)
+      end
+
+      # `Q.intervals("title", {match: {query: "quick fox", max_gaps: 2}})`
+      def intervals(field, rule : Hash | NamedTuple, **options) : Query
+        body = DSL.object(options).merge(DSL.json(rule).as_h)
+        Query.new("intervals", {field.to_s => JSON::Any.new(body)})
+      end
+
+      # Takes either a GeoJSON or WKT `shape:`, or an `indexed_shape:` such as
+      # `{index: "shapes", id: "1", path: "location"}`.
+      def geo_shape(field, *, shape = nil, indexed_shape = nil, relation = nil, **options) : Query
+        if shape.nil? == indexed_shape.nil?
+          raise ArgumentError.new("A 'geo_shape' query needs exactly one of shape: and indexed_shape:")
+        end
+        body = DSL.object({shape: shape, indexed_shape: indexed_shape, relation: relation})
+        Query.new("geo_shape", DSL.object(options).merge({field.to_s => JSON::Any.new(body)}))
+      end
+
+      # Matches a cell of a geo grid aggregation: `Q.geo_grid("location", geohash: "u0")`.
+      def geo_grid(field, *, geohash = nil, geotile = nil, geohex = nil, **options) : Query
+        cell = DSL.object({geohash: geohash, geotile: geotile, geohex: geohex})
+        unless cell.size == 1
+          raise ArgumentError.new("A 'geo_grid' query needs exactly one of geohash:, geotile: and geohex:")
+        end
+        Query.new("geo_grid", DSL.object(options).merge({field.to_s => JSON::Any.new(cell)}))
+      end
+
+      # Child documents of type `type` whose parent has the id `id`.
+      def parent_id(type, id, **options) : Query
+        compound("parent_id", {type: type.to_s, id: id.to_s}, options)
+      end
+
       # Any other query type, with `params` (a Hash, NamedTuple or JSON object) as its body.
       # `type` and `params` are sent as given, so don't take them from untrusted input.
       #
-      # `Q.raw("parent_id", {type: "answer", id: "1"})`
+      # `Q.raw("script", {script: {source: "doc['likes'].value > 1"}})`
       def raw(type, params, **options) : Query
         body = DSL.json(params).as_h? || raise ArgumentError.new("The params of a '#{type}' query must be an object")
         Query.new(type.to_s, DSL.object(options).merge(body))

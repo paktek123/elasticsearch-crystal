@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Query DSL helpers on `DSL::Q`: `span_term`, `span_near`, `span_or`, `span_not`, `span_first`, `span_containing`, `span_within`, `span_multi`, `span_field_masking`, `intervals`, `geo_shape`, `geo_grid` and `parent_id` (Elasticsearch 8.19 and 9.x). ([#515](https://github.com/paktek123/elasticsearch-crystal/issues/515))
 - Bulk helper: `on_success` is called with each successful action and its response item (to collect generated ids), and `on_flush` after each chunk with the running success and failure counts (client-side; Elasticsearch 8.19 and 9.x). ([#500](https://github.com/paktek123/elasticsearch-crystal/issues/500))
 - ES|QL builder: `limit` accepts `by:` (Elasticsearch 9.4+, GA 9.6), and new `dedup` (9.6+, preview) and `ip_location` (9.5+, preview) commands. ([#501](https://github.com/paktek123/elasticsearch-crystal/issues/501))
 - `ESQL::Functions` adds grouping, date, conditional and conversion functions, `std_dev`, `top` and `weighted_avg` (Elasticsearch 8.19 and 9.x). ([#487](https://github.com/paktek123/elasticsearch-crystal/issues/487))
