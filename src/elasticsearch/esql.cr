@@ -10,9 +10,10 @@ module Elasticsearch
   # ```
   #
   # Column, index and policy names are escaped or validated, and the values given to
-  # `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and `user_agent` options are quoted. **Expression strings**
+  # `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and `user_agent` and `ip_location` options are quoted. **Expression strings**
   # (`where`, `eval`, `stats`, `inline_stats`, `by:`, the prompt of `completion`, a String
-  # `query_vector:` of `mmr` and the input of `uri_parts`, `registered_domain` and `user_agent`) are inserted as they are: never interpolate user
+  # `query_vector:` of `mmr` and the input of `uri_parts`, `registered_domain`, `user_agent`
+  # and `ip_location`) are inserted as they are: never interpolate user
   # input into them, use `?` placeholders and the request's `params`, or `ESQL::Functions`, instead.
   #
   # Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an
@@ -118,6 +119,86 @@ module Elasticsearch
     # (9.2+ preview, 9.4+ GA).
     def self.ts(*indices : Name, metadata : Enumerable? = nil) : Query
       source_command("TS", indices, metadata)
+    end
+
+    # `PROMQL [option=value ...] [name=](expression)` runs a PromQL query on time
+    # series indices (9.4+ preview, 9.5+ GA; `time:` needs 9.5+). **The PromQL
+    # *expression* is inserted as it is**: never interpolate user input into it.
+    #
+    # *name* names the value column, which is otherwise named after the expression.
+    # *index* is one index or several (the server default is `metrics-*`). *start*,
+    # *end* and *time* take a `Time`, a String or a Unix timestamp in seconds. *step*
+    # and *scrape_interval* take a PromQL duration such as `5m`, or whole seconds.
+    # *start* and *end* go together, *step* excludes *buckets*, and *time* (an instant
+    # query) excludes all four.
+    #
+    # ```
+    # Elasticsearch::ESQL.promql("sum by (host) (rate(requests))", name: "rps", index: "metrics-*", step: "5m")
+    # ```
+    def self.promql(expression : String, *, name : Name? = nil, index : Name | Enumerable | Nil = nil,
+                    step : String | Number | Nil = nil, buckets : Int? = nil,
+                    start : Time | String | Number | Nil = nil, end end_time : Time | String | Number | Nil = nil,
+                    time : Time | String | Number | Nil = nil,
+                    scrape_interval : String | Number | Nil = nil) : Query
+      raise ArgumentError.new("promql needs an expression") if expression.blank?
+      if time && (start || end_time || step || buckets)
+        raise ArgumentError.new("promql time: cannot be combined with start:, end:, step: or buckets:")
+      end
+      raise ArgumentError.new("promql takes both start: and end:, or neither") if start.nil? != end_time.nil?
+      raise ArgumentError.new("promql takes step: or buckets:, not both") if step && buckets
+      raise ArgumentError.new("promql buckets: must be positive") if buckets && buckets <= 0
+
+      command = "PROMQL"
+      if index
+        indices = index.is_a?(Name) ? [index] : index.to_a
+        raise ArgumentError.new("promql index: needs at least one index") if indices.empty?
+        command += " index=#{indices.map { |i| source(i) }.join(",")}"
+      end
+      command += " step=#{promql_duration("step", step)}" if step
+      command += " buckets=#{buckets}" if buckets
+      command += " start=#{promql_time("start", start)}" if start
+      command += " end=#{promql_time("end", end_time)}" if end_time
+      command += " time=#{promql_time("time", time)}" if time
+      command += " scrape_interval=#{promql_duration("scrape_interval", scrape_interval)}" if scrape_interval
+      command += " "
+      command += "#{promql_name(name)}=" if name
+      Query.new(["#{command}(#{expression})"])
+    end
+
+    # A positive PromQL duration (units from longest to shortest) or number of seconds.
+    private def self.promql_duration(option : String, value : String | Number) : String
+      text = value.to_s
+      valid = case value
+              when Int then value > 0
+              when String
+                text.matches?(/[1-9]/) && text.matches?(/\A(?:[0-9]+|(?:[0-9]+y)?(?:[0-9]+w)?(?:[0-9]+d)?(?:[0-9]+h)?(?:[0-9]+m)?(?:[0-9]+s)?(?:[0-9]+ms)?)\z/)
+              else
+                false
+              end
+      unless valid
+        raise ArgumentError.new("Invalid promql #{option}: #{value.inspect}, expected a duration such as 5m or a number of seconds")
+      end
+      text
+    end
+
+    private def self.promql_time(option : String, value : Time | String | Number) : String
+      case value
+      in Time
+        literal(value.to_rfc3339(fraction_digits: value.nanosecond == 0 ? 0 : 3))
+      in String
+        literal(value)
+      in Number
+        unless value.is_a?(Int) || value.is_a?(Float) && value.finite?
+          raise ArgumentError.new("Invalid promql #{option}: #{value.inspect}")
+        end
+        value.to_s
+      end
+    end
+
+    # A dotted name is valid bare in other commands, but not as a `PROMQL` result name.
+    private def self.promql_name(name : Name) : String
+      rendered = identifier(name)
+      rendered.includes?('.') && !rendered.starts_with?('`') ? "`#{rendered}`" : rendered
     end
 
     private def self.source_command(keyword : String, indices, metadata : Enumerable?) : Query
@@ -302,6 +383,66 @@ module Elasticsearch
         add(command + with_clause(lambda ? {"lambda" => lambda} : nil))
       end
 
+      # `HIGHLIGHT [prefix = "p"] [query] [ON field, ... | ON *] [WITH {...}]` adds
+      # highlighted fragments of text fields as `highlight_<field>` columns, or
+      # `<prefix><field>` (9.6+).
+      #
+      # A String *query* is quoted, as query string syntax. To use a full-text function,
+      # pass an `ESQL::Functions::Expression`, which is inserted as it is. Without a
+      # *query*, the server reuses the full-text conditions of an earlier `where`.
+      # *on* is one field, a list, or `"*"` for every text and keyword field.
+      #
+      # ```
+      # F = Elasticsearch::ESQL::Functions
+      #
+      # Elasticsearch::ESQL.from("books").highlight(user_input, on: "title")
+      # Elasticsearch::ESQL.from("books")
+      #   .highlight(F.expression(F.match("title", user_input)), on: "title")
+      # ```
+      def highlight(query : String | Functions::Expression | Nil = nil, *, on : Name | Enumerable | Nil = nil,
+                    prefix : String? = nil, with options : Hash | NamedTuple | Nil = nil) : Query
+        command = "HIGHLIGHT"
+        command += " prefix = #{ESQL.literal(prefix)}" if prefix
+        case query
+        when String                then command += " #{ESQL.literal(query)}"
+        when Functions::Expression then command += " #{query.text}"
+        end
+        if on
+          fields = on.is_a?(Name) ? [on] : on.to_a
+          wildcard = fields.map(&.to_s) == ["*"]
+          command += " ON #{wildcard ? "*" : column_list("highlight on:", fields)}"
+        end
+        add(command + with_clause(options))
+      end
+
+      # `DENSE_VECTOR input, ...`, `DENSE_VECTOR output = input` (with `as:`) or
+      # `DENSE_VECTOR suffix = "s" ON input, ...` embeds text or image columns with an
+      # inference endpoint (9.6+ preview). The vectors go into `<input>_dense_vector`
+      # unless `as:` (one input only) or `suffix:` is given. *type* is `text` (the
+      # server default) or `image`.
+      def dense_vector(*inputs : Name, as output : Name? = nil, suffix : String? = nil,
+                       inference_id : String? = nil, type : String | Symbol | Nil = nil,
+                       timeout : String? = nil) : Query
+        dense_vector(inputs.to_a, as: output, suffix: suffix, inference_id: inference_id,
+          type: type, timeout: timeout)
+      end
+
+      # :ditto:
+      def dense_vector(inputs : Enumerable = [] of String, *, as output : Name? = nil,
+                       suffix : String? = nil, inference_id : String? = nil,
+                       type : String | Symbol | Nil = nil, timeout : String? = nil) : Query
+        names = inputs.to_a
+        columns = column_list("dense_vector", names)
+        raise ArgumentError.new("dense_vector takes as: or suffix:, not both") if output && suffix
+        raise ArgumentError.new("dense_vector as: takes one input column") if output && names.size > 1
+        command = "DENSE_VECTOR "
+        command += "#{ESQL.identifier(output)} = " if output
+        command += "suffix = #{ESQL.literal(suffix)} ON " if suffix
+        options = inference_options(inference_id, timeout)
+        options["type"] = type.to_s if type
+        add(command + columns + with_clause(options))
+      end
+
       # `WHERE expression`; several expressions are parenthesized and joined with `AND`.
       def where(*expressions : String) : Query
         clause = expressions.size == 1 ? expressions.first : expressions.map { |e| "(#{e})" }.join(" AND ")
@@ -395,6 +536,13 @@ module Elasticsearch
         add("SAMPLE #{ESQL.literal(probability)}")
       end
 
+      # `TS_COLLAPSE`: turns the output of `ESQL.promql` into one row per series, with
+      # multi-valued value and `step` columns (9.5+ preview). The server only accepts it
+      # directly after `PROMQL`.
+      def ts_collapse : Query
+        add("TS_COLLAPSE")
+      end
+
       # `METRICS_INFO`: one row per metric of a `ts` query (9.4+).
       def metrics_info : Query
         add("METRICS_INFO")
@@ -428,6 +576,20 @@ module Elasticsearch
         options << %("extract_device_type": #{extract_device_type}) unless extract_device_type.nil?
         options << %("properties": #{ESQL.literal(properties)}) if properties
         command = "USER_AGENT #{ESQL.identifier(prefix)} = #{expression}"
+        command += " WITH { #{options.join(", ")} }" unless options.empty?
+        add(command)
+      end
+
+      # `IP_LOCATION prefix = expression [WITH {option: value, ...}]` adds the location of
+      # an IP address as `prefix.*` columns (9.5+ preview). *expression* is inserted as
+      # it is; put parentheses around it if it uses an operator.
+      def ip_location(prefix : Name, expression : String, *, database_file : String? = nil,
+                      properties : Array(String)? = nil, first_only : Bool? = nil) : Query
+        options = [] of String
+        options << %("database_file": #{ESQL.literal(database_file)}) if database_file
+        options << %("properties": #{ESQL.literal(properties)}) if properties
+        options << %("first_only": #{first_only}) unless first_only.nil?
+        command = "IP_LOCATION #{ESQL.identifier(prefix)} = #{expression}"
         command += " WITH { #{options.join(", ")} }" unless options.empty?
         add(command)
       end
@@ -487,10 +649,19 @@ module Elasticsearch
         list("RENAME", pairs)
       end
 
-      # `LIMIT rows`
-      def limit(rows : Int) : Query
+      # `LIMIT rows [BY grouping, ...]`; with `by:`, keeps up to *rows* rows per group
+      # (9.4+ preview, 9.6+ GA). `by:` expressions are inserted as they are.
+      def limit(rows : Int, *, by : String | Enumerable(String) | Nil = nil) : Query
         raise ArgumentError.new("limit cannot be negative") if rows < 0
-        add("LIMIT #{rows}")
+        command = "LIMIT #{rows}"
+        groups = groupings("limit", by)
+        command += " BY #{groups}" if groups
+        add(command)
+      end
+
+      # `DEDUP`: removes rows that are duplicates across all columns (9.6+ preview).
+      def dedup : Query
+        add("DEDUP")
       end
 
       # `ENRICH policy [ON field] [WITH field, ... | WITH new = field, ...]`

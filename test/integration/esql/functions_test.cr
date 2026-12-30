@@ -93,6 +93,40 @@ describe "ES|QL functions" do
     else
       pending "the ES|QL time series spec needs ES >= 9.4"
     end
+
+    it "runs the string functions" do
+      name = F.field("name")
+      query = Elasticsearch::ESQL.row(name: "a;b;c", padded: "  x  ")
+        .eval({
+          "joined"   => F.concat(name, F.literal(%( "d"))),
+          "part"     => F.substring("name", 3, 1),
+          "ends"     => F.concat(F.expression(F.left("name", 1)), F.expression(F.right("name", 1))),
+          "size"     => F.length("name"),
+          "trimmed"  => F.trim("padded"),
+          "upper"    => F.to_upper("name"),
+          "reversed" => F.reverse("name"),
+          "twice"    => F.repeat("name", 2),
+          "replaced" => F.replace(F.literal("a1.b"), %q(\d\.), "-"),
+          "parts"    => F.split("name", ";"),
+          "starts"   => F.starts_with("name", "a;"),
+          "position" => F.locate("name", ";", 3),
+        })
+        .keep("joined", "part", "ends", "size", "trimmed", "upper", "reversed", "twice", "replaced",
+          "parts", "starts", "position")
+      row = client.esql.query({:query => query}).as(JSON::Any)["values"][0]
+
+      row.should eq JSON.parse(%(["a;b;c \\"d\\"", "b", "ac", 5, "x", "A;B;C", "c;b;a", "a;b;ca;b;c", "a-b",
+        ["a", "b", "c"], true, 4]))
+    end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 2)
+      it "runs contains" do
+        query = Elasticsearch::ESQL.row(name: "crystal").eval(found: F.contains("name", "yst")).keep("found")
+        client.esql.query({:query => query}).as(JSON::Any)["values"][0][0].as_bool.should be_true
+      end
+    else
+      pending "CONTAINS needs ES >= 9.2"
+    end
   else
     pending "the ES|QL function specs need ES >= 8.19"
   end
