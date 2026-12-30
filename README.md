@@ -830,6 +830,28 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", con
 - After a failure that raises (a failed item with `raise_on_error`, a `BulkRequestError` or a connection error), no new chunks are sent; those in flight finish, including their retries, then the first failure is raised to the caller.
 - Each request uses one pooled connection, so keep the client's `:pool_size` (default 10, per node) at least `concurrency`, plus what other fibers need from the same client. Otherwise requests wait for a free connection.
 
+Pass `on_success` and `on_flush` to get generated ids and to report progress:
+
+```crystal
+ids = [] of String
+on_success = ->(action : Elasticsearch::Helpers::BulkAction, item : JSON::Any) do
+  ids << item[action.op]["_id"].as_s
+end
+on_flush = ->(succeeded : Int32, failed : Int32) do
+  puts "#{succeeded} succeeded, #{failed} failed"
+end
+
+indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index",
+  on_success: on_success, on_flush: on_flush)
+indexer.run(docs.map { |doc| Elasticsearch::Helpers::BulkAction.new("index", source: doc) })
+```
+
+- When a chunk is finished, retries included, `on_success` is called once for each of its successful items, then `on_flush` once with the totals so far.
+- Both work with `run` and `consume`, and are only called from the fiber that called it, also with `concurrency` above 1. A slow callback delays the sending of further chunks.
+- A chunk whose request fails gets no `on_flush`; `on_success` is still called for items accepted before a failed retry.
+- An exception raised by a callback stops the run: no callback is called after it, and it is raised once the requests in flight have finished. Those chunks may still be applied.
+- Without `on_success`, successful items are not kept.
+
 ## Vector store helper
 
 `Elasticsearch::Helpers::VectorStore` stores texts with metadata in one index and searches them, with a pluggable retrieval strategy.
@@ -1829,7 +1851,7 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`), and `fork`, `fuse`, `rerank`, `completion` and `mmr` (below). `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
+Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit` (with `by:`), `dedup`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`), `ip_location` (with `database_file:`, `properties:` and `first_only:`), and `fork`, `fuse`, `rerank`, `completion` and `mmr` (below). `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview), `limit` with `by:` 9.4+ (preview before 9.6), `ip_location` 9.5+ and `dedup` 9.6+ (both in preview).
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
@@ -1838,7 +1860,7 @@ Elasticsearch::ESQL.ts("metrics-*").stats("SUM(RATE(requests))", by: "TBUCKET(1 
 Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["name", "os"]).sample(0.1)
 ```
 
-**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:`, the `completion` prompt, a String `query_vector:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and the `user_agent` and `ip_location` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:`, the `completion` prompt, a String `query_vector:` and the input of `uri_parts`, `registered_domain`, `user_agent` and `ip_location` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
 
