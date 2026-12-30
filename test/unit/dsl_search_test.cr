@@ -96,6 +96,45 @@ describe Elasticsearch::DSL::A do
     }.each { |aggregation, json| render aggregation, json }
   end
 
+  it "renders the geo aggregations" do
+    {
+      A.geo_bounds(:location, wrap_longitude: false) => %({"geo_bounds":{"field":"location","wrap_longitude":false}}),
+      A.geo_centroid("location") => %({"geo_centroid":{"field":"location"}}),
+      A.geo_distance("location", origin: "52.3,4.9", ranges: [{to: 5}, {from: 5}], unit: "km") => %({"geo_distance":{"field":"location","origin":"52.3,4.9","ranges":[{"to":5},{"from":5}],"unit":"km"}}),
+      A.geohex_grid("location", precision: 4) => %({"geohex_grid":{"field":"location","precision":4}}),
+      A.geo_line(point: "location", sort: :at) => %({"geo_line":{"point":{"field":"location"},"sort":{"field":"at"}}}),
+      A.geo_line(point: {field: "location"}, sort: {field: "at"}, size: 10) => %({"geo_line":{"point":{"field":"location"},"sort":{"field":"at"},"size":10}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
+  it "renders the IP, sampling, matrix and join aggregations" do
+    {
+      A.ip_range("ip", [{to: "10.0.0.5"}, {mask: "10.0.0.0/25"}], keyed: true) => %({"ip_range":{"field":"ip","ranges":[{"to":"10.0.0.5"},{"mask":"10.0.0.0/25"}],"keyed":true}}),
+      A.ip_prefix("ip", prefix_length: 24, is_ipv6: false) => %({"ip_prefix":{"field":"ip","prefix_length":24,"is_ipv6":false}}),
+      A.variable_width_histogram("price", buckets: 2) => %({"variable_width_histogram":{"field":"price","buckets":2}}),
+      A.adjacency_matrix({a: Q.term("s", "y"), b: Q.match("title", "x")}, separator: "|") => %({"adjacency_matrix":{"filters":{"a":#{TERM},"b":#{MATCH}},"separator":"|"}}),
+      A.adjacency_matrix({"a" => Q.term("s", "y")}) => %({"adjacency_matrix":{"filters":{"a":#{TERM}}}}),
+      A.diversified_sampler("author", shard_size: 50) => %({"diversified_sampler":{"field":"author","shard_size":50}}),
+      A.children(:answer) => %({"children":{"type":"answer"}}),
+      A.parent("answer") => %({"parent":{"type":"answer"}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
+  it "renders the further pipeline aggregations" do
+    {
+      A.extended_stats_bucket("m>s", sigma: 3)        => %({"extended_stats_bucket":{"buckets_path":"m>s","sigma":3}}),
+      A.cumulative_cardinality("users")               => %({"cumulative_cardinality":{"buckets_path":"users"}}),
+      A.serial_diff("s", lag: 7)                      => %({"serial_diff":{"buckets_path":"s","lag":7}}),
+      A.normalize("s", method: "percent_of_sum")      => %({"normalize":{"buckets_path":"s","method":"percent_of_sum"}}),
+      A.moving_percentiles("p", window: 10, shift: 1) => %({"moving_percentiles":{"buckets_path":"p","window":10,"shift":1}}),
+    }.each { |aggregation, json| render aggregation, json }
+  end
+
+  it "nests a sub-aggregation in the new bucket aggregations" do
+    render A.ip_prefix("ip", prefix_length: 24).aggs("area", A.geo_bounds("location")),
+      %({"ip_prefix":{"field":"ip","prefix_length":24},"aggs":{"area":{"geo_bounds":{"field":"location"}}}})
+  end
+
   it "nests a pipeline aggregation inside a filtered bucket" do
     per_year = A.histogram("year", interval: 1).aggs("sales", A.sum("price")).aggs("total", A.cumulative_sum("sales"))
     render A.filter(Q.term("s", "y")).aggs("per_year", per_year),

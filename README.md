@@ -703,14 +703,19 @@ Elasticsearch::DSL::Search.new.size(0)
 - Aggregations, nested with `aggs(name, aggregation)`; extra named arguments become options:
   - Metrics: `avg`, `sum`, `min`, `max`, `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`,
     `top_hits`, `top_metrics(metrics, sort:)`, `weighted_avg(value:, weight:)`, `percentile_ranks(field, values)`,
-    `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `roaring_bitmap` (9.6+).
+    `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `roaring_bitmap` (9.6+), `geo_bounds`,
+    `geo_centroid`, `geo_line(point:, sort:)` (Gold license or higher).
   - Buckets: `terms`, `multi_terms(terms)`, `rare_terms`, `significant_terms`, `significant_text`,
     `categorize_text`, `date_histogram`, `auto_date_histogram`, `histogram`, `range`, `date_range`, `missing`,
     `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `sampler`,
-    `random_sampler(probability)`, `geohash_grid`, `geotile_grid`.
+    `random_sampler(probability)`, `geohash_grid`, `geotile_grid`, `geohex_grid` (Gold license or higher),
+    `geo_distance(field, origin:, ranges:)`, `ip_range(field, ranges)`, `ip_prefix(field, prefix_length:)`,
+    `variable_width_histogram(field, buckets:)`, `adjacency_matrix(filters)`, `diversified_sampler`,
+    `children(type)`, `parent(type)`.
   - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `stats_bucket`, `percentiles_bucket`,
     `derivative`, `cumulative_sum`, `moving_fn(buckets_path, script, window:)`, `bucket_script`,
-    `bucket_selector`, `bucket_sort`.
+    `bucket_selector`, `bucket_sort`, `extended_stats_bucket`, `cumulative_cardinality`, `serial_diff`,
+    `normalize(buckets_path, method:)`, `moving_percentiles(buckets_path, window:)`.
   - Any other type: `raw(type, params)`.
 - `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
   elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents

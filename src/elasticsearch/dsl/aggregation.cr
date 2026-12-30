@@ -190,9 +190,66 @@ module Elasticsearch
 
       # `A.filters({errors: Q.term("level", "error")}, other_bucket_key: "rest")`
       def filters(queries : Hash | NamedTuple, **options) : Aggregation
-        named = {} of String => JSON::Any
-        queries.each { |name, query| named[name.to_s] = query_json(query) }
-        build_without_field("filters", options, filters: named)
+        build_without_field("filters", options, filters: named_queries(queries))
+      end
+
+      # `A.adjacency_matrix({errors: Q.term("level", "error"), api: Q.term("service", "api")})`
+      def adjacency_matrix(filters : Hash | NamedTuple, **options) : Aggregation
+        build_without_field("adjacency_matrix", options, filters: named_queries(filters))
+      end
+
+      def diversified_sampler(field, **options) : Aggregation
+        build("diversified_sampler", field, options)
+      end
+
+      # From parent documents to their children of the `join` relation `type`.
+      def children(type, **options) : Aggregation
+        build_without_field("children", options, type: type.to_s)
+      end
+
+      # From child documents of the `join` relation `type` to their parents.
+      def parent(type, **options) : Aggregation
+        build_without_field("parent", options, type: type.to_s)
+      end
+
+      def geo_bounds(field, **options) : Aggregation
+        build("geo_bounds", field, options)
+      end
+
+      # Over `geo_shape` fields it needs a Gold, Platinum or Enterprise license.
+      def geo_centroid(field, **options) : Aggregation
+        build("geo_centroid", field, options)
+      end
+
+      # `A.geo_distance("location", origin: "52.37,4.89", ranges: [{to: 1000}, {from: 1000}])`
+      def geo_distance(field, *, origin, ranges : Array, **options) : Aggregation
+        build("geo_distance", field, options.merge(origin: origin, ranges: ranges))
+      end
+
+      # Needs a Gold, Platinum or Enterprise license.
+      def geohex_grid(field, **options) : Aggregation
+        build("geohex_grid", field, options)
+      end
+
+      # `point` and `sort` are field names or `{field: ...}` entries:
+      # `A.geo_line(point: "location", sort: "at")`
+      #
+      # Needs a Gold, Platinum or Enterprise license.
+      def geo_line(*, point, sort, **options) : Aggregation
+        build_without_field("geo_line", options, point: lookup(point), sort: lookup(sort))
+      end
+
+      # `A.ip_range("ip", [{to: "10.0.0.5"}, {mask: "10.0.0.0/25"}])`
+      def ip_range(field, ranges : Array, **options) : Aggregation
+        build("ip_range", field, options.merge(ranges: ranges))
+      end
+
+      def ip_prefix(field, *, prefix_length, **options) : Aggregation
+        build("ip_prefix", field, options.merge(prefix_length: prefix_length))
+      end
+
+      def variable_width_histogram(field, *, buckets, **options) : Aggregation
+        build("variable_width_histogram", field, options.merge(buckets: buckets))
       end
 
       def nested(path, **options) : Aggregation
@@ -237,6 +294,29 @@ module Elasticsearch
         build_without_field("percentiles_bucket", options, buckets_path: buckets_path)
       end
 
+      def extended_stats_bucket(buckets_path : String | Array, **options) : Aggregation
+        build_without_field("extended_stats_bucket", options, buckets_path: buckets_path)
+      end
+
+      # Goes inside a histogram, on the path of a `cardinality` aggregation.
+      def cumulative_cardinality(buckets_path : String | Array, **options) : Aggregation
+        build_without_field("cumulative_cardinality", options, buckets_path: buckets_path)
+      end
+
+      def serial_diff(buckets_path : String | Array, **options) : Aggregation
+        build_without_field("serial_diff", options, buckets_path: buckets_path)
+      end
+
+      # `A.normalize("sales", method: "percent_of_sum")`
+      def normalize(buckets_path : String | Array, *, method, **options) : Aggregation
+        build_without_field("normalize", options, buckets_path: buckets_path, method: method)
+      end
+
+      # Goes inside a histogram, on the path of a `percentiles` aggregation.
+      def moving_percentiles(buckets_path : String | Array, *, window, **options) : Aggregation
+        build_without_field("moving_percentiles", options, buckets_path: buckets_path, window: window)
+      end
+
       # `A.moving_fn("sales", "MovingFunctions.max(values)", window: 3)`
       def moving_fn(buckets_path : String | Array, script, *, window, **options) : Aggregation
         build_without_field("moving_fn", options, buckets_path: buckets_path, script: script, window: window)
@@ -273,10 +353,10 @@ module Elasticsearch
         build_without_field(type, options, field: field.to_s)
       end
 
-      private def build_without_field(type : String, options : NamedTuple, **required) : Aggregation
+      private def build_without_field(kind : String, options : NamedTuple, **required) : Aggregation
         params = DSL.object(options)
         required.each { |key, value| params[key.to_s] = DSL.json(value) }
-        Aggregation.new(type, params)
+        Aggregation.new(kind, params)
       end
 
       private def lookup(field : String | Symbol)
@@ -285,6 +365,12 @@ module Elasticsearch
 
       private def lookup(entry)
         entry
+      end
+
+      private def named_queries(queries : Hash | NamedTuple) : Hash(String, JSON::Any)
+        named = {} of String => JSON::Any
+        queries.each { |name, query| named[name.to_s] = query_json(query) }
+        named
       end
 
       private def query_json(query : Query) : JSON::Any
