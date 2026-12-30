@@ -36,15 +36,37 @@ module Elasticsearch
     # e.g. `{"doc" => {...}}`. `delete` takes no source; the other ops require one.
     # Raises ArgumentError otherwise, as a mismatch would misalign the NDJSON body.
     # `routing` is the custom routing value of the document, if any.
+    #
+    # The other named arguments are the per-item metadata of `_bulk`; those left
+    # nil are not sent. Raises ArgumentError if the op does not support one:
+    # `if_seq_no` and `if_primary_term` are not for `create`, `version` and
+    # `version_type` not for `create` or `update`, `pipeline` and `require_alias`
+    # not for `delete`, `retry_on_conflict` is only for `update`,
+    # `require_data_stream` and `dynamic_templates` only for `index` and `create`.
+    # `if_seq_no` and `if_primary_term` must be given together, else ArgumentError.
     struct BulkAction
       getter op : String
       getter index : String?
       getter id : String?
       getter source_json : String?
       getter routing : String?
+      getter if_seq_no : Int64?
+      getter if_primary_term : Int64?
+      getter version : Int64?
+      getter version_type : String?
+      getter pipeline : String?
+      getter require_alias : Bool?
+      getter require_data_stream : Bool?
+      getter retry_on_conflict : Int32?
+      getter dynamic_templates : Hash(String, String)?
 
       def initialize(@op : String, @index : String? = nil, @id : String? = nil, source = nil,
-                     @routing : String? = nil)
+                     @routing : String? = nil, *,
+                     if_seq_no : Int? = nil, if_primary_term : Int? = nil,
+                     version : Int? = nil, @version_type : String? = nil,
+                     @pipeline : String? = nil, @require_alias : Bool? = nil,
+                     @require_data_stream : Bool? = nil, retry_on_conflict : Int? = nil,
+                     @dynamic_templates : Hash(String, String)? = nil)
         unless {"index", "create", "update", "delete"}.includes?(@op)
           raise ArgumentError.new("Invalid bulk op: #{@op}")
         end
@@ -54,7 +76,29 @@ module Elasticsearch
         if @op != "delete" && source.nil?
           raise ArgumentError.new("Bulk #{@op} requires a source")
         end
+        reject_option("if_seq_no", if_seq_no, @op == "create")
+        reject_option("if_primary_term", if_primary_term, @op == "create")
+        reject_option("version", version, {"create", "update"}.includes?(@op))
+        reject_option("version_type", @version_type, {"create", "update"}.includes?(@op))
+        reject_option("pipeline", @pipeline, @op == "delete")
+        reject_option("require_alias", @require_alias, @op == "delete")
+        reject_option("retry_on_conflict", retry_on_conflict, @op != "update")
+        reject_option("require_data_stream", @require_data_stream, !{"index", "create"}.includes?(@op))
+        reject_option("dynamic_templates", @dynamic_templates, !{"index", "create"}.includes?(@op))
+        if if_seq_no.nil? != if_primary_term.nil?
+          raise ArgumentError.new("Bulk if_seq_no and if_primary_term must be given together")
+        end
+        @if_seq_no = if_seq_no.try(&.to_i64)
+        @if_primary_term = if_primary_term.try(&.to_i64)
+        @version = version.try(&.to_i64)
+        @retry_on_conflict = retry_on_conflict.try(&.to_i32)
         @source_json = source.nil? ? nil : source.to_json
+      end
+
+      private def reject_option(name : String, value, unsupported : Bool) : Nil
+        if unsupported && !value.nil?
+          raise ArgumentError.new("Bulk #{@op} does not support #{name}")
+        end
       end
     end
 
@@ -191,6 +235,33 @@ module Elasticsearch
                 end
                 if routing = action.routing
                   json.field "routing", routing
+                end
+                unless (value = action.if_seq_no).nil?
+                  json.field "if_seq_no", value
+                end
+                unless (value = action.if_primary_term).nil?
+                  json.field "if_primary_term", value
+                end
+                unless (value = action.version).nil?
+                  json.field "version", value
+                end
+                unless (value = action.version_type).nil?
+                  json.field "version_type", value
+                end
+                unless (value = action.pipeline).nil?
+                  json.field "pipeline", value
+                end
+                unless (value = action.require_alias).nil?
+                  json.field "require_alias", value
+                end
+                unless (value = action.require_data_stream).nil?
+                  json.field "require_data_stream", value
+                end
+                unless (value = action.retry_on_conflict).nil?
+                  json.field "retry_on_conflict", value
+                end
+                unless (value = action.dynamic_templates).nil?
+                  json.field "dynamic_templates", value
                 end
               end
             end
