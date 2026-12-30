@@ -161,6 +161,23 @@ describe Elasticsearch::ESQL do
     end
   end
 
+  it "renders limit by, dedup and ip_location" do
+    base = Q.from("i")
+    {
+      base.limit(3)                                                                                                    => "LIMIT 3",
+      base.limit(3, by: "host.name")                                                                                   => "LIMIT 3 BY host.name",
+      base.limit(1, by: ["a", "BUCKET(n, 10)"])                                                                        => "LIMIT 1 BY a, BUCKET(n, 10)",
+      base.limit(2, by: [] of String)                                                                                  => "LIMIT 2",
+      base.dedup                                                                                                       => "DEDUP",
+      base.ip_location("geo", "client_ip")                                                                             => "IP_LOCATION geo = client_ip",
+      base.ip_location("client geo", "TO_IP(ip)")                                                                      => "IP_LOCATION `client geo` = TO_IP(ip)",
+      base.ip_location(:g, "ip", first_only: false)                                                                    => %(IP_LOCATION g = ip WITH { "first_only": false }),
+      base.ip_location("g", "ip", database_file: %(a"b.mmdb), properties: ["city_name", "location"], first_only: true) => %(IP_LOCATION g = ip WITH { "database_file": "a\\"b.mmdb", "properties": ["city_name", "location"], "first_only": true }),
+    }.each do |query, command|
+      query.to_s.should eq "FROM i\n| #{command}"
+    end
+  end
+
   it "rejects bad dense_vector arguments" do
     base = Q.from("i")
     expect_raises(ArgumentError, "one input column") { base.dense_vector("a", "b", as: "v") }
@@ -168,6 +185,14 @@ describe Elasticsearch::ESQL do
     expect_raises(ArgumentError, "at least one column") { base.dense_vector }
     expect_raises(ArgumentError, "at least one column") { base.dense_vector([] of String, suffix: "_v") }
     expect_raises(ArgumentError) { base.dense_vector("") }
+  end
+
+  it "rejects bad limit by and ip_location arguments" do
+    base = Q.from("i")
+    expect_raises(ArgumentError, "limit by: cannot be blank") { base.limit(1, by: " ") }
+    expect_raises(ArgumentError) { base.limit(-1, by: "a") }
+    expect_raises(ArgumentError) { base.ip_location("", "ip") }
+    expect_raises(ArgumentError) { base.ip_location("g", "ip", properties: [] of String) }
   end
 
   it "is immutable" do

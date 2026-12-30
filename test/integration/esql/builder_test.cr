@@ -147,6 +147,27 @@ describe "ES|QL query builder" do
     else
       pending "HIGHLIGHT needs ES >= 9.6"
     end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 4)
+      it "limits rows per group" do
+        query = Elasticsearch::ESQL.row(a: [1, 2, 3, 4]).mv_expand("a").eval(b: "a % 2")
+          .sort("a").limit(1, by: "b").sort("a")
+        response = client.esql.query({:query => query}).as(JSON::Any)
+        response["values"].as_a.map { |row| row.as_a.map(&.as_i) }.should eq [[1, 1], [2, 0]]
+      end
+    else
+      pending "LIMIT BY needs ES >= 9.4"
+    end
+
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 6)
+      it "removes duplicate rows" do
+        query = Elasticsearch::ESQL.row(a: [1, 2, 1]).mv_expand("a").dedup.sort("a")
+        response = client.esql.query({:query => query}).as(JSON::Any)
+        response["values"].as_a.map { |row| row[0].as_i }.should eq [1, 2]
+      end
+    else
+      pending "DEDUP needs ES >= 9.6"
+    end
   else
     pending "the ES|QL builder specs need ES >= 8.19"
   end
