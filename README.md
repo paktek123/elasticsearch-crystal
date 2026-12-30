@@ -800,6 +800,24 @@ result = indexer.run(actions) # => BulkResult(success_count, errors)
 
 Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`.
 
+`BulkAction.new` also takes the per-item metadata of `_bulk` as named arguments. An option the op does not support raises `ArgumentError`:
+
+| Option | Ops |
+| --- | --- |
+| `if_seq_no`, `if_primary_term` | `index`, `update`, `delete` |
+| `version`, `version_type` | `index`, `delete` |
+| `pipeline`, `require_alias` | `index`, `create`, `update` |
+| `require_data_stream`, `dynamic_templates` (`Hash(String, String)`) | `index`, `create` |
+| `retry_on_conflict` | `update` |
+
+```crystal
+Elasticsearch::Helpers::BulkAction.new("index", id: "1", source: doc, if_seq_no: 5, if_primary_term: 1)
+```
+
+Pass `if_seq_no` and `if_primary_term` together, not with `version`, and not with `retry_on_conflict` above 0. Pass `version` with `version_type: "external"` or `"external_gte"`. On `update`, `pipeline` only applies to the `upsert` document, not to a partial `doc` update.
+
+A version conflict is a failed item with status 409, handled as described under `raise_on_error`.
+
 Chunks are sent one at a time by default. Pass `concurrency` to have up to that many `_bulk` requests in flight:
 
 ```crystal
@@ -811,6 +829,28 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", con
 - Every item is counted once, and 429 retries and backoff apply to each chunk on its own. `result.errors` is in the order in which chunks finish.
 - After a failure that raises (a failed item with `raise_on_error`, a `BulkRequestError` or a connection error), no new chunks are sent; those in flight finish, including their retries, then the first failure is raised to the caller.
 - Each request uses one pooled connection, so keep the client's `:pool_size` (default 10, per node) at least `concurrency`, plus what other fibers need from the same client. Otherwise requests wait for a free connection.
+
+Pass `on_success` and `on_flush` to get generated ids and to report progress:
+
+```crystal
+ids = [] of String
+on_success = ->(action : Elasticsearch::Helpers::BulkAction, item : JSON::Any) do
+  ids << item[action.op]["_id"].as_s
+end
+on_flush = ->(succeeded : Int32, failed : Int32) do
+  puts "#{succeeded} succeeded, #{failed} failed"
+end
+
+indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index",
+  on_success: on_success, on_flush: on_flush)
+indexer.run(docs.map { |doc| Elasticsearch::Helpers::BulkAction.new("index", source: doc) })
+```
+
+- When a chunk is finished, retries included, `on_success` is called once for each of its successful items, then `on_flush` once with the totals so far.
+- Both work with `run` and `consume`, and are only called from the fiber that called it, also with `concurrency` above 1. A slow callback delays the sending of further chunks.
+- A chunk whose request fails gets no `on_flush`; `on_success` is still called for items accepted before a failed retry.
+- An exception raised by a callback stops the run: no callback is called after it, and it is raised once the requests in flight have finished. Those chunks may still be applied.
+- Without `on_success`, successful items are not kept.
 
 ## Vector store helper
 
@@ -1811,7 +1851,7 @@ puts query
 client.esql.query({:query => query, :body => {"params" => [50_000]}}) # also works with async_query
 ```
 
-Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`), and `fork`, `fuse`, `rerank`, `completion` and `mmr` (below). `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview).
+Sources are `from` and `ts` (with `metadata:`), `row` and `show`; processing commands are `where`, `eval`, `stats` (with `by:`), `sort`, `keep`, `drop`, `rename`, `limit` (with `by:`), `dedup`, `enrich` (with `on:` and `with:`), `dissect`, `grok`, `mv_expand`, `lookup_join` (with `on:`), `inline_stats` (like `stats`, but it needs at least one aggregation), `change_point` (with `on:`, `as:` and `by:`), `sample`, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` (with `regex_file:`, `extract_device_type:` and `properties:`), `ip_location` (with `database_file:`, `properties:` and `first_only:`), and `fork`, `fuse`, `rerank`, `completion` and `mmr` (below). `LOOKUP JOIN` needs 8.18+ or 9.x. Minimum versions of the others: `sample` and `change_point` 8.19 (experimental) or 9.1+ (`change_point` also needs a platinum or trial license, and its `by:` 9.5+), `ts` and `inline_stats` 9.2+, `metrics_info`, `ts_info`, `uri_parts`, `registered_domain` and `user_agent` 9.4+ (the last three in preview), `limit` with `by:` 9.4+ (preview before 9.6), `ip_location` 9.5+ and `dedup` 9.6+ (both in preview).
 
 ```crystal
 Elasticsearch::ESQL.from("logs-*").stats(total: "COUNT(*)", by: "host.name").sort("total DESC")
@@ -1820,7 +1860,7 @@ Elasticsearch::ESQL.ts("metrics-*").stats("SUM(RATE(requests))", by: "TBUCKET(1 
 Elasticsearch::ESQL.from("web-logs").user_agent("ua", "agent", properties: ["name", "os"]).sample(0.1)
 ```
 
-**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and the `user_agent` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:`, the `completion` prompt, a String `query_vector:` and the input of `uri_parts`, `registered_domain` and `user_agent` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
+**Escaping and user input.** Column names are backticked when needed, the values of `row`, `dissect`, `grok`, `rerank`, `set`, `WITH` maps and the `user_agent` and `ip_location` options are quoted and escaped, and index and policy names are quoted or validated. The expression strings of `where`, `eval`, `stats`, `inline_stats`, `by:`, the `completion` prompt, a String `query_vector:` and the input of `uri_parts`, `registered_domain`, `user_agent` and `ip_location` are inserted **as they are**: never interpolate user input into them. Pass values with `?` placeholders and `params`. `sort` takes column names (with `ASC`/`DESC` and `NULLS FIRST`/`LAST`), not expressions, and `*` in `keep` and `drop` is a wildcard. `Elasticsearch::ESQL.identifier` and `.literal` escape a name or value for use in your own expression.
 
 Note that `row(a: str)` quotes a String, while `eval(a: str)` inserts it as an expression. To group by a column the user chose, pass `by: Elasticsearch::ESQL.identifier(name)`. `metadata:` names are checked and must look like `_id`.
 
@@ -1852,6 +1892,43 @@ query.mmr("title_vector", limit: 3, lambda: 0.5)
 | `rerank` (needs a `rerank` inference endpoint) | 9.2+ (preview before 9.4); `timeout:` 9.5+ |
 | `completion` (needs a `completion` inference endpoint) | 9.2+ (preview before 9.3); `timeout:` 9.5+ |
 | `mmr` | 9.4+ (preview) |
+
+#### Highlighting and embeddings
+
+`highlight` adds highlighted fragments as `highlight_<field>` columns (9.6+), and `dense_vector` embeds text or image columns with an inference endpoint (9.6+, preview):
+
+```crystal
+books = Elasticsearch::ESQL.from("books")
+F = Elasticsearch::ESQL::Functions
+
+books.highlight(user_input, on: "title") # or a list, or "*"
+books.highlight(F.expression(F.match("title", user_input)), on: "title", prefix: "hl_", with: {number_of_fragments: 0})
+books.where(F.match("title", user_input)).highlight # reuses the WHERE condition
+
+books.dense_vector("title", "body")                # title_dense_vector, body_dense_vector
+books.dense_vector("title", as: "title_vector", inference_id: "my-embeddings")
+books.dense_vector("title", "body", suffix: "_dv") # title_dv, body_dv
+```
+
+A String query of `highlight` is quoted (as query string syntax), even if it looks like a function call; only an `ESQL::Functions::Expression` is inserted as it is. `dense_vector` also takes `type:` (`text` or `image`) and `timeout:`.
+
+#### PromQL
+
+`ESQL.promql` starts a query with a PromQL expression on time series indices (Elasticsearch 9.4+ preview, 9.5+ GA; not in 8.19). The other commands can follow it:
+
+```crystal
+Elasticsearch::ESQL.promql("sum by (host) (rate(requests))", name: "rps",
+  index: "metrics-*", start: Time.utc - 1.hour, end: Time.utc, step: "5m")
+  .sort("rps DESC")
+
+# An instant query (9.5+)
+Elasticsearch::ESQL.promql("sum(requests)", time: Time.utc)
+
+# One row per series, with multi-valued value and step columns (9.5+ preview)
+Elasticsearch::ESQL.promql("rate(requests)", step: "5m").ts_collapse
+```
+
+Options are `name:` (the value column), `index:` (one or several), `step:`, `buckets:`, `start:`, `end:`, `time:` and `scrape_interval:`. Times are a `Time`, a String or a Unix timestamp; durations are PromQL durations such as `5m`, or whole seconds. `start:` and `end:` go together, `step:` excludes `buckets:`, and `time:` excludes all four (`ArgumentError`). The expression is inserted **as it is**: never interpolate user input into it.
 
 #### Query settings
 
