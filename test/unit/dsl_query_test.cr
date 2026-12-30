@@ -209,6 +209,68 @@ describe Elasticsearch::DSL::Q do
     expect_raises(ArgumentError) { Q.raw("kql", "a: b") }
   end
 
+  it "renders span queries" do
+    a = Q.span_term("f", "a")
+    b = Q.span_term(:f, "b")
+    ta = %({"span_term":{"f":"a"}})
+    tb = %({"span_term":{"f":"b"}})
+    render a, ta
+    render Q.span_term("f", "a", boost: 2), %({"span_term":{"f":{"value":"a","boost":2}}})
+    render Q.span_near([a, b]), %({"span_near":{"clauses":[#{ta},#{tb}]}})
+    render Q.span_near([a, b], slop: 0, in_order: false, boost: 2),
+      %({"span_near":{"clauses":[#{ta},#{tb}],"slop":0,"in_order":false,"boost":2}})
+    render Q.span_or([a, b], boost: 2), %({"span_or":{"clauses":[#{ta},#{tb}],"boost":2}})
+    render Q.span_not(include: a, exclude: b, pre: 1),
+      %({"span_not":{"include":#{ta},"exclude":#{tb},"pre":1}})
+    render Q.span_first(a, end: 3), %({"span_first":{"match":#{ta},"end":3}})
+    render Q.span_containing(big: a, little: b), %({"span_containing":{"big":#{ta},"little":#{tb}}})
+    render Q.span_within(big: a, little: b), %({"span_within":{"big":#{ta},"little":#{tb}}})
+    render Q.span_multi(Q.prefix("f", "a"), boost: 2), %({"span_multi":{"match":{"prefix":{"f":"a"}},"boost":2}})
+    render Q.span_field_masking(:g, a), %({"span_field_masking":{"field":"g","query":#{ta}}})
+  end
+
+  it "renders intervals queries" do
+    render Q.intervals("f", {match: {query: "a b", max_gaps: 2}}),
+      %({"intervals":{"f":{"match":{"query":"a b","max_gaps":2}}}})
+    render Q.intervals(:f, {"prefix" => {"prefix" => "a"}}, boost: 2),
+      %({"intervals":{"f":{"prefix":{"prefix":"a"},"boost":2}}})
+  end
+
+  it "renders geo_shape queries" do
+    point = {type: "point", coordinates: [1, 2]}
+    render Q.geo_shape("loc", shape: point), %({"geo_shape":{"loc":{"shape":{"type":"point","coordinates":[1,2]}}}})
+    render Q.geo_shape(:loc, indexed_shape: {index: "shapes", id: "1"}, relation: "within", ignore_unmapped: true),
+      %({"geo_shape":{"loc":{"indexed_shape":{"index":"shapes","id":"1"},"relation":"within"},"ignore_unmapped":true}})
+    expect_raises(ArgumentError) { Q.geo_shape("loc") }
+    expect_raises(ArgumentError) { Q.geo_shape("loc", shape: point, indexed_shape: {id: "1"}) }
+  end
+
+  it "renders geo_grid queries" do
+    render Q.geo_grid("loc", geohash: "u0"), %({"geo_grid":{"loc":{"geohash":"u0"}}})
+    render Q.geo_grid(:loc, geotile: "6/32/22", boost: 2), %({"geo_grid":{"loc":{"geotile":"6/32/22"},"boost":2}})
+    render Q.geo_grid("loc", geohex: "811fbffffffffff"), %({"geo_grid":{"loc":{"geohex":"811fbffffffffff"}}})
+    expect_raises(ArgumentError) { Q.geo_grid("loc") }
+    expect_raises(ArgumentError) { Q.geo_grid("loc", geohash: "u0", geotile: "6/32/22") }
+    expect_raises(ArgumentError) { Q.geo_grid("loc", geohash: "u0", geohex: "811fbffffffffff") }
+    expect_raises(ArgumentError) { Q.geo_grid("loc", geotile: "6/32/22", geohex: "811fbffffffffff") }
+  end
+
+  it "renders parent_id queries" do
+    render Q.parent_id("answer", "1"), %({"parent_id":{"type":"answer","id":"1"}})
+    render Q.parent_id(:answer, 1, ignore_unmapped: true),
+      %({"parent_id":{"type":"answer","id":"1","ignore_unmapped":true}})
+  end
+
+  it "combines span, shape and parent_id queries like any other" do
+    span = Q.span_term("f", "a")
+    ta = %({"span_term":{"f":"a"}})
+    parent = Q.parent_id("answer", "1")
+    pid = %({"parent_id":{"type":"answer","id":"1"}})
+    render span & parent, %({"bool":{"must":[#{ta},#{pid}]}})
+    render span | parent, %({"bool":{"should":[#{ta},#{pid}]}})
+    render ~span, %({"bool":{"must_not":[#{ta}]}})
+  end
+
   it "combines the new queries with the existing ones" do
     render Q.nested("comments", A_) & ~Q.fuzzy("s", "x") & B_,
       %({"bool":{"must":[{"nested":{"path":"comments","query":#{TA}}},#{TB}],"must_not":[{"fuzzy":{"s":"x"}}]}})
