@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The YAML test runner covers the machine learning tests (Elasticsearch 8.19 and 9.x). ([#474](https://github.com/paktek123/elasticsearch-crystal/issues/474))
 - The YAML test runner covers the watcher and connector (`entsearch`) tests (Elasticsearch 8.19 and 9.x). ([#473](https://github.com/paktek123/elasticsearch-crystal/issues/473))
 - `:max_response_size` setting (bytes, default 512 MiB, `nil` disables): a larger response body, counted after decompression, raises `Elasticsearch::ResponseTooLargeError` and is not retried. For the streaming inference APIs it applies to each event (client-side; Elasticsearch 7.x, 8.x and 9.x). ([#142](https://github.com/paktek123/elasticsearch-crystal/issues/142))
+- ES|QL builder: new `highlight` (Elasticsearch 9.6+) and `dense_vector` (9.6+, preview) commands. ([#502](https://github.com/paktek123/elasticsearch-crystal/issues/502))
 
 ### Fixed
 - `indices.resolve_cluster` now accepts the deprecated `:ignore_throttled` query parameter when resolving an index expression. ([#480](https://github.com/paktek123/elasticsearch-crystal/issues/480))

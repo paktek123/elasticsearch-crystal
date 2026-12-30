@@ -1893,6 +1893,25 @@ query.mmr("title_vector", limit: 3, lambda: 0.5)
 | `completion` (needs a `completion` inference endpoint) | 9.2+ (preview before 9.3); `timeout:` 9.5+ |
 | `mmr` | 9.4+ (preview) |
 
+#### Highlighting and embeddings
+
+`highlight` adds highlighted fragments as `highlight_<field>` columns (9.6+), and `dense_vector` embeds text or image columns with an inference endpoint (9.6+, preview):
+
+```crystal
+books = Elasticsearch::ESQL.from("books")
+F = Elasticsearch::ESQL::Functions
+
+books.highlight(user_input, on: "title") # or a list, or "*"
+books.highlight(F.expression(F.match("title", user_input)), on: "title", prefix: "hl_", with: {number_of_fragments: 0})
+books.where(F.match("title", user_input)).highlight # reuses the WHERE condition
+
+books.dense_vector("title", "body")                # title_dense_vector, body_dense_vector
+books.dense_vector("title", as: "title_vector", inference_id: "my-embeddings")
+books.dense_vector("title", "body", suffix: "_dv") # title_dv, body_dv
+```
+
+A String query of `highlight` is quoted (as query string syntax), even if it looks like a function call; only an `ESQL::Functions::Expression` is inserted as it is. `dense_vector` also takes `type:` (`text` or `image`) and `timeout:`.
+
 #### Query settings
 
 `set` adds `SET` directives, which are rendered before the source command (9.3+ preview, 9.4+ GA; individual settings have their own minimum version):
