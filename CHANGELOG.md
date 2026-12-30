@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Query DSL helpers on `DSL::A`: `geo_bounds`, `geo_centroid`, `geo_distance`, `geohex_grid`, `geo_line`, `ip_range`, `ip_prefix`, `variable_width_histogram`, `adjacency_matrix`, `diversified_sampler`, `children`, `parent`, `extended_stats_bucket`, `cumulative_cardinality`, `serial_diff`, `normalize` and `moving_percentiles` (Elasticsearch 8.19 and 9.x; `geohex_grid` and `geo_line` need a Gold license or higher). ([#514](https://github.com/paktek123/elasticsearch-crystal/issues/514))
 - Bulk helper: `on_success` is called with each successful action and its response item (to collect generated ids), and `on_flush` after each chunk with the running success and failure counts (client-side; Elasticsearch 8.19 and 9.x). ([#500](https://github.com/paktek123/elasticsearch-crystal/issues/500))
 - ES|QL builder: `limit` accepts `by:` (Elasticsearch 9.4+, GA 9.6), and new `dedup` (9.6+, preview) and `ip_location` (9.5+, preview) commands. ([#501](https://github.com/paktek123/elasticsearch-crystal/issues/501))
 - `Elasticsearch::Helpers::BulkAction` takes per-item metadata: `if_seq_no`, `if_primary_term`, `version`, `version_type`, `pipeline`, `require_alias`, `require_data_stream`, `retry_on_conflict` and `dynamic_templates` (Elasticsearch 8.19 and 9.x). ([#499](https://github.com/paktek123/elasticsearch-crystal/issues/499))

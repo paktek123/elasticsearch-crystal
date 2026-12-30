@@ -267,4 +267,40 @@ describe Elasticsearch::DSL::Search do
       client.indices.delete({:index => index, :ignore => 404})
     end
   end
+
+  it "runs ip_range, geo_bounds and serial_diff aggregations" do
+    client = Elasticsearch::Test.client
+    index = "dsl_geo_ip_aggregation_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      client.indices.create({:index => index, :body => {"mappings" => {"properties" => {
+        "ip"       => {"type" => "ip"},
+        "location" => {"type" => "geo_point"},
+        "year"     => {"type" => "integer"},
+        "price"    => {"type" => "integer"},
+      }}}})
+      [{"10.0.0.1", "52.0,4.0", 2021, 10}, {"10.0.0.200", "48.0,2.0", 2022, 25},
+       {"10.0.1.1", "50.0,3.0", 2023, 45}].each_with_index do |(ip, location, year, price), i|
+        client.index({:index => index, :id => i.to_s, :body => {"ip" => ip, "location" => location, "year" => year, "price" => price}})
+      end
+      client.indices.refresh({:index => index})
+
+      per_year = A.histogram("year", interval: 1).aggs("sales", A.sum("price")).aggs("change", A.serial_diff("sales", lag: 1))
+      search = Elasticsearch::DSL::Search.new.size(0)
+        .aggs("networks", A.ip_range("ip", [{mask: "10.0.0.0/24"}, {mask: "10.0.1.0/24"}]))
+        .aggs("area", A.geo_bounds("location"))
+        .aggs("per_year", per_year)
+
+      aggregations = client.search({:index => index, :body => search}).as(JSON::Any)["aggregations"]
+
+      aggregations["networks"]["buckets"].as_a.map(&.["doc_count"].as_i).should eq [2, 1]
+      bounds = aggregations["area"]["bounds"]
+      bounds["top_left"]["lat"].as_f.should be_close(52.0, 0.001)
+      bounds["bottom_right"]["lon"].as_f.should be_close(4.0, 0.001)
+      years = aggregations["per_year"]["buckets"].as_a
+      years.compact_map(&.["change"]?.try(&.["value"].as_f)).should eq [15.0, 20.0]
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
 end
