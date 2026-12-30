@@ -3,6 +3,32 @@ require "../support/fake_transport"
 private alias F = Elasticsearch::ESQL::Functions
 
 describe Elasticsearch::ESQL::Functions do
+  it "renders string functions" do
+    {
+      F.concat(F.field("title"), F.literal(" "), F.field("last name")) => %(CONCAT(title, " ", `last name`)),
+      F.concat(F.field("a"), F.field("b"))                             => "CONCAT(a, b)",
+      F.substring("name", 1)                                           => "SUBSTRING(name, 1)",
+      F.substring("name", -3, 2)                                       => "SUBSTRING(name, -3, 2)",
+      F.left("name", 3)                                                => "LEFT(name, 3)",
+      F.right("name", F.expression(F.length("code")))                  => "RIGHT(name, LENGTH(code))",
+      F.length(:name)                                                  => "LENGTH(name)",
+      F.trim("name")                                                   => "TRIM(name)",
+      F.ltrim("name")                                                  => "LTRIM(name)",
+      F.rtrim("name")                                                  => "RTRIM(name)",
+      F.to_lower("name")                                               => "TO_LOWER(name)",
+      F.to_upper(F.literal("a"))                                       => %(TO_UPPER("a")),
+      F.reverse("first name")                                          => "REVERSE(`first name`)",
+      F.repeat("name", 2)                                              => "REPEAT(name, 2)",
+      F.replace("name", %q(\s+"), "_")                                 => %q(REPLACE(name, "\\s+\"", "_")),
+      F.split("tags", ";")                                             => %(SPLIT(tags, ";")),
+      F.starts_with("first name", %(say "hi"))                         => %q(STARTS_WITH(`first name`, "say \"hi\"")),
+      F.ends_with("name", F.field("suffix"))                           => "ENDS_WITH(name, suffix)",
+      F.contains("name", "a")                                          => %(CONTAINS(name, "a")),
+      F.locate("name", "a")                                            => %(LOCATE(name, "a")),
+      F.locate("name", "a", 3)                                         => %(LOCATE(name, "a", 3)),
+    }.each { |actual, expected| actual.should eq expected }
+  end
+
   it "renders search functions" do
     F.match("title", "crystal").should eq %(MATCH(title, "crystal"))
     F.match(:year, 2024).should eq "MATCH(year, 2024)"

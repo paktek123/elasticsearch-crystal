@@ -1960,6 +1960,12 @@ Elasticsearch::ESQL.from("books")
 | `coalesce`, `greatest`, `least` | 8.11+ |
 | `to_string`, `to_integer`, `to_long`, `to_double`, `to_boolean`, `to_datetime`, `to_ip` | 8.11+ |
 | `date_diff` | 8.13+ |
+| `concat`, `substring`, `left`, `right`, `length`, `trim`, `ltrim`, `rtrim`, `replace`, `split`, `starts_with`, `ends_with` | 8.11+ |
+| `to_lower`, `to_upper` | 8.13+ |
+| `locate` | 8.14+ |
+| `repeat` | 8.15+ |
+| `reverse` | 8.16+ |
+| `contains` | 9.2+ |
 | `bucket` | 8.14+ |
 | `top`, `weighted_avg` | 8.15+ |
 | `std_dev` | 8.18+ or 9.0+ |
@@ -1972,7 +1978,7 @@ Elasticsearch::ESQL.from("books")
 | `knn` | 9.2+ (preview before 9.4) |
 | `score` | 9.3+ (preview) |
 
-A String in a field or date argument is a column name; use `F.literal(value)` for a value and `F.expression(text)` to nest a function. `coalesce`, `greatest` and `least` take no bare String, so each one is `F.field(name)` or `F.literal(value)`. Time spans such as `"1 month"` are validated:
+A String in a field or date argument is a column name; use `F.literal(value)` for a value and `F.expression(text)` to nest a function. `coalesce`, `concat`, `greatest` and `least` take no bare String, so each one is `F.field(name)` or `F.literal(value)`. Search text, delimiters and patterns, such as the prefix of `starts_with` or the regex of `replace`, are values: a String there is quoted. Time spans such as `"1 month"` are validated:
 
 ```crystal
 Elasticsearch::ESQL.from("staff")

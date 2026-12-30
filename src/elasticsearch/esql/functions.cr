@@ -15,9 +15,9 @@ module Elasticsearch
     #
     # A *field* (or date) argument takes a column name: a String or Symbol there is
     # always a name. To put a value or another function there, pass an `Expression`
-    # made with `.literal` or `.expression`. `coalesce`, `greatest` and `least` mix
-    # columns and values, so they take no bare String: wrap each one in `.field` or
-    # `.literal`.
+    # made with `.literal` or `.expression`. `coalesce`, `concat`, `greatest` and
+    # `least` mix columns and values, so they take no bare String: wrap each one in
+    # `.field` or `.literal`.
     #
     # ```
     # F.coalesce(F.field("nickname"), F.literal("none"))
@@ -265,6 +265,104 @@ module Elasticsearch
       # `WEIGHTED_AVG(field, weight)`. 8.15+.
       def self.weighted_avg(field : Operand, weight : Operand) : String
         call("WEIGHTED_AVG", [operand(field), operand(weight)])
+      end
+
+      # `CONCAT(string, string, ...)`. 8.11+.
+      def self.concat(first : Argument, *rest : Argument) : String
+        variadic("CONCAT", first, *rest)
+      end
+
+      # `SUBSTRING(field, start[, length])`; positions start at 1, and a negative
+      # *start* counts from the end. 8.11+.
+      def self.substring(field : Operand, start : Int::Primitive | Expression, length : Int::Primitive | Expression | Nil = nil) : String
+        arguments = [operand(field), bound(start)]
+        arguments << bound(length) if length
+        call("SUBSTRING", arguments)
+      end
+
+      # `LEFT(field, length)`, the first *length* characters. 8.11+.
+      def self.left(field : Operand, length : Int::Primitive | Expression) : String
+        call("LEFT", [operand(field), bound(length)])
+      end
+
+      # `RIGHT(field, length)`, the last *length* characters. 8.11+.
+      def self.right(field : Operand, length : Int::Primitive | Expression) : String
+        call("RIGHT", [operand(field), bound(length)])
+      end
+
+      # `LENGTH(field)`, the number of characters. 8.11+.
+      def self.length(field : Operand) : String
+        call("LENGTH", [operand(field)])
+      end
+
+      # `TRIM(field)`, removing leading and trailing whitespace. 8.11+.
+      def self.trim(field : Operand) : String
+        call("TRIM", [operand(field)])
+      end
+
+      # `LTRIM(field)`, removing leading whitespace. 8.11+.
+      def self.ltrim(field : Operand) : String
+        call("LTRIM", [operand(field)])
+      end
+
+      # `RTRIM(field)`, removing trailing whitespace. 8.11+.
+      def self.rtrim(field : Operand) : String
+        call("RTRIM", [operand(field)])
+      end
+
+      # `TO_LOWER(field)`. 8.13+.
+      def self.to_lower(field : Operand) : String
+        call("TO_LOWER", [operand(field)])
+      end
+
+      # `TO_UPPER(field)`. 8.13+.
+      def self.to_upper(field : Operand) : String
+        call("TO_UPPER", [operand(field)])
+      end
+
+      # `REVERSE(field)`. 8.16+.
+      def self.reverse(field : Operand) : String
+        call("REVERSE", [operand(field)])
+      end
+
+      # `REPEAT(field, number)`. 8.15+.
+      def self.repeat(field : Operand, number : Int::Primitive | Expression) : String
+        call("REPEAT", [operand(field), bound(number)])
+      end
+
+      # `REPLACE(field, regex, replacement)`, replacing each match of the regular
+      # expression *regex*. 8.11+.
+      def self.replace(field : Operand, regex : String | Expression, replacement : String | Expression) : String
+        call("REPLACE", [operand(field), bound(regex), bound(replacement)])
+      end
+
+      # `SPLIT(field, delimiter)`, into a multivalue. *delimiter* must be a single
+      # byte. 8.11+.
+      def self.split(field : Operand, delimiter : String | Expression) : String
+        call("SPLIT", [operand(field), bound(delimiter)])
+      end
+
+      # `STARTS_WITH(field, prefix)`. 8.11+.
+      def self.starts_with(field : Operand, prefix : String | Expression) : String
+        call("STARTS_WITH", [operand(field), bound(prefix)])
+      end
+
+      # `ENDS_WITH(field, suffix)`. 8.11+.
+      def self.ends_with(field : Operand, suffix : String | Expression) : String
+        call("ENDS_WITH", [operand(field), bound(suffix)])
+      end
+
+      # `CONTAINS(field, substring)`. 9.2+.
+      def self.contains(field : Operand, substring : String | Expression) : String
+        call("CONTAINS", [operand(field), bound(substring)])
+      end
+
+      # `LOCATE(field, substring[, start])`, the position of *substring*, counting
+      # from 1, or 0 if it is not there. 8.14+.
+      def self.locate(field : Operand, substring : String | Expression, start : Int::Primitive | Expression | Nil = nil) : String
+        arguments = [operand(field), bound(substring)]
+        arguments << bound(start) if start
+        call("LOCATE", arguments)
       end
 
       private def self.operand(argument : Operand) : String
