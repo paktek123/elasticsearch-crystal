@@ -2059,7 +2059,7 @@ data sources and `reload_secure_settings` are redacted, and a body that is not v
 `[N bytes]`. Bodies of successful streamed responses are not logged.
 
 For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same
-`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`),
+`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`,\n`cluster_name`, `node_name`),
 so an OpenTelemetry span can be opened in one and closed in the other:
 
 ```crystal
@@ -2102,6 +2102,13 @@ In `after_request`, `host` and `port` name the node of the last attempt (both ni
 `before_request`), e.g. for the OpenTelemetry attributes `server.address` and `server.port`.
 `retries` is the number of retries counted in `:max_retries`, 0 when the first attempt is final.
 Resending on a new socket after a broken pooled connection is not counted.
+
+`cluster_name` and `node_name` name the cluster and node that answered, which `host` and `port`
+do not tell behind a load balancer or proxy. They are read from the headers of the final
+response, so no request is added, and are nil when the response does not name them or none was
+received. Elastic Cloud names both. A self-managed cluster names only the cluster, from
+Elasticsearch 9.6 with `http.headers.cluster_name.enabled: true` (off by default). Use
+`cluster_name` for the OpenTelemetry attribute `db.namespace`.
 
 ## Custom headers and X-Opaque-Id
 
