@@ -122,6 +122,32 @@ describe Elasticsearch::ESQL::Functions do
        "PERCENTILE(RATE(requests), 95)"})
   end
 
+  it "renders vector similarity functions" do
+    {
+      F.v_cosine("embedding", [0.5, -1.0, 2.0])              => "V_COSINE(embedding, [0.5, -1.0, 2.0])",
+      F.v_dot_product([1, 2], :embedding)                    => "V_DOT_PRODUCT([1, 2], embedding)",
+      F.v_hamming("byte vector", [0, 127])                   => "V_HAMMING(`byte vector`, [0, 127])",
+      F.v_l1_norm("a", "b")                                  => "V_L1_NORM(a, b)",
+      F.v_l2_norm("a", F.expression(F.to_dense_vector("b"))) => "V_L2_NORM(a, TO_DENSE_VECTOR(b))",
+      F.v_magnitude("embedding")                             => "V_MAGNITUDE(embedding)",
+      F.v_magnitude([3, 4])                                  => "V_MAGNITUDE([3, 4])",
+    }.each { |actual, expected| actual.should eq expected }
+  end
+
+  it "renders embedding, chunk and snippet functions" do
+    F.to_dense_vector("raw vector").should eq "TO_DENSE_VECTOR(`raw vector`)"
+    F.text_embedding(%(say "hi"), "my-model").should eq %q(TEXT_EMBEDDING("say \"hi\"", "my-model"))
+    F.text_embedding(F.expression("?text"), "my-model").should eq %(TEXT_EMBEDDING(?text, "my-model"))
+    F.chunk("body").should eq "CHUNK(body)"
+    F.chunk("body", {strategy: "word", max_chunk_size: 10, overlap: 1})
+      .should eq %(CHUNK(body, {"strategy": "word", "max_chunk_size": 10, "overlap": 1}))
+    F.chunk("body", {"strategy" => "recursive", "separators" => ["##"]})
+      .should eq %(CHUNK(body, {"strategy": "recursive", "separators": ["##"]}))
+    F.top_snippets("body", %(a "quoted" word)).should eq %q(TOP_SNIPPETS(body, "a \"quoted\" word"))
+    F.top_snippets(F.expression(F.chunk("body")), F.field("question"), {num_snippets: 3})
+      .should eq %(TOP_SNIPPETS(CHUNK(body), question, {"num_snippets": 3}))
+  end
+
   it "renders time series aggregations" do
     {F.rate("n"), F.irate("n"), F.increase("n"), F.delta("n"), F.idelta("n"), F.deriv("n")}
       .should eq({"RATE(n)", "IRATE(n)", "INCREASE(n)", "DELTA(n)", "IDELTA(n)", "DERIV(n)"})

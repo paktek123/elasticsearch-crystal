@@ -119,6 +119,33 @@ describe "ES|QL functions" do
         ["a", "b", "c"], true, 4]))
     end
 
+    if Elasticsearch::Test.es_version_at_least?(client, 9, 4)
+      it "sorts by v_cosine" do
+        index = "esql_vector_test"
+        client.indices.delete({:index => index, :ignore => 404})
+        client.indices.create({:index => index, :body => {
+          "mappings" => {"properties" => {
+            "title"     => {"type" => "keyword"},
+            "embedding" => {"type" => "dense_vector", "dims" => 3},
+          }},
+        }})
+        {"far" => [0.0, 0.0, 1.0], "exact" => [1.0, 0.0, 0.0], "near" => [1.0, 1.0, 0.0]}.each do |title, embedding|
+          client.index({:index => index, :id => title, :body => {"title" => title, "embedding" => embedding}})
+        end
+        client.indices.refresh({:index => index})
+
+        query = Elasticsearch::ESQL.from(index)
+          .eval(similarity: F.v_cosine("embedding", [1.0, 0.0, 0.0]))
+          .sort("similarity desc").keep("title", "similarity")
+        rows = client.esql.query({:query => query}).as(JSON::Any)["values"].as_a
+
+        rows.map { |row| row[0].as_s }.should eq ["exact", "near", "far"]
+        client.indices.delete({:index => index})
+      end
+    else
+      pending "the ES|QL vector function spec needs ES >= 9.4"
+    end
+
     if Elasticsearch::Test.es_version_at_least?(client, 9, 2)
       it "runs contains" do
         query = Elasticsearch::ESQL.row(name: "crystal").eval(found: F.contains("name", "yst")).keep("found")

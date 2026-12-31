@@ -1992,6 +1992,11 @@ Elasticsearch::ESQL.from("books")
 | `multi_match` | 9.1 to 9.3 only (preview, removed in 9.4) |
 | `knn` | 9.2+ (preview before 9.4) |
 | `score` | 9.3+ (preview) |
+| `v_cosine`, `v_dot_product`, `v_hamming`, `v_l1_norm`, `v_l2_norm` | 9.3+ (preview before 9.4) |
+| `v_magnitude` | 9.5+ (preview) |
+| `to_dense_vector` | 9.2+ (preview) |
+| `text_embedding` | 9.3+ (preview before 9.4) |
+| `chunk`, `top_snippets` | 9.3+ (preview) |
 
 A String in a field or date argument is a column name; use `F.literal(value)` for a value and `F.expression(text)` to nest a function. `coalesce`, `concat`, `greatest` and `least` take no bare String, so each one is `F.field(name)` or `F.literal(value)`. Search text, delimiters and patterns, such as the prefix of `starts_with` or the regex of `replace`, are values: a String there is quoted. Time spans such as `"1 month"` are validated:
 
@@ -1999,6 +2004,15 @@ A String in a field or date argument is a column name; use `F.literal(value)` fo
 Elasticsearch::ESQL.from("staff")
   .eval(label: F.coalesce(F.field("nickname"), F.literal("none")))
   .stats(total: F.count, by: F.date_trunc("1 month", "hired"))
+```
+
+A vector argument of the `v_` functions is a column name, an `Expression` or an Array of numbers. The text of `text_embedding` and the query of `top_snippets` are values, and `chunk` and `top_snippets` take optional named settings:
+
+```crystal
+Elasticsearch::ESQL.from("books")
+  .eval(similarity: F.v_cosine("embedding", [0.1, 0.2, 0.3]),
+    snippets: F.top_snippets("description", user_input, {num_snippets: 3}))
+  .sort("similarity desc")
 ```
 
 The time series aggregations (`rate` to `absent_over_time` above) go in the `stats` of an `ESQL.ts` query. Wrap one in `F.expression` to aggregate it across series. Except `count_distinct_over_time` and `percentile_over_time`, they take an optional window, a time span like the size of `tbucket` (before 9.4, a multiple of it):
