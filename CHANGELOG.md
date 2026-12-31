@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Bulk helper: `routing`, `timeout`, `wait_for_active_shards`, `require_alias` and `require_data_stream` request parameters, `retry_on_status` (default `[429]`) for failed items and failed requests, and `refresh_on_completion` (Elasticsearch 8.19 and 9.x). ([#516](https://github.com/paktek123/elasticsearch-crystal/issues/516))
 - Query DSL helpers on `DSL::A`: `geo_bounds`, `geo_centroid`, `geo_distance`, `geohex_grid`, `geo_line`, `ip_range`, `ip_prefix`, `variable_width_histogram`, `adjacency_matrix`, `diversified_sampler`, `children`, `parent`, `extended_stats_bucket`, `cumulative_cardinality`, `serial_diff`, `normalize` and `moving_percentiles` (Elasticsearch 8.19 and 9.x; `geohex_grid` and `geo_line` need a Gold license or higher). ([#514](https://github.com/paktek123/elasticsearch-crystal/issues/514))
 - Query DSL helpers on `DSL::Q`: `span_term`, `span_near`, `span_or`, `span_not`, `span_first`, `span_containing`, `span_within`, `span_multi`, `span_field_masking`, `intervals`, `geo_shape`, `geo_grid` and `parent_id` (Elasticsearch 8.19 and 9.x). ([#515](https://github.com/paktek123/elasticsearch-crystal/issues/515))
 - Bulk helper: `on_success` is called with each successful action and its response item (to collect generated ids), and `on_flush` after each chunk with the running success and failure counts (client-side; Elasticsearch 8.19 and 9.x). ([#500](https://github.com/paktek123/elasticsearch-crystal/issues/500))
