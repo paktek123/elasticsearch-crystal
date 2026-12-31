@@ -2059,7 +2059,8 @@ data sources and `reload_secure_settings` are redacted, and a body that is not v
 `[N bytes]`. Bodies of successful streamed responses are not logged.
 
 For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same
-`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`,\n`cluster_name`, `node_name`),
+`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`,
+`cluster_name`, `node_name`),
 so an OpenTelemetry span can be opened in one and closed in the other:
 
 ```crystal
