@@ -643,6 +643,11 @@ module Elasticsearch
           if target.each_byte.any? { |byte| byte <= 0x20 || byte == 0x7F }
             raise ArgumentError.new("Request path must not have whitespace or control characters; percent-encode them")
           end
+          # The target is not quoted: it can be long and hold ids or search terms
+          if (limit = config.max_path_length) && target.bytesize > limit
+            raise ArgumentError.new("Request path and query string are #{target.bytesize} bytes, more than :max_path_length (#{limit}); " \
+                                    "Elasticsearch limits the request line with http.max_initial_line_length (4kb by default)")
+          end
         end
 
         # Raises `ArgumentError` for a per-request `Authorization` header when the client
