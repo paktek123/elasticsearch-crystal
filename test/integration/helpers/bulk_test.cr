@@ -17,6 +17,23 @@ describe Elasticsearch::Helpers::BulkIndexer do
     end
   end
 
+  it "makes documents searchable with refresh_on_completion" do
+    client = Elasticsearch::Test.client
+    index = "bulk_helper_refresh_test"
+    client.indices.delete({:index => index, :ignore => 404})
+    begin
+      # no periodic refresh, so only the helper's one can make the documents visible
+      client.indices.create({:index => index, :body => {"settings" => {"index.refresh_interval" => "-1"}}})
+      actions = (0...25).map { |i| Elasticsearch::Helpers::BulkAction.new("index", source: {"n" => i}) }
+      indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: index, chunk_size: 10,
+        timeout: "1m", wait_for_active_shards: 1, refresh_on_completion: true)
+      indexer.run(actions).success_count.should eq 25
+      client.count({:index => index}).as(JSON::Any)["count"].as_i.should eq 25
+    ensure
+      client.indices.delete({:index => index, :ignore => 404})
+    end
+  end
+
   it "reports a stale if_seq_no/if_primary_term as a 409 item" do
     client = Elasticsearch::Test.client
     index = "bulk_helper_conflict_test"

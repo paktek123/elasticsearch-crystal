@@ -298,6 +298,92 @@ describe Elasticsearch::Helpers::BulkIndexer do
     indexer.bodies[1].should eq %({"index":{"_index":"t","_id":"2","if_seq_no":7,"if_primary_term":1,"pipeline":"p"}}\n{"a":2}\n)
   end
 
+  it "sends the request parameters that are set" do
+    client = Elasticsearch::Test::FakeClient.new
+    client.recorder.respond_with(200, %({"errors":false,"items":[{"index":{"status":200}}]}))
+    Elasticsearch::Helpers::BulkIndexer.new(client, routing: "r1", timeout: "2m",
+      wait_for_active_shards: "all", require_alias: true, require_data_stream: false).run(index_actions(1))
+    client.recorder.last.params.should eq({"routing" => "r1", "timeout" => "2m",
+                                           "wait_for_active_shards" => "all", "require_alias" => "true", "require_data_stream" => "false"})
+    Elasticsearch::Helpers::BulkIndexer.new(client, wait_for_active_shards: 2).run(index_actions(1))
+    client.recorder.last.params.should eq({"wait_for_active_shards" => "2"})
+    Elasticsearch::Helpers::BulkIndexer.new(client).run(index_actions(1))
+    client.recorder.last.params.should be_empty
+  end
+
+  it "retries items with a status in retry_on_status" do
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 1, retry_on_status: [503])
+    indexer.responses = [[200, 503], [200]]
+    indexer.run(index_actions(2)).success_count.should eq 2
+    indexer.bodies.map { |b| b.lines.size // 2 }.should eq [2, 1]
+
+    # 429 is not retried once it is left out of the list
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 1, retry_on_status: [503], raise_on_error: false)
+    indexer.responses = [[429]]
+    indexer.run(index_actions(1)).errors.size.should eq 1
+    indexer.bodies.size.should eq 1
+  end
+
+  it "retries a whole request with a status in retry_on_status" do
+    client = Elasticsearch::Test::FakeClient.new
+    client.recorder.queued << Elasticsearch::API::Common::Response.new(503, "{}", HTTP::Headers.new)
+    client.recorder.respond_with(200, %({"errors":false,"items":[{"index":{"status":200}}]}))
+    indexer = Elasticsearch::Helpers::BulkIndexer.new(client, max_retries: 1,
+      initial_backoff: 1.millisecond, retry_on_status: [429, 503])
+    indexer.run(index_actions(1)).success_count.should eq 1
+    client.recorder.requests.size.should eq 2
+    client.recorder.requests[0].body.should eq client.recorder.requests[1].body
+  end
+
+  it "raises BulkRequestError once the retries of a whole request run out" do
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 2, retry_on_status: [503], raise_on_error: false)
+    indexer.raw_response = {503, "unavailable"}
+    error = expect_raises(Elasticsearch::Helpers::BulkRequestError) { indexer.run(index_actions(1)) }
+    error.status.should eq 503
+    indexer.bodies.size.should eq 3
+    indexer.sleeps.size.should eq 2
+  end
+
+  it "reports a whole-request 429 as item errors when it is not retried" do
+    indexer = FakeBulkIndexer.new(bulk_client, max_retries: 2, retry_on_status: [503], raise_on_error: false)
+    indexer.raw_response = {429, "{}"}
+    result = indexer.run(index_actions(2))
+    result.errors.map { |e| e["index"]["status"].as_i }.should eq [429, 429]
+    indexer.bodies.size.should eq 1
+  end
+
+  it "refreshes once after the last chunk with run and consume" do
+    client = Elasticsearch::Test::FakeClient.new
+    client.recorder.respond_with(200, %({"errors":false,"items":[{"index":{"status":200}}]}))
+    indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "i", chunk_size: 1, refresh_on_completion: true)
+    indexer.run(index_actions(2))
+    client.recorder.requests.map(&.path).should eq ["i/_bulk", "i/_bulk", "i/_refresh"]
+
+    client.recorder.requests.clear
+    channel = Channel(Elasticsearch::Helpers::BulkAction).new(2)
+    index_actions(2).each { |a| channel.send(a) }
+    channel.close
+    Elasticsearch::Helpers::BulkIndexer.new(client, chunk_size: 1, refresh_on_completion: "other").consume(channel)
+    client.recorder.requests.map(&.path).should eq ["_bulk", "_bulk", "other/_refresh"]
+  end
+
+  it "does not refresh when run or consume raises" do
+    client = Elasticsearch::Test::FakeClient.new
+    client.recorder.respond_with(200, %({"errors":true,"items":[{"index":{"status":400}}]}))
+    indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "i", refresh_on_completion: true)
+    expect_raises(Elasticsearch::Helpers::BulkIndexError) { indexer.run(index_actions(1)) }
+    channel = Channel(Elasticsearch::Helpers::BulkAction).new(1)
+    channel.send(index_actions(1)[0])
+    channel.close
+    expect_raises(Elasticsearch::Helpers::BulkIndexError) { indexer.consume(channel) }
+    client.recorder.requests.map(&.path).should eq ["i/_bulk", "i/_bulk"]
+  end
+
+  it "rejects refresh_on_completion without an index to refresh" do
+    expect_raises(ArgumentError) { FakeBulkIndexer.new(bulk_client, refresh_on_completion: true) }
+    expect_raises(ArgumentError) { FakeBulkIndexer.new(bulk_client, index: "i", refresh_on_completion: " ") }
+  end
+
   it "accepts an Iterator of actions" do
     indexer = FakeBulkIndexer.new(bulk_client)
     indexer.run(index_actions(3).each).success_count.should eq 3
