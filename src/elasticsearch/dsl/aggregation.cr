@@ -344,6 +344,69 @@ module Elasticsearch
         build_without_field("bucket_sort", options)
       end
 
+      # The bounding box of a `point` or `shape` field.
+      def cartesian_bounds(field, **options) : Aggregation
+        build("cartesian_bounds", field, options)
+      end
+
+      # The centroid of a `point` or `shape` field.
+      def cartesian_centroid(field, **options) : Aggregation
+        build("cartesian_centroid", field, options)
+      end
+
+      # `A.matrix_stats(["price", "year"])`
+      def matrix_stats(fields : Array, **options) : Aggregation
+        build_without_field("matrix_stats", options, fields: fields)
+      end
+
+      # Each entry is a field name or a `{field: ..., exclude: ...}` entry, and `filter:` takes a query:
+      # `A.frequent_item_sets(["genre", "author"], filter: Q.term("status", "published"))`
+      def frequent_item_sets(fields : Array, **options) : Aggregation
+        build_without_field("frequent_item_sets", options, fields: fields.map { |field| lookup(field) })
+      end
+
+      # `a` and `b` are field names or `{field: ..., filter: ...}` entries:
+      # `A.t_test(a: "before", b: "after", type: "paired")`
+      def t_test(*, a, b, **options) : Aggregation
+        build_without_field("t_test", options, a: lookup(a), b: lookup(b))
+      end
+
+      # Takes `init_script:` and `params:` as options. The scripts are run as code, so don't
+      # build them from untrusted input; pass values in `params:`.
+      #
+      # Not available in Elasticsearch Serverless.
+      def scripted_metric(*, map_script, combine_script, reduce_script, **options) : Aggregation
+        build_without_field("scripted_metric", options, map_script: map_script,
+          combine_script: combine_script, reduce_script: reduce_script)
+      end
+
+      # For time series indices. In technical preview.
+      def time_series(**options) : Aggregation
+        build_without_field("time_series", options)
+      end
+
+      # Goes next to a histogram with at least 22 buckets: `A.change_point("per_day>sales")`.
+      # Experimental in Elasticsearch 8.19, preview in 9.0 and 9.1, GA in 9.2+.
+      def change_point(buckets_path : String | Array, **options) : Aggregation
+        build_without_field("change_point", options, buckets_path: buckets_path)
+      end
+
+      # Goes inside a multi-bucket aggregation; `buckets_path` maps the input fields of the
+      # trained model to paths: `A.inference({cost: "avg_cost"}, model_id: "my-model")`
+      def inference(buckets_path : String | Array | Hash | NamedTuple, *, model_id, **options) : Aggregation
+        build_without_field("inference", options, buckets_path: buckets_path, model_id: model_id)
+      end
+
+      # `function` is such as `{count_correlation: {indicator: {expectations: [1.0, 2.0], doc_count: 10}}}`.
+      def bucket_correlation(buckets_path : String | Array, *, function, **options) : Aggregation
+        build_without_field("bucket_correlation", options, buckets_path: buckets_path, function: function)
+      end
+
+      # A Kolmogorov-Smirnov test on bucket counts: `A.bucket_count_ks_test("latency_ranges>_count")`
+      def bucket_count_ks_test(buckets_path : String | Array, **options) : Aggregation
+        build_without_field("bucket_count_ks_test", options, buckets_path: buckets_path)
+      end
+
       # Any aggregation type: `A.raw("matrix_stats", {fields: ["price", "year"]})`
       def raw(type, params : Hash | NamedTuple, **options) : Aggregation
         Aggregation.new(type.to_s, DSL.json(params).as_h.merge(DSL.object(options)))
