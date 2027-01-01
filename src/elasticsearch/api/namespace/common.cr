@@ -485,7 +485,7 @@ module Elasticsearch
 
           instrument(endpoint || endpoint_name(caller_path), method.to_s, target, send_body) do |event|
             response = exchange_with_retries(event, method.to_s, target, request_headers, wire_body, request_timeout, ignore, delivery_for(method.to_s, retry))
-            event.status = response.status_code
+            record_response(event, response)
             trace_body("response", event.path, response.body)
 
             verify_product(response)
@@ -532,7 +532,7 @@ module Elasticsearch
                     next nil
                   end
 
-                  event.status = response.status_code
+                  record_response(event, response)
                   verify_product(response)
                   log_warnings(Response.parse_warnings(response.headers.get?("Warning")))
 
@@ -642,6 +642,11 @@ module Elasticsearch
         private def check_target(target : String) : Nil
           if target.each_byte.any? { |byte| byte <= 0x20 || byte == 0x7F }
             raise ArgumentError.new("Request path must not have whitespace or control characters; percent-encode them")
+          end
+          # The target is not quoted: it can be long and hold ids or search terms
+          if (limit = config.max_path_length) && target.bytesize > limit
+            raise ArgumentError.new("Request path and query string are #{target.bytesize} bytes, more than :max_path_length (#{limit}); " \
+                                    "Elasticsearch limits the request line with http.max_initial_line_length (4kb by default)")
           end
         end
 
@@ -886,6 +891,14 @@ module Elasticsearch
         private def skip_body(response : HTTP::Client::Response) : Nil
           response.body_io?.try { |io| Elasticsearch::Transport::LimitedBody.skip_all(io, config.max_response_size) }
         rescue Elasticsearch::ConnectionError
+        end
+
+        # Records on `event` the status of the final response and who sent it.
+        private def record_response(event : Elasticsearch::RequestEvent, response : HTTP::Client::Response) : Nil
+          event.status = response.status_code
+          headers = response.headers
+          event.cluster_name = headers["X-Found-Handling-Cluster"]?.presence || headers["Elastic-Cluster-Name"]?.presence
+          event.node_name = headers["X-Found-Handling-Instance"]?.presence
         end
 
         # The node for the next attempt, recorded on `event`.

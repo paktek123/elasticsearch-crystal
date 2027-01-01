@@ -76,6 +76,43 @@ private def with_nodes(hook : Elasticsearch::Instrumentation, statuses : Array(I
   end
 end
 
+# A local node that answers its nth request with the nth status and headers, repeating
+# the last one; yields a client of it.
+private def with_replies(hook : Elasticsearch::Instrumentation, replies : Array({Int32, Hash(String, String)}), &)
+  served = 0
+  server = HTTP::Server.new do |context|
+    status, headers = replies[Math.min(served, replies.size - 1)]
+    served += 1
+    context.response.status_code = status
+    context.response.content_type = "application/json"
+    headers.each { |name, value| context.response.headers[name] = value }
+    context.response.print "{}"
+  end
+  port = server.bind_tcp("127.0.0.1", 0).port
+  spawn { server.listen }
+  Fiber.yield
+  client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :instrumentation => hook, :max_retries => 1})
+  begin
+    yield client
+  ensure
+    client.close
+    server.close
+  end
+end
+
+private class NameRecording < Elasticsearch::Instrumentation
+  getter before = [] of {String?, String?}
+  getter after = [] of {Int32?, String?, String?}
+
+  def before_request(event : Elasticsearch::RequestEvent) : Nil
+    @before << {event.cluster_name, event.node_name}
+  end
+
+  def after_request(event : Elasticsearch::RequestEvent) : Nil
+    @after << {event.status, event.cluster_name, event.node_name}
+  end
+end
+
 private class NodeRecording < Elasticsearch::Instrumentation
   getter before = [] of {String?, Int32?, Int32}
   getter after = [] of {String?, Int32?, Int32}
@@ -139,6 +176,49 @@ describe "observability" do
     client = Elasticsearch::API::Client.new({:host => "127.0.0.1", :port => port, :instrumentation => hook, :max_retries => 1})
     expect_raises(Elasticsearch::ConnectionError) { client.info }
     hook.after.should eq [{"127.0.0.1", port, 1}]
+  end
+
+  {false, true}.each do |streaming|
+    form = streaming ? "streaming" : "plain"
+
+    {
+      {"the Cloud cluster header", {"X-Found-Handling-Cluster" => "cloud"}, "cloud", nil},
+      {"the Cloud instance header", {"X-Found-Handling-Instance" => "instance-0"}, nil, "instance-0"},
+      {"the cluster name header", {"Elastic-Cluster-Name" => "self-managed"}, "self-managed", nil},
+      {"both cluster headers", {"X-Found-Handling-Cluster" => "cloud", "Elastic-Cluster-Name" => "self-managed"}, "cloud", nil},
+      {"an empty Cloud header", {"X-Found-Handling-Cluster" => "", "Elastic-Cluster-Name" => "self-managed"}, "self-managed", nil},
+      {"only empty headers", {"X-Found-Handling-Cluster" => "", "Elastic-Cluster-Name" => "", "X-Found-Handling-Instance" => ""}, nil, nil},
+      {"no header", {} of String => String, nil, nil},
+    }.each do |name, headers, cluster, node|
+      it "reports who answered a #{form} request with #{name}" do
+        hook = NameRecording.new
+        with_replies(hook, [{200, headers}]) do |client|
+          streaming ? client.perform_request("GET", "i") { } : client.perform_request("GET", "i")
+        end
+        hook.before.should eq [{nil, nil}]
+        hook.after.should eq [{200, cluster, node}]
+      end
+    end
+
+    it "reports who answered a #{form} request with a 4xx status" do
+      hook = NameRecording.new
+      headers = {"X-Found-Handling-Cluster" => "cloud", "X-Found-Handling-Instance" => "instance-0"}
+      with_replies(hook, [{404, headers}]) do |client|
+        expect_raises(Elasticsearch::NotFoundError) do
+          streaming ? client.perform_request("GET", "i") { } : client.perform_request("GET", "i")
+        end
+      end
+      hook.after.should eq [{404, "cloud", "instance-0"}]
+    end
+
+    it "reports who sent the final response to a retried #{form} request" do
+      hook = NameRecording.new
+      first = {"X-Found-Handling-Cluster" => "first", "X-Found-Handling-Instance" => "instance-0"}
+      with_replies(hook, [{503, first}, {200, {"Elastic-Cluster-Name" => "second"}}]) do |client|
+        streaming ? client.perform_request("GET", "i") { } : client.perform_request("GET", "i")
+      end
+      hook.after.should eq [{200, "second", nil}]
+    end
   end
 
   it "logs method, path, status and duration without the query string or credentials" do
@@ -275,6 +355,8 @@ describe "observability" do
       logs.check(:debug, /^GET \/ Elasticsearch::ConnectionError /)
     end
     hook.events.first.status.should be_nil
+    hook.events.first.cluster_name.should be_nil
+    hook.events.first.node_name.should be_nil
     hook.events.first.error.should be_a(Elasticsearch::ConnectionError)
   end
 

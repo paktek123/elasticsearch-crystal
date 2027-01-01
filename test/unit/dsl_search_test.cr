@@ -186,6 +186,8 @@ describe Elasticsearch::DSL::Search do
     one = search.knn("vec", [0.5_f32, 1.0_f32], k: 2, num_candidates: 10, filter: Q.term("s", "y"))
     first = %({"field":"vec","query_vector":[0.5,1.0],"k":2,"num_candidates":10,"filter":#{TERM}})
     render one, %({"knn":#{first}})
+    render search.knn("vec", "PczMzT9mZmYAAAAA", k: 2),
+      %({"knn":{"field":"vec","query_vector":"PczMzT9mZmYAAAAA","k":2}})
 
     two = one.knn("other", k: 1, filter: [Q.term("s", "y")], query_vector_builder: {text_embedding: {model_id: "m", model_text: "t"}})
     second = %({"field":"other","k":1,"filter":[#{TERM}],"query_vector_builder":{"text_embedding":{"model_id":"m","model_text":"t"}}})

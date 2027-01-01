@@ -56,6 +56,22 @@ describe "ES|QL functions" do
       row.should eq JSON.parse(%([14, 2024, "2024-03", true, "2024-03-01", 7, 3, 7.0, "5", true, "10.0.0.1"]))
     end
 
+    it "runs the multivalue functions" do
+      query = Elasticsearch::ESQL.row(n: [3, 1, 2, 2])
+        .eval({
+          "total"  => F.mv_sum("n"),
+          "size"   => F.mv_count("n"),
+          "unique" => F.mv_count(F.expression(F.mv_dedupe("n"))),
+          "sorted" => F.mv_sort("n", :desc),
+          "part"   => F.mv_slice("n", 0, 1),
+          "joined" => F.mv_concat(F.expression(F.to_string("n")), "-"),
+        })
+        .keep("total", "size", "unique", "sorted", "part", "joined")
+      row = client.esql.query({:query => query}).as(JSON::Any)["values"][0]
+
+      row.should eq JSON.parse(%([8, 4, 3, [3, 2, 2, 1], [3, 1], "3-1-2-2"]))
+    end
+
     if Elasticsearch::Test.es_version_at_least?(client, 9, 4)
       it "sums rates of a time series index by tbucket" do
         index = "esql_time_series_test"
