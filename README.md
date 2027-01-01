@@ -700,27 +700,32 @@ Elasticsearch::DSL::Search.new.size(0)
   - Geo: `geo_distance(field, location, distance:)`, `geo_bounding_box(field, box)`,
     `geo_shape(field, shape:, relation:)` (or `indexed_shape:`),
     `geo_grid(field, geohash:)` (or `geotile:`, `geohex:`)
+  - Shape: `shape(field, shape:, relation:)` (or `indexed_shape:`)
   - Specialized: `more_like_this(like, fields:)`, `distance_feature(field, origin:, pivot:)`,
-    `rank_feature(field)`, `percolate(field, document:)` (or `documents:`), `pinned(organic, ids:)`
+    `rank_feature(field)`, `script(script)`, `percolate(field, document:)` (or `documents:`), `pinned(organic, ids:)`
     (or `docs:`), `rule(organic, ruleset_ids:, match_criteria:)` (8.15+)
 - `raw` builds any other query type, and combines with `&`, `|` and `~` like the rest:
-  `Q.raw("script", {script: {source: "doc['likes'].value > 1"}})`.
+  `Q.raw("wrapper", {query: "eyJtYXRjaF9hbGwiOnt9fQ=="})`.
 - Aggregations, nested with `aggs(name, aggregation)`; extra named arguments become options:
   - Metrics: `avg`, `sum`, `min`, `max`, `cardinality`, `value_count`, `stats`, `extended_stats`, `percentiles`,
     `top_hits`, `top_metrics(metrics, sort:)`, `weighted_avg(value:, weight:)`, `percentile_ranks(field, values)`,
     `median_absolute_deviation`, `boxplot`, `string_stats`, `rate`, `roaring_bitmap` (9.6+), `geo_bounds`,
-    `geo_centroid`, `geo_line(point:, sort:)` (Gold license or higher).
+    `geo_centroid`, `geo_line(point:, sort:)` (Gold license or higher), `cartesian_bounds`, `cartesian_centroid`,
+    `matrix_stats(fields)`, `t_test(a:, b:)`, `scripted_metric(map_script:, combine_script:, reduce_script:)`
+    (not on Serverless).
   - Buckets: `terms`, `multi_terms(terms)`, `rare_terms`, `significant_terms`, `significant_text`,
     `categorize_text`, `date_histogram`, `auto_date_histogram`, `histogram`, `range`, `date_range`, `missing`,
     `filter`, `filters`, `nested`, `reverse_nested`, `global`, `composite`, `sampler`,
     `random_sampler(probability)`, `geohash_grid`, `geotile_grid`, `geohex_grid` (Gold license or higher),
     `geo_distance(field, origin:, ranges:)`, `ip_range(field, ranges)`, `ip_prefix(field, prefix_length:)`,
     `variable_width_histogram(field, buckets:)`, `adjacency_matrix(filters)`, `diversified_sampler`,
-    `children(type)`, `parent(type)`.
+    `children(type)`, `parent(type)`, `frequent_item_sets(fields)`, `time_series` (technical preview).
   - Pipeline: `avg_bucket`, `sum_bucket`, `min_bucket`, `max_bucket`, `stats_bucket`, `percentiles_bucket`,
     `derivative`, `cumulative_sum`, `moving_fn(buckets_path, script, window:)`, `bucket_script`,
     `bucket_selector`, `bucket_sort`, `extended_stats_bucket`, `cumulative_cardinality`, `serial_diff`,
-    `normalize(buckets_path, method:)`, `moving_percentiles(buckets_path, window:)`.
+    `normalize(buckets_path, method:)`, `moving_percentiles(buckets_path, window:)`, `change_point` (GA 9.2+,
+    preview or experimental before), `inference(buckets_path, model_id:)`,
+    `bucket_correlation(buckets_path, function:)`, `bucket_count_ks_test`.
   - Any other type: `raw(type, params)`.
 - `a & b` requires both, `a | b` at least one and `~a` excludes `a`, merging `bool` queries as
   elasticsearch-py's `Q` does. Unlike py, a `bool` is kept nested whenever merging it would change which documents
