@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `:max_path_length` setting (bytes, unset by default): a request whose path and query string are longer raises `ArgumentError` before it is sent (client-side; Elasticsearch 8.19 and 9.x). ([#522](https://github.com/paktek123/elasticsearch-crystal/issues/522))
 - `RequestEvent#cluster_name` and `#node_name` tell `:instrumentation` hooks which cluster and node answered, read from the response headers (Elastic Cloud on 8.19 and 9.x; self-managed 9.6+ names the cluster when `http.headers.cluster_name.enabled` is true). ([#521](https://github.com/paktek123/elasticsearch-crystal/issues/521))
 - Bulk helper: `routing`, `timeout`, `wait_for_active_shards`, `require_alias` and `require_data_stream` request parameters, `retry_on_status` (default `[429]`) for failed items and failed requests, and `refresh_on_completion` (Elasticsearch 8.19 and 9.x). ([#516](https://github.com/paktek123/elasticsearch-crystal/issues/516))
 - Query DSL helpers on `DSL::A`: `geo_bounds`, `geo_centroid`, `geo_distance`, `geohex_grid`, `geo_line`, `ip_range`, `ip_prefix`, `variable_width_histogram`, `adjacency_matrix`, `diversified_sampler`, `children`, `parent`, `extended_stats_bucket`, `cumulative_cardinality`, `serial_diff`, `normalize` and `moving_percentiles` (Elasticsearch 8.19 and 9.x; `geohex_grid` and `geo_line` need a Gold license or higher). ([#514](https://github.com/paktek123/elasticsearch-crystal/issues/514))
