@@ -2000,6 +2000,14 @@ Elasticsearch::ESQL.from("books")
 | `tbucket` | 9.2+; with a bucket count 9.4+ |
 | `trange` | 9.3+ |
 | `top`, `weighted_avg` | 8.15+ |
+| `mv_avg`, `mv_concat`, `mv_count`, `mv_dedupe`, `mv_max`, `mv_median`, `mv_min`, `mv_sum` | 8.11+ |
+| `mv_first`, `mv_last` | 8.13+ |
+| `mv_slice`, `mv_sort`, `mv_zip` | 8.14+ |
+| `mv_append` | 8.15+ |
+| `mv_median_absolute_deviation`, `mv_percentile` | 8.16+ |
+| `mv_contains` | 9.2+ (preview) |
+| `mv_intersection` | 9.3+ (preview) |
+| `mv_intersects`, `mv_union`, `mv_difference` | 9.4+ (preview) |
 | `std_dev` | 8.18+ or 9.0+ |
 | `categorize` (platinum or trial license) | 8.18+ or 9.0+ (preview in 8.18 and 9.0) |
 | `values` | 8.14+ (preview before 9.4) |
@@ -2076,7 +2084,8 @@ data sources and `reload_secure_settings` are redacted, and a body that is not v
 `[N bytes]`. Bodies of successful streamed responses are not logged.
 
 For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same
-`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`),
+`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`,
+`cluster_name`, `node_name`),
 so an OpenTelemetry span can be opened in one and closed in the other:
 
 ```crystal
@@ -2119,6 +2128,13 @@ In `after_request`, `host` and `port` name the node of the last attempt (both ni
 `before_request`), e.g. for the OpenTelemetry attributes `server.address` and `server.port`.
 `retries` is the number of retries counted in `:max_retries`, 0 when the first attempt is final.
 Resending on a new socket after a broken pooled connection is not counted.
+
+`cluster_name` and `node_name` name the cluster and node that answered, which `host` and `port`
+do not tell behind a load balancer or proxy. They are read from the headers of the final
+response, so no request is added, and are nil when the response does not name them or none was
+received. Elastic Cloud names both. A self-managed cluster names only the cluster, from
+Elasticsearch 9.6 with `http.headers.cluster_name.enabled: true` (off by default). Use
+`cluster_name` for the OpenTelemetry attribute `db.namespace`.
 
 ## Custom headers and X-Opaque-Id
 
@@ -2190,6 +2206,7 @@ client = Elasticsearch::API::Client.new({
   :request_timeout => "30.5", # seconds, applies to read and write, no default
   :max_idle_time   => 50,    # seconds an idle connection is still reused (default 50)
   :max_response_size => 536_870_912, # bytes, default 512 MiB; nil for no limit
+  :max_path_length => 4000, # bytes of path and query string, no default (no check)
 })
 ```
 
@@ -2198,6 +2215,7 @@ client = Elasticsearch::API::Client.new({
 - Override the request timeout per call; it is not sent to Elasticsearch: `client.search({:index => "logs", :request_timeout => 30})`. When no client-wide `:request_timeout` is set, such a call discards its connection afterwards, so always passing the override costs connection reuse.
 - A pooled connection that has been idle for longer than `:max_idle_time` seconds (default 50) is closed, and the request goes out on a new one, whatever its method. Servers and load balancers close idle connections, often after 60 seconds, and a POST sent on such a connection fails without being resent. Keep the value below the shortest idle timeout between the client and Elasticsearch; `0` disables the check. A negative or non-numeric value raises `ArgumentError` when the client is built.
 - A response body larger than `:max_response_size` bytes raises `Elasticsearch::ResponseTooLargeError`. The size is counted after decompression, as the body is read, and error responses count too. The request is not retried and the connection is closed. Raise the limit for larger responses, or pass a block to `perform_request`: what the block reads from `body_io` is not limited. For the streaming inference APIs the limit applies to each event. `nil` (or `0`) disables it; other values that are not a whole number of bytes up to 2147483647 raise `ArgumentError`.
+- With `:max_path_length`, a request whose target (the path, including any path of `:url`, plus `?` and the query string, percent-encoded as sent) is longer than this many bytes raises `ArgumentError` and is not sent. Elasticsearch rejects a request line longer than `http.max_initial_line_length` (4 KB by default), which also counts the method and HTTP version, and proxies have limits of their own, so set it somewhat below the smallest one. Long index lists and scroll ids in the path are the usual causes. It takes a positive whole number of bytes up to 2147483647; `nil` (the default) disables the check.
 - A reused connection closed by the server is discarded and idempotent requests (GET, HEAD, PUT, DELETE) are resent once on a new connection; this does not count towards `:max_retries`. The new connection is opened for the resend, so other idle connections that went stale do not use it up. POST, and requests sent with `retry: false`, are not resent. On Crystal 1.7 to 1.20, `HTTP::Client` itself may also send a request a second time, see [Retries](#retries).
 - `client.close` closes all pooled connections; the client can not be used afterwards.
 

@@ -68,6 +68,9 @@ module Elasticsearch
       # * `:max_response_size` - bytes (default 512 MiB) a response body may have after
       #   decompression when it is read in full; for the streaming APIs, each event.
       #   `nil` or 0 disables the limit
+      # * `:max_path_length` - bytes a request target (path, any path of `:url` and
+      #   query string, percent-encoded as sent) may have; a longer one raises
+      #   `ArgumentError` and is not sent. No check when unset or `nil`
       # * `:compression` - gzip request bodies (default `false`, `true` with
       #   `:server_mode => :serverless`)
       # * `:compression_level` - gzip level of compressed request bodies, 0 (no
@@ -148,6 +151,8 @@ module Elasticsearch
         getter max_idle_time : Float64
         # Bytes, nil for no limit.
         getter max_response_size : Int32?
+        # Bytes of a request target, nil for no limit.
+        getter max_path_length : Int32?
         # Gzip level of request bodies, nil for the default.
         getter compression_level : Int32?
         getter max_retries : Int32
@@ -181,6 +186,8 @@ module Elasticsearch
           # are read as Strings, and `Settings` has no Symbol value type.
           hash.each do |key, value|
             if value.nil?
+              # the same as unset
+              next if key == :max_path_length
               # `Settings` has no nil: 0 also means no limit
               raise ArgumentError.new("#{key.inspect} must not be nil") unless key == :max_response_size
               settings[key] = 0
@@ -267,6 +274,7 @@ module Elasticsearch
           @max_dead_node_backoff = backoff_from(effective, :max_dead_node_backoff, 30.0)
           @max_idle_time = non_negative_from(effective, :max_idle_time, 50.0)
           @max_response_size = max_response_size_from(effective[:max_response_size]?)
+          @max_path_length = max_path_length_from(effective[:max_path_length]?)
           @compression_level = compression_level_from(effective[:compression_level]?)
           @max_retries = max_retries_from(effective[:max_retries]?)
           @retry_on_status = retry_on_status_from(effective[:retry_on_status]?)
@@ -592,6 +600,18 @@ module Elasticsearch
             raise ArgumentError.new(":max_response_size must be nil or an integer number of bytes, 0 to #{Int32::MAX}, got #{value.inspect}")
           end
           size unless size == 0
+        end
+
+        private def max_path_length_from(value) : Int32?
+          return if value.nil?
+          length = case value
+                   when Int32  then value
+                   when String then value.to_i?
+                   end
+          unless length && length > 0
+            raise ArgumentError.new(":max_path_length must be nil or an integer number of bytes, 1 to #{Int32::MAX}, got #{value.inspect}")
+          end
+          length
         end
 
         private def compression_level_from(value) : Int32?
