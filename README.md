@@ -617,6 +617,14 @@ client.index({:index => "vectors", :body => {"vec" => packed}})
 Elasticsearch::Helpers.unpack_dense_vector(packed) # => Array(Float32)
 ```
 
+On Elasticsearch 9.4+, `query_vector` can be that base64 string too, in a hand-written body or with `DSL::Q.knn`, `DSL::R.knn` and `DSL::Search#knn`:
+
+```crystal
+packed = Elasticsearch::Helpers.pack_dense_vector([0.1, 0.9, 0.0])
+search = Elasticsearch::DSL::Search.new.knn("vec", packed, k: 1, num_candidates: 10)
+client.search({:index => "vectors", :body => search})
+```
+
 Note: the standalone `_knn_search` endpoint was removed in Elasticsearch 9.0 and is not supported; use the `knn` option or a `retriever` of `_search`. For `semantic_text` fields and semantic queries, see "Inference and semantic search" above.
 
 ### Evaluating kNN recall (Elasticsearch 9.6+, experimental)

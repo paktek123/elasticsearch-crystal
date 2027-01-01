@@ -128,6 +128,7 @@ describe Elasticsearch::DSL::Q do
   it "renders the vector and semantic queries" do
     render Q.knn(:vec, [1, 2], k: 3, num_candidates: 10, filter: A_),
       %({"knn":{"field":"vec","query_vector":[1,2],"k":3,"num_candidates":10,"filter":#{TA}}})
+    render Q.knn("vec", "PczMzT9mZmYAAAAA", k: 3), %({"knn":{"field":"vec","query_vector":"PczMzT9mZmYAAAAA","k":3}})
     render Q.knn("vec", query_vector_builder: {text_embedding: {model_id: "m", model_text: "t"}}),
       %({"knn":{"field":"vec","query_vector_builder":{"text_embedding":{"model_id":"m","model_text":"t"}}}})
     render Q.semantic("body", "a b", boost: 2), %({"semantic":{"field":"body","query":"a b","boost":2}})
