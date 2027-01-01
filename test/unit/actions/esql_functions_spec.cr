@@ -113,6 +113,37 @@ describe Elasticsearch::ESQL::Functions do
     expect_raises(ArgumentError) { F.top("n", 3, "up") }
   end
 
+  it "renders multivalue functions" do
+    {
+      F.mv_avg("n")                                  => "MV_AVG(n)",
+      F.mv_count(:n)                                 => "MV_COUNT(n)",
+      F.mv_dedupe("first name")                      => "MV_DEDUPE(`first name`)",
+      F.mv_first(F.expression(F.split("tags", ";"))) => %(MV_FIRST(SPLIT(tags, ";"))),
+      F.mv_last("n")                                 => "MV_LAST(n)",
+      F.mv_max("n")                                  => "MV_MAX(n)",
+      F.mv_median("n")                               => "MV_MEDIAN(n)",
+      F.mv_median_absolute_deviation("n")            => "MV_MEDIAN_ABSOLUTE_DEVIATION(n)",
+      F.mv_min("n")                                  => "MV_MIN(n)",
+      F.mv_sum("n")                                  => "MV_SUM(n)",
+      F.mv_concat("tags", %( "x" ))                  => %q(MV_CONCAT(tags, " \"x\" ")),
+      F.mv_percentile("n", 95)                       => "MV_PERCENTILE(n, 95)",
+      F.mv_percentile("n", 99.9)                     => "MV_PERCENTILE(n, 99.9)",
+      F.mv_slice("n", 1)                             => "MV_SLICE(n, 1)",
+      F.mv_slice("n", -3, -1)                        => "MV_SLICE(n, -3, -1)",
+      F.mv_sort("n", :asc)                           => %(MV_SORT(n, "asc")),
+      F.mv_sort("n", "DESC")                         => %(MV_SORT(n, "desc")),
+      F.mv_zip("a", "b")                             => "MV_ZIP(a, b)",
+      F.mv_zip("a", "b", ":")                        => %(MV_ZIP(a, b, ":")),
+      F.mv_append("a", F.literal("x"))               => %(MV_APPEND(a, "x")),
+      F.mv_contains("a", "b")                        => "MV_CONTAINS(a, b)",
+      F.mv_intersects("a", "b")                      => "MV_INTERSECTS(a, b)",
+      F.mv_intersection("a", "b")                    => "MV_INTERSECTION(a, b)",
+      F.mv_union("a", "b")                           => "MV_UNION(a, b)",
+      F.mv_difference("a", "b")                      => "MV_DIFFERENCE(a, b)",
+    }.each { |actual, expected| actual.should eq expected }
+    expect_raises(ArgumentError, "mv_sort order must be asc or desc") { F.mv_sort("n", "up") }
+  end
+
   it "renders aggregations of expressions" do
     rate = F.expression(F.rate("requests"))
     {F.count(rate), F.count_distinct(rate, 10), F.sum(rate), F.avg(rate)}.should eq(

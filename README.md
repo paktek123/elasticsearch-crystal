@@ -808,7 +808,16 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", ref
 result = indexer.run(actions) # => BulkResult(success_count, errors)
 ```
 
-Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s) for items rejected with HTTP 429, and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`.
+Options: `chunk_size` (500 actions), `max_chunk_bytes` (100 MB), `refresh`, `pipeline`, `routing`, `timeout`, `wait_for_active_shards`, `require_alias`, `require_data_stream` (sent with each `_bulk` request when set), `raise_on_error` (true; raises `BulkIndexError` carrying `errors`, otherwise failed items are returned in `result.errors`), `max_retries` (0) with `initial_backoff` (2s) and `max_backoff` (600s), `retry_on_status` (`[429]`), `refresh_on_completion` (false), and `flush_interval` for `indexer.consume(channel)`, which reads a `Channel(BulkAction)` until it is closed and flushes partial chunks after the interval. Ops are `index`, `create`, `update` (source is e.g. `{"doc" => {...}}`) and `delete` (no source), each with an optional `routing:`.
+
+Failed items with a status in `retry_on_status`, and whole requests that fail with one, are retried up to `max_retries` times. When the retries run out, items (and requests rejected with 429) are reported as failed items; a request that failed with any other status raises `BulkRequestError`. Retrying a status other than 429 may repeat a write that was already applied, for example creating duplicate documents when ids are generated:
+
+```crystal
+indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index",
+  max_retries: 3, retry_on_status: [429, 503], refresh_on_completion: true)
+```
+
+`refresh_on_completion: true` refreshes the default `index` once, after the last chunk of `run` or `consume`, and raises `ArgumentError` without one. Give an index name instead of `true` to refresh that one. Nothing is refreshed when the run raises; other indices that actions name are not refreshed.
 
 `BulkAction.new` also takes the per-item metadata of `_bulk` as named arguments. An option the op does not support raises `ArgumentError`:
 
@@ -836,7 +845,7 @@ indexer = Elasticsearch::Helpers::BulkIndexer.new(client, index: "my_index", con
 
 - When all are busy, reading more actions waits, so memory is bounded by about `concurrency` chunks plus the one being filled.
 - Above 1, chunk order is not guaranteed: actions on the same document may be applied out of order. Keep the default if their order matters.
-- Every item is counted once, and 429 retries and backoff apply to each chunk on its own. `result.errors` is in the order in which chunks finish.
+- Every item is counted once, and retries and backoff apply to each chunk on its own. `result.errors` is in the order in which chunks finish.
 - After a failure that raises (a failed item with `raise_on_error`, a `BulkRequestError` or a connection error), no new chunks are sent; those in flight finish, including their retries, then the first failure is raised to the caller.
 - Each request uses one pooled connection, so keep the client's `:pool_size` (default 10, per node) at least `concurrency`, plus what other fibers need from the same client. Otherwise requests wait for a free connection.
 
@@ -1983,6 +1992,14 @@ Elasticsearch::ESQL.from("books")
 | `tbucket` | 9.2+; with a bucket count 9.4+ |
 | `trange` | 9.3+ |
 | `top`, `weighted_avg` | 8.15+ |
+| `mv_avg`, `mv_concat`, `mv_count`, `mv_dedupe`, `mv_max`, `mv_median`, `mv_min`, `mv_sum` | 8.11+ |
+| `mv_first`, `mv_last` | 8.13+ |
+| `mv_slice`, `mv_sort`, `mv_zip` | 8.14+ |
+| `mv_append` | 8.15+ |
+| `mv_median_absolute_deviation`, `mv_percentile` | 8.16+ |
+| `mv_contains` | 9.2+ (preview) |
+| `mv_intersection` | 9.3+ (preview) |
+| `mv_intersects`, `mv_union`, `mv_difference` | 9.4+ (preview) |
 | `std_dev` | 8.18+ or 9.0+ |
 | `categorize` (platinum or trial license) | 8.18+ or 9.0+ (preview in 8.18 and 9.0) |
 | `values` | 8.14+ (preview before 9.4) |
@@ -2059,7 +2076,8 @@ data sources and `reload_secure_settings` are redacted, and a body that is not v
 `[N bytes]`. Bodies of successful streamed responses are not logged.
 
 For tracing or metrics, pass an `Elasticsearch::Instrumentation`. Both hooks receive the same
-`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`),
+`Elasticsearch::RequestEvent` (`endpoint_name`, `method`, `path`, `status`, `duration`, `error`, `host`, `port`, `retries`,
+`cluster_name`, `node_name`),
 so an OpenTelemetry span can be opened in one and closed in the other:
 
 ```crystal
@@ -2102,6 +2120,13 @@ In `after_request`, `host` and `port` name the node of the last attempt (both ni
 `before_request`), e.g. for the OpenTelemetry attributes `server.address` and `server.port`.
 `retries` is the number of retries counted in `:max_retries`, 0 when the first attempt is final.
 Resending on a new socket after a broken pooled connection is not counted.
+
+`cluster_name` and `node_name` name the cluster and node that answered, which `host` and `port`
+do not tell behind a load balancer or proxy. They are read from the headers of the final
+response, so no request is added, and are nil when the response does not name them or none was
+received. Elastic Cloud names both. A self-managed cluster names only the cluster, from
+Elasticsearch 9.6 with `http.headers.cluster_name.enabled: true` (off by default). Use
+`cluster_name` for the OpenTelemetry attribute `db.namespace`.
 
 ## Custom headers and X-Opaque-Id
 
