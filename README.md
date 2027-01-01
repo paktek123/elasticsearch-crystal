@@ -1992,6 +1992,14 @@ Elasticsearch::ESQL.from("books")
 | `tbucket` | 9.2+; with a bucket count 9.4+ |
 | `trange` | 9.3+ |
 | `top`, `weighted_avg` | 8.15+ |
+| `mv_avg`, `mv_concat`, `mv_count`, `mv_dedupe`, `mv_max`, `mv_median`, `mv_min`, `mv_sum` | 8.11+ |
+| `mv_first`, `mv_last` | 8.13+ |
+| `mv_slice`, `mv_sort`, `mv_zip` | 8.14+ |
+| `mv_append` | 8.15+ |
+| `mv_median_absolute_deviation`, `mv_percentile` | 8.16+ |
+| `mv_contains` | 9.2+ (preview) |
+| `mv_intersection` | 9.3+ (preview) |
+| `mv_intersects`, `mv_union`, `mv_difference` | 9.4+ (preview) |
 | `std_dev` | 8.18+ or 9.0+ |
 | `categorize` (platinum or trial license) | 8.18+ or 9.0+ (preview in 8.18 and 9.0) |
 | `values` | 8.14+ (preview before 9.4) |
