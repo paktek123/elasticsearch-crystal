@@ -22,6 +22,7 @@ describe Elasticsearch::DSL::R do
       R.standard({term: {s: "y"}}, _name: "a") => %({"standard":{"query":#{TERM},"_name":"a"}}),
       R.standard(filter: [Q.term("s", "y")]) => %({"standard":{"filter":[#{TERM}]}}),
       R.knn(:vec, [1, 2], k: 1, filter: nil) => %({"knn":{"field":"vec","query_vector":[1,2],"k":1}}),
+      R.knn("vec", "PczMzT9mZmYAAAAA", k: 1) => %({"knn":{"field":"vec","query_vector":"PczMzT9mZmYAAAAA","k":1}}),
       R.knn("vec", query_vector_builder: {a: 1}) => %({"knn":{"field":"vec","query_vector_builder":{"a":1}}}),
       R.rrf([inner, inner], rank_constant: 5) => %({"rrf":{"retrievers":[#{INNER},#{INNER}],"rank_constant":5}}),
       R.rrf(query: "q", fields: ["a"]) => %({"rrf":{"query":"q","fields":["a"]}}),

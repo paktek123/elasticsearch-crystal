@@ -43,6 +43,20 @@ module Elasticsearch
           }}).as(JSON::Any)
           result["hits"]["hits"][0]["_id"].as_s.should eq("1")
         end
+
+        it "should return the same hits for a base64 query vector as for an Array (ES >= 9.4)" do
+          skip_unless_es(">= 9.4")
+          setup.call
+
+          vector = [0.1, 0.9, 0.0]
+          hits = [vector, Elasticsearch::Helpers.pack_dense_vector(vector)].map do |query_vector|
+            body = Elasticsearch::DSL::Search.new.knn("vec", query_vector, k: 3, num_candidates: 3)
+            result = subject.search({:index => "test_vectors", :body => body}).as(JSON::Any)
+            result["hits"]["hits"].as_a.map { |hit| {hit["_id"].as_s, hit["_score"].as_f} }
+          end
+          hits[0].map(&.first).should eq(["2", "1", "3"])
+          hits[1].should eq(hits[0])
+        end
       end
     end
   end

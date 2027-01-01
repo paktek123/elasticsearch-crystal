@@ -335,8 +335,10 @@ module Elasticsearch
       end
 
       # The `knn` query clause (Elasticsearch 8.12+); `Search#knn` is the top-level search option.
-      # Pass `query_vector_builder:` instead of a vector to have the cluster build one.
-      def knn(field, query_vector : Array? = nil, **options) : Query
+      # `query_vector` is an Array, or the base64 string that `Helpers.pack_dense_vector`
+      # returns (Elasticsearch 9.4+). Pass `query_vector_builder:` instead of a vector
+      # to have the cluster build one.
+      def knn(field, query_vector : Array | String | Nil = nil, **options) : Query
         compound("knn", {field: field.to_s, query_vector: query_vector}, options)
       end
 
