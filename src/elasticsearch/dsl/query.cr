@@ -335,8 +335,10 @@ module Elasticsearch
       end
 
       # The `knn` query clause (Elasticsearch 8.12+); `Search#knn` is the top-level search option.
-      # Pass `query_vector_builder:` instead of a vector to have the cluster build one.
-      def knn(field, query_vector : Array? = nil, **options) : Query
+      # `query_vector` is an Array, or the base64 string that `Helpers.pack_dense_vector`
+      # returns (Elasticsearch 9.4+). Pass `query_vector_builder:` instead of a vector
+      # to have the cluster build one.
+      def knn(field, query_vector : Array | String | Nil = nil, **options) : Query
         compound("knn", {field: field.to_s, query_vector: query_vector}, options)
       end
 
@@ -466,11 +468,20 @@ module Elasticsearch
       # Takes either a GeoJSON or WKT `shape:`, or an `indexed_shape:` such as
       # `{index: "shapes", id: "1", path: "location"}`.
       def geo_shape(field, *, shape = nil, indexed_shape = nil, relation = nil, **options) : Query
-        if shape.nil? == indexed_shape.nil?
-          raise ArgumentError.new("A 'geo_shape' query needs exactly one of shape: and indexed_shape:")
-        end
-        body = DSL.object({shape: shape, indexed_shape: indexed_shape, relation: relation})
-        Query.new("geo_shape", DSL.object(options).merge({field.to_s => JSON::Any.new(body)}))
+        shaped_query("geo_shape", field, shape, indexed_shape, relation, options)
+      end
+
+      # Like `geo_shape`, for `point` and `shape` fields (cartesian coordinates).
+      def shape(field, *, shape = nil, indexed_shape = nil, relation = nil, **options) : Query
+        shaped_query("shape", field, shape, indexed_shape, relation, options)
+      end
+
+      # `Q.script({source: "doc['likes'].value > params.min", params: {min: 1}})`
+      #
+      # The script is run as code, so don't build it from untrusted input; pass values in `params`.
+      # Rejected when the cluster sets `search.allow_expensive_queries` to false.
+      def script(script, **options) : Query
+        compound("script", {script: script}, options)
       end
 
       # Matches a cell of a geo grid aggregation: `Q.geo_grid("location", geohash: "u0")`.
@@ -490,7 +501,7 @@ module Elasticsearch
       # Any other query type, with `params` (a Hash, NamedTuple or JSON object) as its body.
       # `type` and `params` are sent as given, so don't take them from untrusted input.
       #
-      # `Q.raw("script", {script: {source: "doc['likes'].value > 1"}})`
+      # `Q.raw("wrapper", {query: "eyJtYXRjaF9hbGwiOnt9fQ=="})`
       def raw(type, params, **options) : Query
         body = DSL.json(params).as_h? || raise ArgumentError.new("The params of a '#{type}' query must be an object")
         Query.new(type.to_s, DSL.object(options).merge(body))
@@ -505,6 +516,14 @@ module Elasticsearch
       # `{type: {...body, ...options}}`, where the body wins over an option of the same name.
       private def compound(type : String, body : NamedTuple, options : NamedTuple) : Query
         Query.new(type, DSL.object(options).merge(DSL.object(body)))
+      end
+
+      private def shaped_query(type : String, field, shape, indexed_shape, relation, options : NamedTuple) : Query
+        if shape.nil? == indexed_shape.nil?
+          raise ArgumentError.new("A '#{type}' query needs exactly one of shape: and indexed_shape:")
+        end
+        body = DSL.object({shape: shape, indexed_shape: indexed_shape, relation: relation})
+        Query.new(type, DSL.object(options).merge({field.to_s => JSON::Any.new(body)}))
       end
 
       # `{type: {field: value}}`, or `{type: {field: {key: value, ...options}}}` with options.

@@ -10,6 +10,10 @@ module Elasticsearch
     getter path : String
     # HTTP status; nil before the request and when no response was received.
     property status : Int32?
+    # Cluster and node that sent the final response, as named by its headers; set with
+    # `status`, and nil when the response does not name them.
+    property cluster_name : String?
+    property node_name : String?
     # Node the last attempt was sent to; nil in `before_request` and when no node was tried.
     property host : String?
     property port : Int32?

@@ -34,9 +34,10 @@ module Elasticsearch
         build("standard", options, query: query)
       end
 
-      # Pass `k:`, `num_candidates:`, etc. as named arguments, and
-      # `query_vector_builder:` instead of a vector to have the cluster build one.
-      def knn(field, query_vector : Array? = nil, **options) : Retriever
+      # `query_vector` is an Array, or the base64 string that `Helpers.pack_dense_vector`
+      # returns (Elasticsearch 9.4+). Pass `k:`, `num_candidates:`, etc. as named arguments,
+      # and `query_vector_builder:` instead of a vector to have the cluster build one.
+      def knn(field, query_vector : Array | String | Nil = nil, **options) : Retriever
         build("knn", options, field: field.to_s, query_vector: query_vector)
       end
 

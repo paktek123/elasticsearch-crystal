@@ -92,9 +92,11 @@ module Elasticsearch
       end
 
       # Adds an approximate kNN search (Elasticsearch 8.4+; more than one needs 8.7+).
-      # Pass `k:`, `num_candidates:`, `filter:` (a query or an Array of them), etc.
-      # as named arguments, and `query_vector_builder:` instead of a vector.
-      def knn(field, query_vector : Array? = nil, **options) : Search
+      # `query_vector` is an Array, or the base64 string that `Helpers.pack_dense_vector`
+      # returns (Elasticsearch 9.4+). Pass `k:`, `num_candidates:`, `filter:` (a query or
+      # an Array of them), etc. as named arguments, and `query_vector_builder:` instead
+      # of a vector.
+      def knn(field, query_vector : Array | String | Nil = nil, **options) : Search
         clause = DSL.object(options)
         clause["field"] = DSL.json(field.to_s)
         clause["query_vector"] = DSL.json(query_vector) if query_vector

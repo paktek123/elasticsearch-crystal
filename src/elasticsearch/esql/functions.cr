@@ -395,14 +395,133 @@ module Elasticsearch
       # `TOP(field, limit, order)`, the first *limit* values in *order*, `asc` or
       # `desc`. 8.15+.
       def self.top(field : Operand, limit : Int, order : String | Symbol = :asc) : String
-        direction = order.to_s.downcase
-        raise ArgumentError.new("top order must be asc or desc") unless {"asc", "desc"}.includes?(direction)
-        call("TOP", [operand(field), ESQL.literal(limit), ESQL.literal(direction)])
+        call("TOP", [operand(field), ESQL.literal(limit), sort_order("top", order)])
       end
 
       # `WEIGHTED_AVG(field, weight)`. 8.15+.
       def self.weighted_avg(field : Operand, weight : Operand) : String
         call("WEIGHTED_AVG", [operand(field), operand(weight)])
+      end
+
+      # The `mv_` functions reduce, change or compare the values of multivalued fields.
+      #
+      # ```
+      # Elasticsearch::ESQL.from("books")
+      #   .eval(best: F.mv_max("ratings"), authors: F.mv_concat("author", ", "))
+      # ```
+
+      # `MV_AVG(field)`, the average of the values. 8.11+.
+      def self.mv_avg(field : Operand) : String
+        call("MV_AVG", [operand(field)])
+      end
+
+      # `MV_COUNT(field)`, the number of values. 8.11+.
+      def self.mv_count(field : Operand) : String
+        call("MV_COUNT", [operand(field)])
+      end
+
+      # `MV_DEDUPE(field)`, removing duplicate values. 8.11+.
+      def self.mv_dedupe(field : Operand) : String
+        call("MV_DEDUPE", [operand(field)])
+      end
+
+      # `MV_FIRST(field)`, the first value. 8.13+.
+      def self.mv_first(field : Operand) : String
+        call("MV_FIRST", [operand(field)])
+      end
+
+      # `MV_LAST(field)`, the last value. 8.13+.
+      def self.mv_last(field : Operand) : String
+        call("MV_LAST", [operand(field)])
+      end
+
+      # `MV_MAX(field)`, the largest value. 8.11+.
+      def self.mv_max(field : Operand) : String
+        call("MV_MAX", [operand(field)])
+      end
+
+      # `MV_MEDIAN(field)`, the median of the values. 8.11+.
+      def self.mv_median(field : Operand) : String
+        call("MV_MEDIAN", [operand(field)])
+      end
+
+      # `MV_MEDIAN_ABSOLUTE_DEVIATION(field)`. 8.16+.
+      def self.mv_median_absolute_deviation(field : Operand) : String
+        call("MV_MEDIAN_ABSOLUTE_DEVIATION", [operand(field)])
+      end
+
+      # `MV_MIN(field)`, the smallest value. 8.11+.
+      def self.mv_min(field : Operand) : String
+        call("MV_MIN", [operand(field)])
+      end
+
+      # `MV_SUM(field)`, the sum of the values. 8.11+.
+      def self.mv_sum(field : Operand) : String
+        call("MV_SUM", [operand(field)])
+      end
+
+      # `MV_CONCAT(field, delimiter)`, joining string values. 8.11+.
+      def self.mv_concat(field : Operand, delimiter : String | Expression) : String
+        call("MV_CONCAT", [operand(field), bound(delimiter)])
+      end
+
+      # `MV_PERCENTILE(field, percentile)`. 8.16+.
+      def self.mv_percentile(field : Operand, percentile : Int | Float | Expression) : String
+        call("MV_PERCENTILE", [operand(field), bound(percentile)])
+      end
+
+      # `MV_SLICE(field, start[, end])`, the values from *start* to *finish*; positions
+      # start at 0, and a negative one counts from the end. 8.14+.
+      def self.mv_slice(field : Operand, start : Int::Primitive | Expression, finish : Int::Primitive | Expression | Nil = nil) : String
+        arguments = [operand(field), bound(start)]
+        arguments << bound(finish) if finish
+        call("MV_SLICE", arguments)
+      end
+
+      # `MV_SORT(field, order)`, sorting the values in *order*, `asc` or `desc`. 8.14+.
+      def self.mv_sort(field : Operand, order : String | Symbol) : String
+        call("MV_SORT", [operand(field), sort_order("mv_sort", order)])
+      end
+
+      # `MV_ZIP(left, right[, delimiter])`, joining the values of two fields pairwise,
+      # with `,` unless *delimiter* is given. 8.14+.
+      def self.mv_zip(left : Operand, right : Operand, delimiter : String | Expression | Nil = nil) : String
+        arguments = [operand(left), operand(right)]
+        arguments << bound(delimiter) if delimiter
+        call("MV_ZIP", arguments)
+      end
+
+      # `MV_APPEND(first, second)`, the values of both. 8.15+.
+      def self.mv_append(first : Operand, second : Operand) : String
+        call("MV_APPEND", [operand(first), operand(second)])
+      end
+
+      # `MV_CONTAINS(superset, subset)`: whether *superset* has every value of *subset*.
+      # 9.2+ (preview).
+      def self.mv_contains(superset : Operand, subset : Operand) : String
+        call("MV_CONTAINS", [operand(superset), operand(subset)])
+      end
+
+      # `MV_INTERSECTS(first, second)`: whether they share a value. 9.4+ (preview).
+      def self.mv_intersects(first : Operand, second : Operand) : String
+        call("MV_INTERSECTS", [operand(first), operand(second)])
+      end
+
+      # `MV_INTERSECTION(first, second)`, the values in both. 9.3+ (preview).
+      def self.mv_intersection(first : Operand, second : Operand) : String
+        call("MV_INTERSECTION", [operand(first), operand(second)])
+      end
+
+      # `MV_UNION(first, second)`, the values in either, without duplicates. 9.4+
+      # (preview).
+      def self.mv_union(first : Operand, second : Operand) : String
+        call("MV_UNION", [operand(first), operand(second)])
+      end
+
+      # `MV_DIFFERENCE(first, second)`, the values of *first* that are not in *second*.
+      # 9.4+ (preview).
+      def self.mv_difference(first : Operand, second : Operand) : String
+        call("MV_DIFFERENCE", [operand(first), operand(second)])
       end
 
       # `CONCAT(string, string, ...)`. 8.11+.
@@ -587,6 +706,12 @@ module Elasticsearch
 
       private def self.bound(value : Value | Expression) : String
         value.is_a?(Expression) ? value.text : ESQL.literal(value)
+      end
+
+      private def self.sort_order(function : String, order : String | Symbol) : String
+        direction = order.to_s.downcase
+        raise ArgumentError.new("#{function} order must be asc or desc") unless {"asc", "desc"}.includes?(direction)
+        ESQL.literal(direction)
       end
 
       # ES|QL does not quote time spans, so only `<integer> <unit>` gets through.
