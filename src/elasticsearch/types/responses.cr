@@ -37,6 +37,55 @@ module Elasticsearch
       property source : T?
       property sort : Array(JSON::Any)?
       property highlight : Hash(String, Array(String))?
+      # Values requested with `fields`, `docvalue_fields`, `script_fields` or `stored_fields`.
+      property fields : Hash(String, JSON::Any)?
+      # Set by `collapse` with `inner_hits` and by `nested`, `has_child` and `has_parent` queries.
+      property inner_hits : Hash(String, InnerHitsResult)?
+      # The names of the matched queries, or name => score with `include_named_queries_score`.
+      property matched_queries : Array(String) | Hash(String, Float64) | Nil
+      @[JSON::Field(key: "_explanation")]
+      property explanation : JSON::Any?
+      # Where an inner hit of a `nested` field sits in its parent document.
+      @[JSON::Field(key: "_nested")]
+      property nested : NestedIdentity?
+      # Fields that were not indexed, e.g. because of `ignore_above` or `ignore_malformed`.
+      @[JSON::Field(key: "_ignored")]
+      property ignored : Array(String)?
+      property ignored_field_values : Hash(String, Array(JSON::Any))?
+      @[JSON::Field(key: "_shard")]
+      property shard : String?
+      @[JSON::Field(key: "_node")]
+      property node : String?
+      @[JSON::Field(key: "_routing")]
+      property routing : String?
+      @[JSON::Field(key: "_seq_no")]
+      property seq_no : Int64?
+      @[JSON::Field(key: "_primary_term")]
+      property primary_term : Int64?
+      @[JSON::Field(key: "_version")]
+      property version : Int64?
+      @[JSON::Field(key: "_rank")]
+      property rank : Int32?
+    end
+
+    # The `_nested` section of a hit. A class, as it contains itself.
+    class NestedIdentity
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property field : String
+      property offset : Int32
+      @[JSON::Field(key: "_nested")]
+      property nested : NestedIdentity?
+    end
+
+    # One named entry of `Hit#inner_hits`. Its documents are untyped, as they need not
+    # have the shape of the outer documents.
+    struct InnerHitsResult
+      include JSON::Serializable
+      include JSON::Serializable::Unmapped
+
+      property hits : HitsMetadata(JSON::Any)
     end
 
     struct HitsMetadata(T)
@@ -63,6 +112,13 @@ module Elasticsearch
       property scroll_id : String?
       # Set only on the items of an `msearch` response.
       property status : Int32?
+      property suggest : JSON::Any?
+      property profile : JSON::Any?
+      # Set by cross-cluster searches.
+      @[JSON::Field(key: "_clusters")]
+      property clusters : JSON::Any?
+      property num_reduce_phases : Int64?
+      property terminated_early : Bool?
     end
 
     struct GetResponse(T)

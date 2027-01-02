@@ -1674,6 +1674,30 @@ end
 
 Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`, and the [inference variants](#typed-inference-responses). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
 
+Besides `source`, `sort` and `highlight`, each hit has the optional metadata a search can ask for, all nil when Elasticsearch does not send it: `fields`, `inner_hits`, `matched_queries`, `explanation`, `nested`, `ignored`, `ignored_field_values`, `shard`, `node`, `routing`, `seq_no`, `primary_term`, `version` and `rank`. `SearchResponse(T)` likewise has `suggest`, `profile` and `clusters` (all `JSON::Any?`), `num_reduce_phases` and `terminated_early`.
+
+```crystal
+resp = client.search_as(Book, {:index => "books", :body => {
+  "collapse"            => {"field" => "author", "inner_hits" => {"name" => "by_author", "size" => 3}},
+  "seq_no_primary_term" => true,
+  "version"             => true,
+}})
+resp.hits.hits.each do |hit|
+  puts "#{hit.id} version #{hit.version}, seq_no #{hit.seq_no}, primary_term #{hit.primary_term}"
+  # Inner hits are a `HitsMetadata(JSON::Any)`, so their `source` is untyped.
+  hit.inner_hits.try &.["by_author"].hits.hits.each { |inner| puts inner.source.try &.["title"] }
+end
+```
+
+`matched_queries` is an `Array(String)` of query names, or a `Hash(String, Float64)` of name to score with `include_named_queries_score`:
+
+```crystal
+case matched = hit.matched_queries
+when Array then matched.each { |name| puts name }
+when Hash  then matched.each { |name, score| puts "#{name}: #{score}" }
+end
+```
+
 ### Typed inference responses
 
 `inference.text_embedding_as`, `sparse_embedding_as`, `rerank_as` and `completion_as` take the same arguments as the untyped methods.

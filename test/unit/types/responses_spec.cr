@@ -47,6 +47,21 @@ module TypedResponsesSpec
   SEARCH_9 = %({"took":1,"timed_out":false,"_shards":{"total":2,"successful":2,"skipped":0,"failed":0},
     "hits":{"total":{"value":0,"relation":"eq"},"max_score":null,"hits":[]},"some_9x_field":{"a":1}})
 
+  HIT_FIELDS = %({"_index":"books","_id":"1","_score":1.0,"_source":{"title":"Fake","pages":1},
+    "fields":{"title":["Fake"]},"matched_queries":["by_title","by_pages"],
+    "_explanation":{"value":1.0,"description":"fake","details":[]},
+    "_ignored":["tags"],"ignored_field_values":{"tags":["too long"]},
+    "_shard":"[books][0]","_node":"fakenode","_routing":"r1","_seq_no":7,"_primary_term":2,"_version":3,"_rank":1,
+    "inner_hits":{"chapters":{"hits":{"total":{"value":1,"relation":"eq"},"max_score":1.0,"hits":[
+      {"_index":"books","_id":"1","_nested":{"field":"chapters","offset":1,"_nested":{"field":"pages","offset":0}},
+       "_score":1.0,"_source":{"number":2},"matched_queries":{"by_number":0.5},
+       "inner_hits":{"notes":{"hits":{"hits":[{"_index":"books","_source":{"text":"n"}}]}}}}]}}},
+    "slice_in_future":"s"})
+
+  SEARCH_EXTRAS = %({"took":1,"timed_out":true,"_shards":{"total":1,"successful":1,"failed":0},"hits":{"hits":[]},
+    "suggest":{"s":[{"text":"fke","offset":0,"length":3,"options":[]}]},"profile":{"shards":[]},
+    "_clusters":{"total":2,"successful":2,"skipped":0},"num_reduce_phases":3,"terminated_early":true})
+
   class StubClient < Elasticsearch::API::Client
     property canned : JSON::Any | String = JSON::Any.new({} of String => JSON::Any)
 
@@ -191,6 +206,56 @@ describe Elasticsearch::Types do
       error.inspect_with_backtrace.should_not contain("sample")
       error.cause.should be_nil
     end
+  end
+
+  it "parses every hit field" do
+    h = Elasticsearch::Types::Hit(TypedResponsesSpec::Book).from_json(TypedResponsesSpec::HIT_FIELDS)
+    h.fields.not_nil!["title"][0].as_s.should eq "Fake"
+    h.matched_queries.should eq ["by_title", "by_pages"]
+    h.explanation.not_nil!["description"].as_s.should eq "fake"
+    h.ignored.should eq ["tags"]
+    h.ignored_field_values.not_nil!["tags"].first.as_s.should eq "too long"
+    h.shard.should eq "[books][0]"
+    h.node.should eq "fakenode"
+    h.routing.should eq "r1"
+    h.seq_no.should eq 7
+    h.primary_term.should eq 2
+    h.version.should eq 3
+    h.rank.should eq 1
+    h.nested.should be_nil
+    h.json_unmapped.keys.should eq ["slice_in_future"]
+  end
+
+  it "parses nested inner_hits and scored matched_queries" do
+    h = Elasticsearch::Types::Hit(TypedResponsesSpec::Book).from_json(TypedResponsesSpec::HIT_FIELDS)
+    chapters = h.inner_hits.not_nil!["chapters"].hits
+    chapters.total.not_nil!.value.should eq 1
+    inner = chapters.hits.first
+    inner.source.not_nil!["number"].as_i.should eq 2
+    inner.matched_queries.should eq({"by_number" => 0.5})
+    nested = inner.nested.not_nil!
+    {nested.field, nested.offset}.should eq({"chapters", 1})
+    nested.nested.not_nil!.field.should eq "pages"
+    nested.nested.not_nil!.nested.should be_nil
+    inner.inner_hits.not_nil!["notes"].hits.hits.first.source.not_nil!["text"].as_s.should eq "n"
+  end
+
+  it "leaves the optional hit and search response fields nil when absent" do
+    r = Elasticsearch::Types::SearchResponse(TypedResponsesSpec::Book).from_json(TypedResponsesSpec::SEARCH_8)
+    h = r.hits.hits[1]
+    {h.fields, h.inner_hits, h.matched_queries, h.explanation, h.nested, h.ignored, h.ignored_field_values}.to_a.compact.should be_empty
+    {h.shard, h.node, h.routing, h.seq_no, h.primary_term, h.version, h.rank}.to_a.compact.should be_empty
+    {r.suggest, r.profile, r.clusters, r.num_reduce_phases, r.terminated_early}.to_a.compact.should be_empty
+  end
+
+  it "parses the extra search response fields through search_as" do
+    r = TypedResponsesSpec.client(TypedResponsesSpec::SEARCH_EXTRAS).search_as(TypedResponsesSpec::Book, {:index => "books"})
+    r.suggest.not_nil!["s"][0]["text"].as_s.should eq "fke"
+    r.profile.not_nil!["shards"].as_a.should be_empty
+    r.clusters.not_nil!["total"].as_i.should eq 2
+    r.num_reduce_phases.should eq 3
+    r.terminated_early.should be_true
+    r.json_unmapped.should be_empty
   end
 
   it "parses a hit without _id" do

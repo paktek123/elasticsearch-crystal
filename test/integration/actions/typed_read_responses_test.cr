@@ -35,6 +35,31 @@ module Elasticsearch
           response.responses[1].as(Elasticsearch::Types::MsearchError).error.type.should eq "index_not_found_exception"
         end
 
+        it "parses collapsed hits with inner_hits" do
+          response = subject.search_as(TypedReadBook, {:index => index, :body => {
+            "collapse" => {"field" => "title", "inner_hits" => {"name" => "same_title", "size" => 2}},
+            "sort"     => [{"title" => "asc"}],
+          }})
+          hit = response.hits.hits.first
+          hit.fields.not_nil!["title"].as_a.map(&.as_s).should eq ["Test 1"]
+          inner = hit.inner_hits.not_nil!["same_title"].hits
+          inner.total.not_nil!.value.should eq 1
+          inner.hits.first.source.not_nil!["title"].as_s.should eq "Test 1"
+        end
+
+        it "parses sequence numbers and versions of hits" do
+          response = subject.search_as(TypedReadBook, {:index => index, :body => {
+            "seq_no_primary_term" => true,
+            "version"             => true,
+          }})
+          response.hits.hits.size.should eq 2
+          response.hits.hits.each do |hit|
+            hit.seq_no.not_nil!.should be >= 0
+            hit.primary_term.should eq 1
+            hit.version.should eq 1
+          end
+        end
+
         it "parses a scroll page" do
           first = subject.search_as(TypedReadBook, {:index => index, :scroll => "1m", :size => "1"})
           page = subject.scroll_as(TypedReadBook, {:scroll_id => first.scroll_id.not_nil!, :scroll => "1m"})
