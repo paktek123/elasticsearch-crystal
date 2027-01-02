@@ -2,7 +2,8 @@ require "json"
 
 module Elasticsearch
   # Builds Query DSL search bodies in code: `DSL::Search`, queries (`DSL::Q`),
-  # aggregations (`DSL::A`) and retrievers (`DSL::R`). Every object is immutable.
+  # aggregations (`DSL::A`) and retrievers (`DSL::R`), and index mappings
+  # (`DSL::Mapping`). Every object is immutable.
   #
   # ```
   # alias Q = Elasticsearch::DSL::Q
