@@ -622,6 +622,83 @@ module Elasticsearch
         call("LOCATE", arguments)
       end
 
+      # Dense vector functions, and functions that prepare text for a model.
+      #
+      # A vector argument of the `v_` functions is a column name, an `Expression` or
+      # an Array of numbers.
+      #
+      # ```
+      # Elasticsearch::ESQL.from("books")
+      #   .eval(similarity: F.v_cosine("embedding", [0.1, 0.2, 0.3]))
+      #   .sort("similarity desc")
+      # ```
+
+      # `V_COSINE(left, right)`, the cosine similarity. 9.3+ (preview, GA in 9.4).
+      def self.v_cosine(left : Operand | Array, right : Operand | Array) : String
+        call("V_COSINE", [vector(left), vector(right)])
+      end
+
+      # `V_DOT_PRODUCT(left, right)`. 9.3+ (preview, GA in 9.4).
+      def self.v_dot_product(left : Operand | Array, right : Operand | Array) : String
+        call("V_DOT_PRODUCT", [vector(left), vector(right)])
+      end
+
+      # `V_HAMMING(left, right)`, the Hamming distance. 9.3+ (preview, GA in 9.4).
+      def self.v_hamming(left : Operand | Array, right : Operand | Array) : String
+        call("V_HAMMING", [vector(left), vector(right)])
+      end
+
+      # `V_L1_NORM(left, right)`, the L1 distance. 9.3+ (preview, GA in 9.4).
+      def self.v_l1_norm(left : Operand | Array, right : Operand | Array) : String
+        call("V_L1_NORM", [vector(left), vector(right)])
+      end
+
+      # `V_L2_NORM(left, right)`, the L2 (Euclidean) distance. 9.3+ (preview, GA in 9.4).
+      def self.v_l2_norm(left : Operand | Array, right : Operand | Array) : String
+        call("V_L2_NORM", [vector(left), vector(right)])
+      end
+
+      # `V_MAGNITUDE(input)`, the length of a vector. 9.5+ (preview).
+      def self.v_magnitude(input : Operand | Array) : String
+        call("V_MAGNITUDE", [vector(input)])
+      end
+
+      # `TO_DENSE_VECTOR(field)`, from numbers or a hexadecimal string. 9.2+ (preview).
+      def self.to_dense_vector(field : Operand) : String
+        call("TO_DENSE_VECTOR", [operand(field)])
+      end
+
+      # `TEXT_EMBEDDING(text, inference_id)`, the embedding of *text* from a
+      # `text_embedding` inference endpoint. 9.3+ (preview, GA in 9.4). An
+      # `Expression` must be a constant such as a parameter (`?text`), not a column
+      # (every version).
+      def self.text_embedding(text : String | Expression, inference_id : String) : String
+        call("TEXT_EMBEDDING", [bound(text), ESQL.literal(inference_id)])
+      end
+
+      # `CHUNK(field[, chunking_settings])`, splitting text into a multivalue.
+      # *chunking_settings* are named, such as
+      # `{strategy: "word", max_chunk_size: 100, overlap: 10}`. `strategy` is required
+      # whenever settings are given, and `max_chunk_size` for every strategy but
+      # `none`. 9.3+ (preview).
+      def self.chunk(field : Operand, chunking_settings : Hash | NamedTuple | Nil = nil) : String
+        call("CHUNK", [operand(field)], chunking_settings)
+      end
+
+      # `TOP_SNIPPETS(field, query[, options])`, the parts of *field* that best match
+      # the words of *query*. *options* are named, such as `{num_snippets: 3}`. 9.3+
+      # (preview). An `Expression` as *query* must be a constant such as a parameter
+      # (`?text`), not a column (from 9.4 on).
+      def self.top_snippets(field : Operand, query : String | Expression, options : Hash | NamedTuple | Nil = nil) : String
+        call("TOP_SNIPPETS", [operand(field), bound(query)], options)
+      end
+
+      private def self.vector(argument : Operand | Array) : String
+        argument.is_a?(Array) ? ESQL.literal(argument) : operand(argument)
+      end
+
+      # End of the dense vector and model functions.
+
       private def self.windowed(function : String, field : Operand, window : String?) : String
         arguments = [operand(field)]
         arguments << time_span(window) if window
