@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Typed responses: `SearchResponse#agg` and `#agg?` return `Types::Aggregate`, with `value`, `value_as_string`, `doc_count`, `buckets`, `hits_as` and sub-aggregations; `aggregations` is still a `JSON::Any?` (Elasticsearch 8.19 and 9.x). ([#537](https://github.com/paktek123/elasticsearch-crystal/issues/537))
 - Query DSL helpers on `DSL::A`: `cartesian_bounds`, `cartesian_centroid`, `matrix_stats`, `frequent_item_sets`, `t_test`, `scripted_metric`, `time_series` (technical preview), `change_point` (GA 9.2+), `inference`, `bucket_correlation` and `bucket_count_ks_test`, and on `DSL::Q`: `script` and `shape` (Elasticsearch 8.19 and 9.x). ([#531](https://github.com/paktek123/elasticsearch-crystal/issues/531))
 - `DSL::Q.knn`, `DSL::R.knn` and `DSL::Search#knn` accept the query vector as a base64 string, such as from `Helpers.pack_dense_vector` (Elasticsearch 9.4+; Arrays are unchanged on 8.19 and 9.x). ([#530](https://github.com/paktek123/elasticsearch-crystal/issues/530))
 - `:max_path_length` setting (bytes, unset by default): a request whose path and query string are longer raises `ArgumentError` before it is sent (client-side; Elasticsearch 8.19 and 9.x). ([#522](https://github.com/paktek123/elasticsearch-crystal/issues/522))
