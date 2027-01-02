@@ -808,6 +808,35 @@ search = Elasticsearch::DSL::Search.new
   .knn("embedding", [0.1, 0.2, 0.3], k: 10, num_candidates: 100, filter: Q.term("genre", "tech"))
 ```
 
+### Index mappings
+
+`Mapping` builds an index mapping. Pass it as `"mappings"` in the body of `client.indices.create`, or as the
+`:body` of `client.indices.put_mapping`:
+
+```crystal
+comment = Elasticsearch::DSL::Mapping.new
+  .field("author", "keyword")
+  .field("stars", "integer")
+
+mapping = Elasticsearch::DSL::Mapping.new
+  .field("title", "text", analyzer: "english", fields: {raw: {type: "keyword"}})
+  .nested("comments", comment)
+  .runtime("title_length", "long", script: "emit(doc['title.raw'].value.length())")
+  .meta(dynamic: "strict")
+
+client.indices.create({:index => "books", :body => {"mappings" => mapping}})
+client.indices.put_mapping({:index => "books", :body => Elasticsearch::DSL::Mapping.new.field("year", "integer")})
+```
+
+- `field(name, type)` takes any type name, and the field's parameters as named arguments. Multi-fields go in
+  `fields:`. Adding a name again replaces it.
+- `object(name, mapping)` and `nested(name, mapping)` use the fields of another `Mapping`. That mapping cannot have
+  runtime fields or `meta` keys: pass options such as `dynamic:` to `object` or `nested`.
+- `runtime(name, type)` adds a runtime field, and `meta` sets the other top-level keys, such as `dynamic`,
+  `_source`, `_routing`, `_meta` and `dynamic_templates`.
+- Mappings are immutable, like searches. `to_h` and `to_json` give the mapping object. Nothing is validated by the
+  client, and the builder does not read or merge the mapping of an existing index.
+
 ## Bulk helper
 
 `Elasticsearch::Helpers::BulkIndexer` builds the NDJSON `_bulk` body, sends it in chunks and inspects per-item results.
