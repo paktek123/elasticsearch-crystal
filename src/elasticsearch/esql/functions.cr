@@ -669,21 +669,26 @@ module Elasticsearch
       end
 
       # `TEXT_EMBEDDING(text, inference_id)`, the embedding of *text* from a
-      # `text_embedding` inference endpoint. 9.3+ (preview, GA in 9.4).
+      # `text_embedding` inference endpoint. 9.3+ (preview, GA in 9.4). An
+      # `Expression` must be a constant such as a parameter (`?text`), not a column
+      # (every version).
       def self.text_embedding(text : String | Expression, inference_id : String) : String
         call("TEXT_EMBEDDING", [bound(text), ESQL.literal(inference_id)])
       end
 
       # `CHUNK(field[, chunking_settings])`, splitting text into a multivalue.
-      # *chunking_settings* are named, such as `{strategy: "word", max_chunk_size: 100}`.
-      # 9.3+ (preview).
+      # *chunking_settings* are named, such as
+      # `{strategy: "word", max_chunk_size: 100, overlap: 10}`. `strategy` is required
+      # whenever settings are given, and `max_chunk_size` for every strategy but
+      # `none`. 9.3+ (preview).
       def self.chunk(field : Operand, chunking_settings : Hash | NamedTuple | Nil = nil) : String
         call("CHUNK", [operand(field)], chunking_settings)
       end
 
       # `TOP_SNIPPETS(field, query[, options])`, the parts of *field* that best match
       # the words of *query*. *options* are named, such as `{num_snippets: 3}`. 9.3+
-      # (preview).
+      # (preview). An `Expression` as *query* must be a constant such as a parameter
+      # (`?text`), not a column (from 9.4 on).
       def self.top_snippets(field : Operand, query : String | Expression, options : Hash | NamedTuple | Nil = nil) : String
         call("TOP_SNIPPETS", [operand(field), bound(query)], options)
       end

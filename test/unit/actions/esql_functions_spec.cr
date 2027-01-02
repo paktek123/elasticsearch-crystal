@@ -172,11 +172,11 @@ describe Elasticsearch::ESQL::Functions do
     F.chunk("body").should eq "CHUNK(body)"
     F.chunk("body", {strategy: "word", max_chunk_size: 10, overlap: 1})
       .should eq %(CHUNK(body, {"strategy": "word", "max_chunk_size": 10, "overlap": 1}))
-    F.chunk("body", {"strategy" => "recursive", "separators" => ["##"]})
-      .should eq %(CHUNK(body, {"strategy": "recursive", "separators": ["##"]}))
+    F.chunk("body", {"strategy" => "recursive", "max_chunk_size" => 100, "separators" => ["##"]})
+      .should eq %(CHUNK(body, {"strategy": "recursive", "max_chunk_size": 100, "separators": ["##"]}))
     F.top_snippets("body", %(a "quoted" word)).should eq %q(TOP_SNIPPETS(body, "a \"quoted\" word"))
-    F.top_snippets(F.expression(F.chunk("body")), F.field("question"), {num_snippets: 3})
-      .should eq %(TOP_SNIPPETS(CHUNK(body), question, {"num_snippets": 3}))
+    F.top_snippets(F.expression(F.chunk("body")), F.expression("?question"), {num_snippets: 3})
+      .should eq %(TOP_SNIPPETS(CHUNK(body), ?question, {"num_snippets": 3}))
   end
 
   it "renders time series aggregations" do
