@@ -1,4 +1,5 @@
 require "json"
+require "./aggregations"
 
 module Elasticsearch
   # Opt-in typed responses. Every struct tolerates unknown fields
@@ -51,6 +52,7 @@ module Elasticsearch
     struct SearchResponse(T)
       include JSON::Serializable
       include JSON::Serializable::Unmapped
+      include AggregationAccess
 
       property took : Int64
       property timed_out : Bool
@@ -63,6 +65,10 @@ module Elasticsearch
       property scroll_id : String?
       # Set only on the items of an `msearch` response.
       property status : Int32?
+
+      private def aggregation_container : JSON::Any?
+        aggregations
+      end
     end
 
     struct GetResponse(T)

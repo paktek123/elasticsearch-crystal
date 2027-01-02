@@ -1672,7 +1672,27 @@ multi.responses.each do |item|
 end
 ```
 
-Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`, and the [inference variants](#typed-inference-responses). Aggregations are returned as `JSON::Any?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
+Available: `search_as(T, ...)` -> `SearchResponse(T)`, `get_as(T, ...)` -> `GetResponse(T)`, `index_as` -> `IndexResponse`, `count_as` -> `CountResponse`, `bulk_as` -> `BulkResponse`, `update_as(T, ...)` -> `UpdateResponse(T)`, `delete_as` -> `DeleteResponse` (same as `IndexResponse`), `mget_as(T, ...)` -> `MgetResponse(T)` (a failed item has `error` set), `delete_by_query_as` and `update_by_query_as` -> `ByQueryResponse` (only `task` is set with `wait_for_completion=false`), `msearch_as(T, ...)` -> `MsearchResponse(T)` (each item of `responses` is a `SearchResponse(T)` or an `MsearchError`), `scroll_as(T, ...)` -> `SearchResponse(T)` (with `scroll_id`), `field_caps_as` -> `FieldCapsResponse`, `esql.query_as` -> `EsqlResponse` (JSON format only), `search_template_as(T, ...)` -> `SearchResponse(T)`, `msearch_template_as(T, ...)` -> `MsearchResponse(T)`, `reindex_as` -> `ByQueryResponse`, `async_search.submit_as(T, ...)` and `async_search.get_as(T, ...)` -> `AsyncSearchResponse(T)` (results in `response`; `id` is nil when nothing was stored), `async_search.status_as` -> `AsyncSearchStatus`, and the [inference variants](#typed-inference-responses). `aggregations` is a `JSON::Any?`, with [typed access](#typed-aggregations) through `agg` and `agg?`. Error responses raise `ArgumentError` with the Elasticsearch `error.type` and `error.reason`. Limitation: `hits.total` must be the object form, so `rest_total_hits_as_int=true` is not supported by `search_as`, `msearch_as`, `scroll_as` or the template and async search variants.
+
+### Typed aggregations
+
+A `SearchResponse` (from `search_as`, `msearch_as`, `scroll_as` and the others) reads aggregations by name:
+
+```crystal
+resp = client.search_as(Book, {:index => "books", :body => {
+  "size" => 0,
+  "aggs" => {"authors" => {"terms" => {"field" => "author"}, "aggs" => {"pages" => {"avg" => {"field" => "pages"}}}}},
+}})
+resp.agg("authors").buckets.each do |bucket|
+  puts "#{bucket.key.as_s}: #{bucket.doc_count} books, #{bucket.agg("pages").value} pages on average"
+end
+```
+
+- `agg(name)` returns an `Elasticsearch::Types::Aggregate` and raises `KeyError` when there is no such aggregation; `agg?(name)` returns nil. Both also work on a bucket and on a single-bucket aggregation (`filter`, `nested`, `global`), for sub-aggregations.
+- `value : Float64?` is nil for a JSON null (`avg` over no documents), and also when there is no numeric `value`. Also: `value_as_string`, `doc_count : Int64?`.
+- `buckets` returns an `Array(Elasticsearch::Types::Bucket)` and raises `KeyError` for an aggregation without buckets. A bucket has `key : JSON::Any` (an object for `composite`), `key_as_string`, `doc_count` and `raw`. In the keyed form (`filters`, `keyed: true`) `key` is the object key, as a string.
+- `hits_as(Book)` returns the `HitsMetadata(Book)` of a `top_hits` aggregation.
+- `raw` is the `JSON::Any` of the aggregation, for everything else (`stats`, `percentiles` and so on). Names are looked up as returned, so with `typed_keys` include the prefix (`sterms#authors`).
 
 ### Typed inference responses
 
