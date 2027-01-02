@@ -63,7 +63,7 @@ module ApiCoverage
   }
 
   # Options the client consumes itself; they are never sent as query params.
-  CLIENT_ONLY_OPTIONS = Set{"ignore", "request_timeout", "opaque_id"}
+  CLIENT_ONLY_OPTIONS = Set{"ignore", "request_timeout", "opaque_id", "snappy"}
 
   # Reads COMMON_QUERY_PARAMS, accepted by every action, from the source of namespace/common.cr.
   def self.parse_common_query_params(source : String) : Set(String)
@@ -227,6 +227,7 @@ module ApiCoverage
     taken = params & deleted
     path -= params
     path.delete("body")
+    path -= CLIENT_ONLY_OPTIONS
     ClientEndpoint.new(namespace, name.rstrip("?!"), params, path, file, taken)
   end
 

@@ -1193,8 +1193,8 @@ client.shutdown.delete_node({:node_id => node_id}) # records are never removed a
 ### Prometheus-compatible queries (tech preview)
 
 `client.prometheus` is in technical preview in Elasticsearch and subject to change upstream. It has
-`query`, `query_range`, `series`, `labels` and `label_values` (9.4+), and `metadata` and `status_buildinfo`
-(9.5+). Only time series (TSDS) indices are searched, `metrics-*` unless `:index` is given.
+`query`, `query_range`, `series`, `labels`, `label_values` and `remote_write` (9.4+), and `metadata` and
+`status_buildinfo` (9.5+). Only time series (TSDS) indices are searched, `metrics-*` unless `:index` is given.
 
 ```
 client.prometheus.query({:query => "cpu_usage", :index => "metrics-generic.prometheus-*"})
@@ -1204,6 +1204,17 @@ client.prometheus.label_values({:name => "host"})
 
 # A :body sends a form-encoded POST, for long queries (9.5+, authenticated TLS connections only)
 client.prometheus.query({:body => {"query" => "cpu_usage"}})
+```
+
+`remote_write` takes a remote write 1.0 protobuf `WriteRequest` that you have encoded, as `Bytes` or a `String`,
+and sends it byte for byte. The client does not build the message or compress it with snappy; if you have
+compressed it (snappy block format), say so with `:snappy`. It is not gzipped, even with `:compression`.
+Samples go to the `metrics-{dataset}.prometheus-{namespace}` data stream (`generic` and `default` unless
+`:dataset` and `:namespace` are given; `:namespace` needs `:dataset`). Success is a 204 with an empty body.
+
+```
+client.prometheus.remote_write({:body => write_request})
+client.prometheus.remote_write({:body => snappy_write_request, :snappy => true, :dataset => "app", :namespace => "prod"})
 ```
 
 ### Streams (experimental)

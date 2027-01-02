@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `prometheus.remote_write` sends a caller-encoded remote write 1.0 message, optionally snappy-compressed (`:snappy`), with optional `:dataset` and `:namespace`; it is not gzipped by `:compression` (Elasticsearch 9.4+, technical preview; not on 8.19). ([#539](https://github.com/paktek123/elasticsearch-crystal/issues/539))
 - Query DSL helpers on `DSL::A`: `cartesian_bounds`, `cartesian_centroid`, `matrix_stats`, `frequent_item_sets`, `t_test`, `scripted_metric`, `time_series` (technical preview), `change_point` (GA 9.2+), `inference`, `bucket_correlation` and `bucket_count_ks_test`, and on `DSL::Q`: `script` and `shape` (Elasticsearch 8.19 and 9.x). ([#531](https://github.com/paktek123/elasticsearch-crystal/issues/531))
 - `DSL::Q.knn`, `DSL::R.knn` and `DSL::Search#knn` accept the query vector as a base64 string, such as from `Helpers.pack_dense_vector` (Elasticsearch 9.4+; Arrays are unchanged on 8.19 and 9.x). ([#530](https://github.com/paktek123/elasticsearch-crystal/issues/530))
 - `:max_path_length` setting (bytes, unset by default): a request whose path and query string are longer raises `ArgumentError` before it is sent (client-side; Elasticsearch 8.19 and 9.x). ([#522](https://github.com/paktek123/elasticsearch-crystal/issues/522))

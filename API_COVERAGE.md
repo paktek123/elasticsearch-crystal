@@ -37,7 +37,7 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 | nodes | 7 | 0 | 0 | 0 | 0 |
 | profiling | 0 | 0 | 0 | 0 | 0 |
 | project | 0 | 0 | 0 | 0 | 0 |
-| prometheus | 7 | 1 | 0 | 0 | 0 |
+| prometheus | 8 | 0 | 0 | 0 | 0 |
 | query_rules | 8 | 0 | 0 | 0 | 0 |
 | rollup | 8 | 0 | 0 | 0 | 0 |
 | search_application | 6 | 4 | 0 | 0 | 0 |
@@ -162,10 +162,6 @@ Params that are behind a feature flag, private or serverless-only are left out. 
 ## project
 
 ## prometheus
-
-### Missing from client (1)
-
-`remote_write`
 
 ## query_rules
 

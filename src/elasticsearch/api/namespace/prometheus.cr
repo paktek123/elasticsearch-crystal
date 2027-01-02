@@ -1,6 +1,6 @@
 module Elasticsearch
   module API
-    # Prometheus-compatible query APIs (Elasticsearch 9.4+, technical preview).
+    # Prometheus-compatible query and remote write APIs (Elasticsearch 9.4+, technical preview).
     module Prometheus
       module Actions; end
 
